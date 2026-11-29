@@ -56,6 +56,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_qr_telefon_v174.py` – 1.74 – Pforten-Nummer: speichern/prüfen, auf Etiketten, Zimmer- und Flur-Aushang
 - `test_v175_rechte_kontingent_feiertage.py` – 1.75 – Rechte (Vorlagen, Zuordnung der Aktionen, Seiten), Kontingent (blockiert freie Betten, füllt sich selbst, Speichern), Kurs-Abwesenheit, Feiertage (Ostern, Länder, Schließzeit), Ampel, Startansicht, Berechnung im Menüband, Symbole
 - `test_berechnung_laien_v176.py` – 1.76 – jeder Rechenschritt mit Überschrift und Erklärung in Alltagssprache (ohne Fachbegriffe), Ergebnis mit „8 von 10 Fällen“, Formeln gesetzt (Hochzahlen, Rechenzeichen, Minus)
+- `test_briefing_eckdaten_v177.py` – 1.77 – Eckdaten der Anreisen (je Maßnahme, offen, vorbereiten), Reinigungsliste, Blatt und Anhang (PDF bzw. HTML ohne Edge), Briefing mit Anhang und abschaltbar
 
 ## austausch – Austauschdatei altes ⇄ neues Programm
 

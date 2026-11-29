@@ -1,7 +1,9 @@
 """Tagesbriefing als Outlook-Termin oder E-Mail an mich – die wichtigsten Punkte des Tages auf einen Blick.
 
 Inhalt wie auf „Heute“: dringende Aufgaben zuerst, dann Anreisen (mit „bezugsfertig“), Abreisen, Reinigung, Allergiker,
-fällige Termine. **Ohne Personennamen** – die Mail liegt im Postfach, Details stehen im Programm. Einmal am Tag, ab der
+fällige Termine. Ohne Personennamen – außer mit „Eckdaten“ (1.77, Standard an): dann stehen die Anreisen von heute und
+morgen mit Namen, Maßnahme, Zimmer und offenen Punkten im Text, dazu die Reinigungsliste, und alles hängt als PDF an
+(``anreise_eckdaten``). Die Mail geht nur an das eigene Postfach. Einmal am Tag, ab der
 eingestellten Uhrzeit (beim Start bzw. im 15-Minuten-Takt der Meldungen). Outlook über COM (pywin32), nur unter Windows.
 """
 
@@ -19,6 +21,7 @@ log = logging.getLogger(__name__)
 KANAELE = {"aus": "aus", "termin": "Outlook-Termin (mit Erinnerung)", "mail": "E-Mail an mich"}
 EINSTELLUNG_KANAL = "modern_briefing_kanal"
 EINSTELLUNG_UHRZEIT = "modern_briefing_uhrzeit"
+EINSTELLUNG_DETAILS = "modern_briefing_details"         # 1.77: Eckdaten mit Namen + PDF-Anhang
 STANDARD_UHRZEIT = "07:30"
 STATUS = f"{speicher.IMPORT_ORDNER}/modern_briefing.json"
 # Karten, deren Titel nur Anzahlen/Tage nennt – alle anderen (Termine, Mails …) kommen nur gezählt ins Briefing
@@ -32,6 +35,7 @@ class Briefing:
     betreff: str
     text: str
     dringend: int
+    anhang: str = ""                  # 1.77: Pfad zum PDF (bzw. HTML) mit Anreisen und Reinigungsliste
 
 
 def kanal() -> str:
@@ -45,6 +49,16 @@ def uhrzeit() -> time:
         return time(int(h), int(m))
     except (ValueError, TypeError):
         return time(7, 30)
+
+
+def details() -> bool:
+    return bool(speicher.einstellungen().get(EINSTELLUNG_DETAILS, True))
+
+
+def details_setzen(an: bool) -> str:
+    speicher.einstellung_setzen(EINSTELLUNG_DETAILS, bool(an))
+    return ("Briefing mit Eckdaten der Anreisen (Namen, Maßnahme, Zimmer) und PDF-Anhang" if an
+            else "Briefing ohne Namen und ohne Anhang")
 
 
 def einstellen(kanal_: str, uhrzeit_: str) -> str:
@@ -63,7 +77,7 @@ def status() -> dict:
 
 # ---- Inhalt ----------------------------------------------------------------------------------------------
 
-def erstellen(stand, heute: date) -> Briefing:
+def erstellen(stand, heute: date, mit_details: bool | None = None, mit_anhang: bool = False) -> Briefing:
     """Text ohne Personennamen: Karten-Titel nennen nur Anzahlen; Termine und Mails (Titel mit Namen) nur gezählt."""
     from belegung import cockpit
 
@@ -126,10 +140,31 @@ def erstellen(stand, heute: date) -> Briefing:
     if n_termine or n_mails:
         z.append(f"TERMINE/MAILS: {n_termine} Erinnerung{'en' if n_termine != 1 else ''} fällig, {n_mails} Mail{'s' if n_mails != 1 else ''} offen")
     z.append("")
-    z.append("Ohne Namen – Details im Programm (INNternat → Heute).")
+    mit_details = details() if mit_details is None else mit_details
+    anhang = ""
+    if mit_details:                            # 1.77: Eckdaten der Anreisen + Reinigungsliste, als PDF im Anhang
+        from . import anreise_eckdaten as ae
+
+        e = ae.erstellen(stand, heute, 1)
+        z.append(ae.text(e))
+        z.append("")
+        if mit_anhang:
+            try:
+                from .standort_kern import aktiv
+
+                anhang = str(ae.anhang(e, f"Internat {aktiv().name}"))
+                z.append("Im Anhang: Anreisen und Reinigung als PDF zum Ausdrucken.")
+            except Exception:                  # noqa: BLE001 – ohne Anhang ist der Text trotzdem vollständig
+                log.exception("Anhang Anreisen")
+        z.append("Details im Programm (INNternat → Heute).")
+    else:
+        z.append("Ohne Namen – Details im Programm (INNternat → Heute).")
     betreff = (f"INNternat: {len(dringend)} dringend · " if dringend else "INNternat: ") + \
         f"Briefing {WOCHENTAGE[heute.weekday()][:2]} {heute:%d.%m.}"
-    return Briefing(betreff, "\n".join(z), len(dringend))
+    if mit_details:
+        n = sum(a.personen for a in anreisen if a.tag == heute)
+        betreff += f" · {n} Anreise{'n' if n != 1 else ''} heute"
+    return Briefing(betreff, "\n".join(z), len(dringend), anhang)
 
 
 # ---- Versand ---------------------------------------------------------------------------------------------
@@ -174,6 +209,8 @@ def _outlook_senden(art: str, b: Briefing, jetzt: datetime) -> None:
             t.ReminderSet = True
             t.ReminderMinutesBeforeStart = 0
             t.Categories = erinnerung.KATEGORIE
+            if b.anhang:
+                t.Attachments.Add(b.anhang)           # 1.77: Anreisen und Reinigung als PDF
             t.Save()
         else:
             nutzer = ol.Session.CurrentUser.AddressEntry
@@ -186,6 +223,8 @@ def _outlook_senden(art: str, b: Briefing, jetzt: datetime) -> None:
             m.Subject = b.betreff
             m.Body = b.text
             m.Categories = erinnerung.KATEGORIE
+            if b.anhang:
+                m.Attachments.Add(b.anhang)           # 1.77: Anreisen und Reinigung als PDF
             m.Send()
     finally:
         pythoncom.CoUninitialize()
@@ -198,7 +237,7 @@ def senden(stand, jetzt: datetime | None = None, art: str | None = None, test: b
     art = art or kanal()
     if art == "aus":
         raise ValueError("Das Tagesbriefing ist ausgeschaltet.")
-    b = erstellen(stand, jetzt.date())
+    b = erstellen(stand, jetzt.date(), mit_anhang=True)
     try:
         (sender or _outlook_senden)(art, b, jetzt)
     except Exception as exc:                    # noqa: BLE001

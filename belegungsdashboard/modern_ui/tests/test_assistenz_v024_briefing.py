@@ -33,7 +33,7 @@ def test_briefing_ohne_namen(leer):
     heute = date.today()
     _anreise(heute)
     tm.eigenen_speichern(tm.Termin("", heute, "Gespräch mit Geheim, Gerda", erinnern_am=heute))
-    b = bk.erstellen(zp.laden(), heute)
+    b = bk.erstellen(zp.laden(), heute, mit_details=False)      # 1.77: mit „Eckdaten“ stehen Namen drin (Standard)
     assert "Erinnerungen fällig" in b.text and "Gespräch" not in b.text
     assert "ANREISEN" in b.text and "morgen: 2 Personen" in b.text
     assert "ALLERGIKER: 1" in b.text

@@ -249,8 +249,10 @@ def _briefing(a) -> None:
     from . import briefing_kern as bk
 
     ui.label("Tagesbriefing per Outlook").classes("m-btitel").style("margin-top:14px")
-    ui.label("Einmal am Tag ab der Uhrzeit: Dringendes, Anreisen (bezugsfertig?), Abreisen, Reinigung, Allergiker – "
-             "ohne Personennamen.").classes("m-ptext")
+    ui.label("Einmal am Tag ab der Uhrzeit: Dringendes, Anreisen (bezugsfertig?), Abreisen, Reinigung, Allergiker. "
+             "Mit „Eckdaten“ zusätzlich die Anreisen von heute und morgen mit Namen, Maßnahme und Zimmer, was noch "
+             "fehlt oder vorzubereiten ist, und die Reinigungsliste – auch als PDF im Anhang. Die Mail geht nur an Ihr "
+             "eigenes Postfach.").classes("m-ptext")
     with ui.element("div").classes("m-schalter"):
         weg = ui.select(bk.KANAELE, value=bk.kanal(), label="Weg").classes("m-feld").props(
             'dense outlined dark options-dense popup-content-class="m-popup"')
@@ -263,6 +265,11 @@ def _briefing(a) -> None:
                 a.toast(f"Nicht geändert: {exc}", fehler=True, rueck=False)
         weg.on_value_change(speichern)
         zeit.on("change", speichern)
+        eck = ui.switch("Eckdaten mit Namen + PDF", value=bk.details()).props("dense color=primary")   # 1.77
+
+        async def eck_setzen(e) -> None:
+            a.toast(await run.io_bound(bk.details_setzen, bool(e.value)), rueck=False)
+        eck.on_value_change(eck_setzen)
     vorschau = ui.element("pre").classes("m-briefing")
     vorschau.set_visibility(False)
 
@@ -279,8 +286,18 @@ def _briefing(a) -> None:
             a.toast(await run.io_bound(lambda: bk.senden(zp.laden(), art=art, test=True)), rueck=False)
         except Exception as exc:               # noqa: BLE001
             a.toast(str(exc), fehler=True, rueck=False)
+    async def pdf_zeigen() -> None:                 # 1.77: das Blatt, das angehängt wird
+        from . import anreise_eckdaten as ae
+        from .seiten import html_drucken
+        from .standort_kern import aktiv
+
+        e = await run.io_bound(lambda: ae.erstellen(zp.laden(), a.heute, 1))
+        html_drucken(a, ae.html(e, f"Internat {aktiv().name}"), f"Anreisen_{a.heute:%Y-%m-%d}")
+
     with ui.element("div").classes("m-schalter"):
         knopf("Vorschau", zeigen, "", "visibility")
+        knopf("Anhang ansehen", pdf_zeigen, "", "picture_as_pdf",
+              titel="Das Blatt mit Anreisen und Reinigung, das als PDF angehängt wird – zum Ansehen oder Drucken")
         knopf("Jetzt testen", testen, "", "send", titel="Schickt das Briefing sofort (zählt nicht als heutiges)")
         st = bk.status()
         if st:
