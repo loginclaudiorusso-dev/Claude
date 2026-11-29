@@ -58,6 +58,13 @@ def test_recht_fuer_aktionen():
     assert rk.recht_fuer(seite_einstellungen.zahl_setzen) == "einstellungen"
     assert rk.recht_fuer(fk.schliesszeit_anlegen) == "einstellungen"
 
+    # 1.78: Hauptknopf einer Cockpit-Karte – Recht nach Art der Karte; Termine abhaken darf jeder
+    assert rk.recht_fuer(modern.kern.ausfuehren, "reinigung:dringend") == "reinigung"
+    assert rk.recht_fuer(modern.kern.ausfuehren, "termin:t1") is None
+    assert rk.recht_fuer(modern.kern.ausfuehren, "vorschlaege:2026-12-01") == "zuteilen"
+    from modern import seite_termine
+    assert rk.recht_fuer(seite_termine.erledigt_setzen) is None
+
     def eigene():
         pass
     eigene.recht = "planung"

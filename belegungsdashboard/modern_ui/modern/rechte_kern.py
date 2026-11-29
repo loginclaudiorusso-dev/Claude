@@ -37,7 +37,7 @@ RECHTE: list[Recht] = [
     Recht("reinigung", "Reinigung abhaken und planen", "Haus & Technik", "Reinigungsliste, einzelne Reinigungen"),
     Recht("maengel", "Mängel, defekte Zimmer, FM-Aufträge, QR-Meldungen", "Haus & Technik",
           "Mangel setzen/beheben, FM-Mail, QR-Meldungen übernehmen, Aushänge"),
-    Recht("inventar", "Inventar und Gästezimmer pflegen", "Haus & Technik", "Gegenstände, Gästezimmer, Termine"),
+    Recht("inventar", "Inventar und Gästezimmer pflegen", "Haus & Technik", "Gegenstände, Gästezimmer"),
     Recht("nachrichten", "Nachrichten und Mails schreiben", "Kommunikation", "Standort-Nachrichten, Mails übernehmen"),
     Recht("auswertung", "Auswertung und Prognose sehen", "Steuerung", "Belegungs- und Teilnehmer-Prognose, Auswertung"),
     Recht("planung", "Maßnahmen, Renovierung, Szenarien ändern", "Steuerung",
@@ -69,7 +69,7 @@ MODUL_RECHT = {
     "haus_kern": "haus", "haus_ui": "haus", "schluessel_kern": "haus", "kurs_abwesenheit": "haus",
     "mieter_kern": "mieter", "mieter_checkliste": "mieter", "kuendigung_kern": "mieter", "mieter_akte": "mieter_akte",
     "qr_meldungen_kern": "maengel", "hausordnung_kern": "maengel",
-    "seite_inventar": "inventar", "gaeste_kern": "inventar", "seite_termine": "inventar",
+    "seite_inventar": "inventar", "gaeste_kern": "inventar",             # Termine/Wiedervorlagen: für alle
     "nachrichten_kern": "nachrichten",
     "massnahmen_kern": "planung", "renovierung_kern": "planung", "vorhaben_kern": "planung", "bestand_kern": "planung",
     "bestand_prognose": "planung", "steuerung_kern": "planung", "zimmer_zusatz_kern": "planung",
@@ -126,13 +126,18 @@ def pruefen(recht: str | None, konto=None) -> None:
         raise ValueError(f"Dafür fehlt Ihnen das Recht „{NAMEN.get(recht, recht)}“ – bitte den Administrator fragen.")
 
 
-def recht_fuer(aktion) -> str | None:
-    """Welches Recht braucht diese Änderung? (Attribut ``recht`` an der Funktion › Name › Modul.)"""
+KARTEN_RECHT = {"vorschlaege": "zuteilen", "konflikte": "zuteilen", "reinigung": "reinigung", "termin": None}
+
+
+def recht_fuer(aktion, *args) -> str | None:
+    """Welches Recht braucht diese Änderung? (Attribut ``recht`` an der Funktion › Karten-Knopf › Name › Modul.)"""
     r = getattr(aktion, "recht", None)
     if r:
         return r
     f = getattr(aktion, "func", aktion)                 # functools.partial
     name = getattr(f, "__name__", "") or ""
+    if name == "ausfuehren" and args and isinstance(args[0], str):   # 1.78: Hauptknopf einer Cockpit-Karte
+        return KARTEN_RECHT.get(args[0].partition(":")[0], "zuteilen")
     for teil, recht in NAME_RECHT:
         if teil in name:
             return recht

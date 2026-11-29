@@ -64,11 +64,11 @@ _VORGEWAERMT = {"an": False}
 
 
 
-def _recht_pruefen(aktion) -> None:
+def _recht_pruefen(aktion, *args) -> None:
     """1.75: Darf der angemeldete Benutzer diese Änderung? Sonst ValueError mit Text (erscheint als Hinweis)."""
     from . import rechte_kern
 
-    rechte_kern.pruefen(rechte_kern.recht_fuer(aktion))
+    rechte_kern.pruefen(rechte_kern.recht_fuer(aktion, *args))
 
 
 def _seite_erlaubt(seite: str) -> bool:
@@ -829,7 +829,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self.body.classes(add="m-arbeitet")
         try:
             try:
-                _recht_pruefen(aktion)                 # 1.75
+                _recht_pruefen(aktion, *args)          # 1.75
                 text = await run.io_bound(aktion, *args)
             except ValueError as exc:
                 self.toast(str(exc), fehler=True)
@@ -853,7 +853,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
 
     async def _aendern(self, aktion, *args) -> bool:
         try:
-            _recht_pruefen(aktion)                     # 1.75: Rechte je Benutzer
+            _recht_pruefen(aktion, *args)              # 1.75: Rechte je Benutzer
             text = await run.io_bound(aktion, *args)
         except ValueError as exc:
             self.toast(str(exc), fehler=True)
@@ -1226,7 +1226,8 @@ async def startseite() -> None:
             return
         await run.io_bound(standort_kern.merken, kurz)
     try:                                       # 1.75: eigene Startansicht (wenn erlaubt)
-        start = await run.io_bound(bk.startseite)
+        # 1.78: ohne await – eine Pause hier ließ den Start abbrechen, wenn die Seite gerade neu lud (Standortwechsel)
+        start = bk.startseite()
         seite_, _, ansicht_ = start.partition("/")
         if start != "heute" and seite_ in register.SEITEN and _seite_erlaubt(seite_):
             a.seite = seite_
