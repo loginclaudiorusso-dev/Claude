@@ -84,13 +84,13 @@ def test_checkliste_punkte_und_haken(ablage):
     assert any(p.abschnitt == "Auszug" for p in mc.punkte(mv, H, gekuendigt=True))
     mc.setzen("26-001", "vertrag", True)
     mc.eigener_punkt("26-001", "Kopie Ausweis")
-    assert mc.stand(mv, H) == (1, 7)
+    assert mc.stand(mv, H) == (1, 6)                    # 1.81: Übergabeprotokoll (optional) zählt nicht mit
     eigen = [p for p in mc.punkte(mv, H) if p.eigen][0]
     mc.setzen("26-001", eigen.id, True)
-    assert mc.stand(mv, H) == (2, 7)
+    assert mc.stand(mv, H) == (2, 6)
     mc.eigenen_entfernen("26-001", eigen.id)
     mc.setzen("26-001", "vertrag", False)
-    assert mc.stand(mv, H) == (0, 6)
+    assert mc.stand(mv, H) == (0, 5)
     with pytest.raises(ValueError):
         mc.eigener_punkt("26-001", "  ")
 

@@ -798,6 +798,8 @@ def _karte(a, k: zk.Karte) -> None:
                 elif p.umzug_moeglich:
                     knopf("Umzug planen …", lambda p=p: _umzug(a, k, p), "", "swap_horiz")
                 knopf("Notiz", lambda p=p: _notiz(a, k, p.schluessel, p.name), "leise", "edit_note")
+                knopf("Akte", lambda p=p: _ta_panel(a, p.schluessel, p.name, f"Zimmer {k.kurz}"), "leise", "attach_file",
+                      "Teilnehmer-Akte: Dateien zur Person ablegen und öffnen")
                 with knopf("Übergabe", None, "leise", "assignment", "Übergabeprotokoll drucken – Einzug oder Auszug"):
                     with ui.menu().props('dark class="m-menue"'):
                         ui.menu_item("Übergabeprotokoll Einzug", lambda p=p: uebergabe_drucken(a, k, p, "einzug"))
@@ -1432,3 +1434,9 @@ async def _fm_sammel(a, eintraege: list[tuple[str, str]]) -> None:
     except Exception as exc:                   # noqa: BLE001
         logging.getLogger(__name__).exception("Sammelmail an FM")
         a.toast(f"Sammelmail an FM konnte nicht geöffnet werden: {exc}", fehler=True)
+
+
+async def _ta_panel(a, schluessel: str, name: str, zusatz: str = "") -> None:
+    from . import teilnehmer_akte_ui                    # 1.81
+
+    await teilnehmer_akte_ui.panel(a, schluessel, name, zusatz)

@@ -25,13 +25,24 @@ def _oeffnen(a, pfad: Path) -> None:
 
 
 async def panel(a, mv) -> None:
-    liste = await run.io_bound(ma.dateien, mv.nr)
-    ordner = await run.io_bound(ma.ordner, mv.nr)
+    await akte_panel(
+        a, f"Mieter-Akte MV {mv.nr}",
+        f"Mietvertrag {mv.nr} · {mv.name} – alle Unterlagen an einem Ort. Erstellte Verträge und Nebenabreden legt das "
+        "Programm selbst ab; Kündigung, Übergabeprotokoll, Schriftverkehr hier hochladen. Bitte nur Mietunterlagen – "
+        "keine Gesundheitsdaten.",
+        lambda: ma.dateien(mv.nr), lambda: ma.ordner(mv.nr),
+        lambda name, inhalt: (ma.ablegen, mv.nr, mv.nachname, name, inhalt),
+        lambda name: (ma.entfernen, mv.nr, name),
+        lambda: panel(a, mv))
+
+
+async def akte_panel(a, titel: str, info: str, liste_fn, ordner_fn, ablegen_aufruf, entfernen_aufruf, neu) -> None:
+    """1.81: gemeinsames Panel für Mieter- und Teilnehmer-Akte (``*_aufruf`` liefern (Funktion, *Argumente))."""
+    liste = await run.io_bound(liste_fn)
+    ordner = await run.io_bound(ordner_fn)
 
     def bauen():
-        ui.label(f"Mietvertrag {mv.nr} · {mv.name} – alle Unterlagen an einem Ort. Erstellte Verträge und "
-                 "Nebenabreden legt das Programm selbst ab; Kündigung, Übergabeprotokoll, Schriftverkehr hier "
-                 "hochladen. Bitte nur Mietunterlagen – keine Gesundheitsdaten.").classes("m-ptext")
+        ui.label(info).classes("m-ptext")
         up_ordner = Path(tempfile.gettempdir()) / "belegung_uploads" / uuid.uuid4().hex[:8]
 
         async def hochgeladen(e):
@@ -41,11 +52,11 @@ async def panel(a, mv) -> None:
             for f in dateien:
                 ziel = up_ordner / Path(f.name).name
                 await f.save(ziel)
-                if await a.aendern(ma.ablegen, mv.nr, mv.nachname, Path(f.name).name, ziel.read_bytes()):
+                if await a.aendern(*ablegen_aufruf(Path(f.name).name, ziel.read_bytes())):
                     ok += 1
             up.reset()
             if ok:
-                await panel(a, mv)
+                await neu()
 
         up = ui.upload(multiple=True, auto_upload=True, on_multi_upload=hochgeladen).classes("hidden")
         with ui.element("div").classes("m-paktionen"):
@@ -63,8 +74,8 @@ async def panel(a, mv) -> None:
                 knopf("", lambda d=d: _oeffnen(a, d.pfad), "leise", "open_in_new", "Öffnen")
 
                 async def weg(d=d):
-                    if await a.aendern(ma.entfernen, mv.nr, d.name):
-                        await panel(a, mv)
+                    if await a.aendern(*entfernen_aufruf(d.name)):
+                        await neu()
                 knopf("", weg, "leise", "delete", "In den Papierkorb der Akte (nicht endgültig gelöscht)")
 
-    a.panel(f"Mieter-Akte MV {mv.nr}", bauen, breit=True)
+    a.panel(titel, bauen, breit=True)

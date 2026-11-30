@@ -350,6 +350,8 @@ async def person_panel(a, schluessel: str) -> None:
 
         with ui.element("div").classes("m-paktionen"):
             knopf("Angaben speichern", angaben, "primaer", "check")
+            knopf("Akte", lambda: _ta_panel(a, p.schluessel, p.name, f"{p.massnahme} · Anreise {p.anreise:%d.%m.%Y}"),
+                  "leise", "attach_file", "Teilnehmer-Akte: Dateien zur Person ablegen und öffnen")      # 1.81
         _zimmer_pruefen(a, schluessel)
         if p.aus_liste:
             ui.label("Aufenthalt").classes("m-ktitel")
@@ -383,6 +385,12 @@ async def person_panel(a, schluessel: str) -> None:
             ui.label("Aus UWT-Liste bzw. Gebäudeplan – Zeitraum dort ändern.").classes("m-ptext")
 
     a.panel(p.name, bauen)
+
+
+async def _ta_panel(a, schluessel: str, name: str, zusatz: str = "") -> None:
+    from . import teilnehmer_akte_ui                    # 1.81
+
+    await teilnehmer_akte_ui.panel(a, schluessel, name, zusatz)
 
 
 async def _entfernen(a, p) -> None:

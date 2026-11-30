@@ -34,6 +34,8 @@ RECHTE: list[Recht] = [
     Recht("mieter", "Mietverträge anlegen, ändern, kündigen", "Mieter",
           "Neuer Vertrag, Verlängern, Ändern, Unterlagen, Kündigung, Checkliste"),
     Recht("mieter_akte", "Mieter-Akte öffnen und Dateien ablegen", "Mieter", "Unterlagen je Mietvertrag"),
+    Recht("teilnehmer_akte", "Teilnehmer-Akte öffnen und Dateien ablegen", "Belegung",
+          "Dateianhänge je Teilnehmer/in (Zimmerkarte, Person in den Anreisen)"),
     Recht("reinigung", "Reinigung abhaken und planen", "Haus & Technik", "Reinigungsliste, einzelne Reinigungen"),
     Recht("maengel", "Mängel, defekte Zimmer, FM-Aufträge, QR-Meldungen", "Haus & Technik",
           "Mangel setzen/beheben, FM-Mail, QR-Meldungen übernehmen, Aushänge"),
@@ -53,8 +55,8 @@ NAMEN = {r.key: r.text for r in RECHTE}
 VORLAGEN: dict[str, tuple[str, list[str]]] = {
     "mitarbeiter": ("Mitarbeiter/in (alles außer Verwaltung)", [k for k in KEYS]),
     "leitung": ("Leitung (sehen und planen, keine Tagesarbeit)", ["auswertung", "planung", "mieter_akte", "nachrichten",
-                                                                  "blocken"]),
-    "empfang": ("Empfang / Pforte (Tagesbetrieb)", ["anreisen", "haus", "reinigung", "maengel", "nachrichten"]),
+                                                                  "blocken", "teilnehmer_akte"]),
+    "empfang": ("Empfang / Pforte (Tagesbetrieb)", ["anreisen", "haus", "teilnehmer_akte", "reinigung", "maengel", "nachrichten"]),
     "haustechnik": ("Haustechnik (Reinigung, Mängel, Inventar)", ["reinigung", "maengel", "inventar"]),
     "lesen": ("Nur lesen", []),
 }
@@ -68,6 +70,7 @@ MODUL_RECHT = {
     "kontingent_kern": "blocken",
     "haus_kern": "haus", "haus_ui": "haus", "schluessel_kern": "haus", "kurs_abwesenheit": "haus",
     "mieter_kern": "mieter", "mieter_checkliste": "mieter", "kuendigung_kern": "mieter", "mieter_akte": "mieter_akte",
+    "teilnehmer_akte": "teilnehmer_akte",
     "qr_meldungen_kern": "maengel", "hausordnung_kern": "maengel",
     "seite_inventar": "inventar", "gaeste_kern": "inventar",             # Termine/Wiedervorlagen: für alle
     "nachrichten_kern": "nachrichten",

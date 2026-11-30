@@ -67,13 +67,58 @@ ART_MUSTER = [
     ("grundreinigung", r"reinig|dreck|schmutz|sauber|putzen|staub|müll"),
 ]
 
+# 1.81: Antwortmöglichkeiten fürs Formular – Frage „Was ist betroffen?“ (Auswahl) und „Wie dringend?“ (Auswahl).
+# Die Kategorie gibt die Mangelart vor; ein genauerer Hinweis in der Beschreibung („Toilette verstopft“) gewinnt.
+KATEGORIEN = {
+    "Wasser / Sanitär (Dusche, WC, Waschbecken)": "bad",
+    "Heizung": "heizung",
+    "Strom / Licht / Steckdose": "elektrik",
+    "Fenster / Rollo": "fenster",
+    "Tür / Schloss / Schlüssel": "tuer",
+    "Möbel / Bett / Matratze": "moebel",
+    "Schimmel / Feuchtigkeit": "schimmel",
+    "Ungeziefer": "ungeziefer",
+    "Rauchmelder piept / fehlt": "rauchmelder",
+    "Sauberkeit / Geruch": "grundreinigung",
+    "Sonstiges": "sonstiges",
+}
+DRINGLICHKEIT = {"sofort": "Sofort – es geht nicht mehr (z. B. Wasser läuft, kein Strom, Tür geht nicht zu)",
+                 "bald": "Bald – in den nächsten Tagen", "warten": "Kann warten"}
+IMMER_DRINGEND = {"rauchmelder"}                         # Sicherheit: unabhängig von der Angabe
+
+
+def dringlichkeit_stufe(text: str) -> str:
+    """Antwort auf „Wie dringend?“ → sofort | bald | warten | "" (keine Angabe/unbekannt)."""
+    t = _norm(text)
+    if not t:
+        return ""
+    if re.search(r"sofort|notfall|dringend|sehr|eilig|heute", t) and "nicht" not in t[:12]:
+        return "sofort"
+    if re.search(r"warten|irgendwann|nicht eilig|kein eile|später", t):
+        return "warten"
+    if re.search(r"bald|tage|woche|zeitnah", t):
+        return "bald"
+    return ""
+
+
+def kategorie_art(text: str) -> str:
+    """Gewählte Kategorie → Mangelart ("" = keine bekannte Kategorie). Mehrfachauswahl: die erste zählt."""
+    t = _norm(text)
+    for k, art in KATEGORIEN.items():
+        kn = _norm(k)
+        if t == kn or t.startswith(kn.split(" (")[0]) or kn.split(" / ")[0] == t.split(",")[0].strip():
+            return art
+    return ""
+
+
 SPALTEN = {
     "id": ("id",),
     "start": ("startzeit", "start time", "starttime"),
     "ende": ("fertigstellungszeit", "completion time", "abschlusszeit"),
     "zimmer": ("zimmer", "raum", "room", "zimmernummer"),
     "code": ("code", "prüfcode", "pruefcode"),
-    "art": ("art", "kategorie", "was ist", "worum", "thema", "category", "type"),
+    "dringlichkeit": ("wie dringend", "dringlichkeit", "dringend", "eilig", "urgency", "priorität", "prioritaet"),
+    "art": ("art", "kategorie", "was ist", "worum", "thema", "category", "type", "betroffen"),
     "text": ("beschreib", "was ist passiert", "nachricht", "hinweis", "bemerk", "details", "kommentar", "description",
              "text"),
 }
@@ -95,10 +140,20 @@ class Meldung:
     etikett: str = ""            # 1.30: Zimmer-ID laut Prüfcode (vom Etikett)
     fm: str = ""                 # 1.46: an FM weitergeleitet am (ISO-Datum)
     archiviert: str = ""         # 1.46: archiviert am (ISO-Datum) – erscheint dann nur noch unter „Archiv“
+    dringlichkeit: str = ""      # 1.81: Antwort auf „Wie dringend?“ (wie eingegeben)
+
+    @property
+    def eile(self) -> str:
+        """sofort | bald | warten | "" (keine Angabe)."""
+        return dringlichkeit_stufe(self.dringlichkeit)
 
     @property
     def dringend(self) -> bool:
-        return self.art in DRINGEND
+        """1.81: „sofort“ ist dringend; „bald/kann warten“ nicht (außer Rauchmelder); ohne Angabe wie bisher nach Art."""
+        e = self.eile
+        if e == "sofort" or self.art in IMMER_DRINGEND:
+            return True
+        return self.art in DRINGEND if not e else False
 
     @property
     def zeit_text(self) -> str:
@@ -316,7 +371,7 @@ def spalten_finden(kopf: list) -> dict[str, int]:
                 erg[feld] = i
     fest = set(erg.values()) | {i for i, t in enumerate(k) if t in ("e-mail", "email", "name", "zeitpunkt der letzten änderung",
                                                                      "last modified time")}
-    for feld in ("zimmer", "code", "text", "art"):
+    for feld in ("zimmer", "code", "dringlichkeit", "text", "art"):
         for i, t in enumerate(k):
             if i in fest or i in erg.values():
                 continue
@@ -353,6 +408,7 @@ class Roh:
     art_text: str
     text: str
     code: str = ""
+    dringlichkeit: str = ""      # 1.81
 
 
 @dataclass
@@ -403,8 +459,16 @@ def lesen_xlsx(pfad: Path) -> Ergebnis:
         zeit = _zeit(wert(z, "ende") or wert(z, "start"))
         erg.zeilen.append(Roh(f"{rid}|{_zeit(wert(z, 'start'))}", zeit, str(wert(z, "zimmer") or "").strip(),
                               str(wert(z, "art") or "").strip(), str(wert(z, "text") or "").strip(),
-                              str(wert(z, "code") or "").strip()))
+                              str(wert(z, "code") or "").strip(), str(wert(z, "dringlichkeit") or "").strip()))
     return erg
+
+
+def art_aus(art_text: str, text: str) -> str:
+    """1.81: Mangelart: genauer Hinweis in der Beschreibung › gewählte Kategorie › Stichwörter in beidem."""
+    aus_text = art_vorschlag(text) if text else "sonstiges"
+    if aus_text != "sonstiges":
+        return aus_text
+    return kategorie_art(art_text) or art_vorschlag(art_text, text)
 
 
 def art_vorschlag(*texte: str) -> str:
@@ -461,7 +525,8 @@ def zusammenfuehren(d: dict, zeilen: list[Roh], aus_text, codes: dict[str, str] 
         zid, etikett, hinweis = pruefen(r.zimmer_text, zimmer_finden(r.zimmer_text, aus_text), r.code, codes,
                                         code_erwartet, kurz)
         m = Meldung(r.id, r.zeit, r.zimmer_text[:60], zid, r.art_text[:80], r.text[:1000],
-                    art_vorschlag(r.art_text, r.text), hinweis=hinweis, code=code_norm(r.code)[:12], etikett=etikett)
+                    art_aus(r.art_text, r.text), hinweis=hinweis, code=code_norm(r.code)[:12], etikett=etikett,
+                    dringlichkeit=_auswahl(getattr(r, "dringlichkeit", ""))[:80])
         neu.append(m)
     if neu:
         d.setdefault("meldungen", []).extend(asdict(m) for m in neu)
@@ -812,7 +877,8 @@ def _diagnose_outlook(ordner: str, d: dict) -> list[Punkt]:
 
 MAIL_KENNUNG = "INNTERNAT-QR"
 EINSTELLUNG_OUTLOOK = "qr_outlook_ordner"          # je PC (Outlook-Profil), z. B. „Internatsdienst/Posteingang/QR-Meldungen“
-MAIL_FELDER = {"id": "id", "zeit": "zeit", "zimmer": "zimmer", "code": "code", "art": "art", "beschreibung": "text"}
+MAIL_FELDER = {"id": "id", "zeit": "zeit", "zimmer": "zimmer", "code": "code", "art": "art", "beschreibung": "text",
+               "dringlichkeit": "dringlichkeit", "dringend": "dringlichkeit"}           # 1.81
 
 
 def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime | None = None) -> Roh | None:
@@ -823,7 +889,7 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         return None
     if MAIL_KENNUNG not in t.upper() and MAIL_KENNUNG not in str(betreff or "").upper():
         return None
-    schluessel = r"(?:ID|Zeit|Zimmer|Code|Art|Beschreibung)\s*:"
+    schluessel = r"(?:ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend)\s*:"
     if len(re.findall(rf"(?im)^\s*{schluessel}", t)) < 2:      # 1.45: alles in einer Zeile → an den Wörtern trennen
         t = re.sub(rf"\s+(?={schluessel}|ENDE\s*$)", "\n", t, flags=re.I)
     werte: dict[str, str] = {}
@@ -832,7 +898,7 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         z = zeile.strip()
         if z.upper() == "ENDE":
             break
-        m = re.match(r"^(ID|Zeit|Zimmer|Code|Art|Beschreibung)\s*:\s*(.*)$", z, re.I)
+        m = re.match(r"^(ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend)\s*:\s*(.*)$", z, re.I)
         if m:
             feld = MAIL_FELDER[m.group(1).lower()]
             werte[feld] = m.group(2).strip()
@@ -845,7 +911,7 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         return None
     zeit = _pa_zeit(werte.get("zeit") or "") or (empfangen or datetime.now()).isoformat(timespec="minutes")
     return Roh(f"pa|{rid}", zeit, werte.get("zimmer", ""), _auswahl(werte.get("art", "")), werte.get("text", ""),
-               werte.get("code", ""))
+               werte.get("code", ""), _auswahl(werte.get("dringlichkeit", "")))
 
 
 def _auswahl(t: str) -> str:

@@ -17,6 +17,8 @@ from .standort_kern import kurz as zkurz
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 POPUP = 'dense outlined dark popup-content-class="m-popup"'
+EILE_TEXT = {"sofort": "sofort", "bald": "bald", "warten": "kann warten"}          # 1.81
+EILE_FARBE = {"sofort": "krit", "bald": "warn", "warten": "neutral"}
 
 
 def daten(a) -> None:
@@ -122,7 +124,7 @@ def ansicht_zeichnen(a) -> None:
         return
     with a.inhalt:
         _pruefanzeige(diag)
-        zeigen = [m for m in alle if passt(m, filt)]
+        zeigen = sorted((m for m in alle if passt(m, filt)), key=lambda m: not (m.status == "neu" and m.dringend))
         ui.label(f"Meldungen – {FILTER[filt]} ({len(zeigen)})").classes("m-abschnitt")
         if not zeigen:
             leer("Keine neuen Meldungen." if filt == "neu" else f"Keine Meldungen „{FILTER[filt]}“.")
@@ -140,6 +142,12 @@ def ansicht_zeichnen(a) -> None:
                     "m-name" + ("" if m.zimmer else " m-warn"))
                 with ui.element("div"):
                     ui.label(m.text or m.art_text or "(ohne Text)").classes("m-ptext" + (" m-warn" if m.dringend else ""))
+                    if m.eile or m.art_text:                    # 1.81: Kategorie und Dringlichkeit aus dem Formular
+                        with ui.element("div").style("display:flex;gap:6px;align-items:center;flex-wrap:wrap"):
+                            if m.eile:
+                                ui.label(EILE_TEXT[m.eile]).classes(f"m-pille {EILE_FARBE[m.eile]}")
+                            if m.art_text and m.text:
+                                ui.label(m.art_text).classes("m-zweite")
                     if m.hinweis:
                         with ui.element("div").style("display:flex;gap:4px;align-items:center"):
                             ui.icon("warning_amber").classes("m-warn")
@@ -188,7 +196,8 @@ async def meldung_panel(a, m: qm.Meldung) -> None:
     def bauen():
         ui.label(m.text or m.art_text or "(ohne Text)").classes("m-ptext" + (" m-warn" if m.dringend else "")) \
             .style("font-size:1.05em")
-        info = [f"Eingang {m.zeit_text}"] + ([f"Auswahl im Formular: {m.art_text}"] if m.art_text else []) \
+        info = [f"Eingang {m.zeit_text}"] + ([f"Wie dringend: {m.dringlichkeit}"] if m.dringlichkeit else []) \
+            + ([f"Auswahl im Formular: {m.art_text}"] if m.art_text else []) \
             + ([f"Im Formular eingetragen: „{m.zimmer_text}“"] if m.zimmer_text else []) \
             + ([f"Prüfcode {m.code}"] if m.code else [])
         ui.label(" · ".join(info)).classes("m-zweite").style("white-space:normal")
@@ -275,6 +284,23 @@ def fenster(a) -> None:
         ui.label(f"In Forms: Formular öffnen → „…“ → „Vorausgefüllte URL abrufen“ → bei „Zimmer“ {qm.PLATZHALTER} und bei "
                  f"„Code (bitte nicht ändern)“ {qm.CODE_PLATZHALTER} eintragen → „Vorausgefüllten Link abrufen“ → Kopieren "
                  "und hier einfügen. Der Code zeigt später, ob jemand die Zimmernummer geändert hat.").classes("m-ptext")
+        with ui.expansion("Fragen im Formular – mit Kategorie und Dringlichkeit (1.81)", icon="checklist").classes(
+                "m-feld w-full"):
+            ui.label("So heißen die Fragen am besten (Reihenfolge wie hier). INNternat erkennt sie am Namen – „Was ist "
+                     "betroffen?“ gibt die Mangelart vor, „Wie dringend?“ = „Sofort“ macht die Meldung im Cockpit "
+                     "dringend.").classes("m-ptext")
+            for frage, art, antworten in (
+                    ("Zimmer", "Text", "wird vom QR-Code ausgefüllt"),
+                    ("Code (bitte nicht ändern)", "Text", "wird vom QR-Code ausgefüllt"),
+                    ("Was ist betroffen?", "Auswahl, eine Antwort", " · ".join(qm.KATEGORIEN)),
+                    ("Wie dringend?", "Auswahl, eine Antwort", " · ".join(qm.DRINGLICHKEIT.values())),
+                    ("Beschreibung", "Text, lange Antwort", "was genau ist kaputt?")):
+                with ui.element("div").style("padding:6px 0;border-bottom:1px solid var(--rand)"):
+                    ui.label(f"{frage}  ·  {art}").classes("m-name")
+                    ui.label(antworten).classes("m-zweite").style("white-space:normal")
+            ui.label("Power Automate: in der Mail bzw. Datei zusätzlich die Zeile „Dringlichkeit: [Wie dringend?]“ "
+                     "(Anleitung: ANLEITUNG_QR_POWER_AUTOMATE.md). „Art:“ = Antwort auf „Was ist betroffen?“.").classes(
+                "m-zweite").style("white-space:normal")
         if (l_ := qm.link()) and qm.CODE_PLATZHALTER not in l_:
             ui.label("Der gespeicherte Link enthält noch keinen Prüfcode (CODE).").classes("m-zweite m-warn")
         link = ui.input(value=qm.link(), label="Vorausgefüllter Link mit ZIMMER und CODE").classes("m-feld w-full").props(

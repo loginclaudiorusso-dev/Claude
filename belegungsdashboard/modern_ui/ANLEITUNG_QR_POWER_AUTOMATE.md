@@ -6,7 +6,18 @@ diese Mails in einen eigenen Ordner. INNternat liest **nur diesen Ordner** alle 
 markiert dabei nichts. Ihr Posteingang bleibt dadurch sauber.
 
 Dauer: etwa 15 Minuten. Sie brauchen das Formular mit den Fragen „Zimmer“, „Code (bitte nicht ändern)“,
-„Art des Problems“ und „Beschreibung“.
+„Was ist betroffen?“, „Wie dringend?“ und „Beschreibung“.
+
+**1.81 – die zwei Auswahlfragen im Formular** (in Forms: „+ Neu hinzufügen“ → „Auswahl“, eine Antwort):
+
+- **„Was ist betroffen?“** – Antworten: Wasser / Sanitär (Dusche, WC, Waschbecken) · Heizung · Strom / Licht /
+  Steckdose · Fenster / Rollo · Tür / Schloss / Schlüssel · Möbel / Bett / Matratze · Schimmel / Feuchtigkeit ·
+  Ungeziefer · Rauchmelder piept / fehlt · Sauberkeit / Geruch · Sonstiges
+- **„Wie dringend?“** – Antworten: Sofort – es geht nicht mehr (z. B. Wasser läuft, kein Strom, Tür geht nicht zu) ·
+  Bald – in den nächsten Tagen · Kann warten
+
+„Sofort“ erscheint im Cockpit als dringend; „Rauchmelder“ ist immer dringend. Die Kategorie gibt die Mangelart vor –
+ein genauerer Hinweis in der Beschreibung (z. B. „Toilette verstopft“ → Abfluss) gewinnt.
 
 **Voraussetzung:** auf dem PC, der einliest, das **klassische Outlook** (nicht „Neues Outlook“ – dort fehlt die
 Schnittstelle). In INNternat öffnen Sie alles Nötige unter **Verwaltung → Automatisierung** (gleiches Fenster wie
@@ -55,7 +66,8 @@ ID: [Antwort-ID]
 Zeit: [Übermittlungszeit]
 Zimmer: [Zimmer]
 Code: [Code (bitte nicht ändern)]
-Art: [Art des Problems]
+Art: [Was ist betroffen?]
+Dringlichkeit: [Wie dringend?]
 Beschreibung: [Beschreibung]
 ENDE
 ```
@@ -63,7 +75,9 @@ ENDE
     - Die Wörter vor dem Doppelpunkt müssen genau so heißen. Groß- und Kleinschreibung ist egal.
     - Heißen Ihre Fragen etwas anders, nehmen Sie trotzdem die passenden Antworten. Nur die linken Wörter bleiben
       fest.
-    - Hat das Formular keine Frage „Art des Problems“, lassen Sie die Zeile `Art:` leer stehen.
+    - Hat das Formular keine Frage „Was ist betroffen?“ (früher „Art des Problems“), lassen Sie die Zeile `Art:` leer.
+    - 1.81: Die Zeile `Dringlichkeit:` ist neu. Ohne die Frage „Wie dringend?“ lassen Sie sie leer stehen – dann
+      entscheidet wie bisher die Mangelart, ob eine Meldung dringend ist.
 11. Klicken Sie oben rechts auf **„Speichern“**.
 
 ### Schritt 3 ohne Office-365-Outlook-Verbindung (Variante B)

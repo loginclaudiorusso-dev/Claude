@@ -9,6 +9,8 @@
 * Je Haken: wann und von wem (Anmeldename bzw. PC). Gespeichert je Standort in ``importe/modern_mieter_checkliste.json``.
 * ``offen``: offene Punkte – für die Mieterliste („Checkliste 5/7“) und die Cockpit-Karte (Einzug liegt über 14 Tage
   zurück, aber noch etwas offen).
+* 1.81: Jeder Punkt kann „nicht nötig“ sein (zählt als erledigt). Übergabeprotokolle sind optional – sie zählen nicht
+  mit und lösen keinen Cockpit-Hinweis aus (werden nur in seltenen Fällen gemacht).
 Rein bis auf Lesen und Schreiben.
 """
 
@@ -26,6 +28,7 @@ AUSZUG = [("uebergabe_aus", "Übergabeprotokoll Auszug"), ("schluessel_zurueck",
 KAUTION_AUS = ("kaution_aus", "Mietsicherheit abgerechnet")
 AUSZUG_VORLAUF = 30
 COCKPIT_NACH = 14                 # Tage nach Einzug: offene Einzugs-Punkte erscheinen im Cockpit
+OPTIONAL = {"uebergabe_ein", "uebergabe_aus"}     # 1.81: nur selten – zählen nicht mit
 
 
 @dataclass
@@ -36,10 +39,12 @@ class Punkt:
     am: str = ""                  # ISO-Zeit, leer = offen
     wer: str = ""
     eigen: bool = False
+    entfaellt: bool = False       # 1.81: „nicht nötig“ – zählt als erledigt
+    optional: bool = False        # 1.81: zählt nicht mit (z. B. Übergabeprotokoll)
 
     @property
     def erledigt(self) -> bool:
-        return bool(self.am)
+        return bool(self.am) or self.entfaellt
 
 
 def laden() -> dict:
@@ -74,12 +79,13 @@ def punkte(mv, heute: date, daten: dict | None = None, gekuendigt: bool = False)
     for p in erg:
         h = haken.get(p.id) or {}
         p.am, p.wer = h.get("am", ""), h.get("wer", "")
+        p.entfaellt, p.optional = bool(h.get("entfaellt")), p.id in OPTIONAL
     return erg
 
 
 def stand(mv, heute: date, daten: dict | None = None, gekuendigt: bool = False) -> tuple[int, int]:
     """(erledigt, gesamt)."""
-    ps = punkte(mv, heute, daten, gekuendigt)
+    ps = [p for p in punkte(mv, heute, daten, gekuendigt) if not p.optional]       # 1.81: optionale zählen nicht
     return sum(p.erledigt for p in ps), len(ps)
 
 
@@ -92,7 +98,8 @@ def _wer() -> str:
         return ""
 
 
-def setzen(nr: str, pid: str, an: bool) -> str:
+def setzen(nr: str, pid: str, an: bool, entfaellt: bool = False) -> str:
+    """Haken setzen/entfernen; ``entfaellt``: als „nicht nötig“ markieren (zählt als erledigt)."""
     from .kern import _schritt
 
     def tun():
@@ -101,11 +108,13 @@ def setzen(nr: str, pid: str, an: bool) -> str:
         h = e.setdefault("haken", {})
         if an:
             h[pid] = {"am": datetime.now().isoformat(timespec="minutes"), "wer": _wer()}
+            if entfaellt:
+                h[pid]["entfaellt"] = True
         else:
             h.pop(pid, None)
         _speichern(d)
     _schritt(f"Checkliste MV {nr}", tun, [DATEI])
-    return f"MV {nr}: " + ("abgehakt" if an else "wieder offen")
+    return f"MV {nr}: " + (("nicht nötig" if entfaellt else "abgehakt") if an else "wieder offen") + " – gespeichert"
 
 
 def eigener_punkt(nr: str, text: str) -> str:
@@ -144,7 +153,7 @@ def offen_im_cockpit(vertraege: list, heute: date, daten: dict | None = None) ->
     for mv in vertraege:
         if not (mv.von + timedelta(days=COCKPIT_NACH) <= heute <= mv.bis):
             continue
-        offen = [p for p in punkte(mv, heute, daten) if p.abschnitt == "Einzug" and not p.erledigt]
+        offen = [p for p in punkte(mv, heute, daten) if p.abschnitt == "Einzug" and not p.erledigt and not p.optional]
         if offen:
             erg.append((mv, offen))
     return erg
