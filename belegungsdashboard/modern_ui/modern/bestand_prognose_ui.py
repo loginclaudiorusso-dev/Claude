@@ -32,17 +32,40 @@ def _p(x) -> str:
     return "–" if x is None else f"{round(100 * x)} %"
 
 
+_ZWISCHEN: dict = {}
+
+
+def _datei_kennung() -> tuple:
+    from belegung import speicher
+
+    try:
+        st = speicher.pfad(mk.DATEI).stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (0, 0)
+
+
 def daten(a) -> dict:
+    """1.82: mit Zwischenspeicher – die Simulation (1000 Verläufe) läuft nur neu, wenn sich Pivot, Szenarien,
+    Anmeldedauern oder der Tag ändern (vorher bei jedem Wechsel von Ansicht, Maßnahme oder Planung/Leitung)."""
     from . import bestand_ui
 
+    datei = _datei_kennung()
     roh = mk._roh()
-    aufenthalte, meta = bk.laden(roh)
-    if not aufenthalte:
-        return {"leer": True}
     gemessen = bk.anmeldedauern(bestand_ui.eintraege(getattr(a, "stand", None)))
     szen = bp.szenarien_lesen(roh)
-    erg = bp.alles(aufenthalte, meta, bk.tabelle(roh), gemessen, szen, a.heute)
-    return {"leer": False, "erg": erg, "szen": szen}
+    schluessel = (datei, a.heute, repr(szen), repr(gemessen))
+    if _ZWISCHEN.get("k") == schluessel:
+        return _ZWISCHEN["v"]
+    aufenthalte, meta = bk.laden(roh)
+    if not aufenthalte:
+        erg_d = {"leer": True}
+    else:
+        erg = bp.alles(aufenthalte, meta, bk.tabelle(roh), gemessen, szen, a.heute)
+        erg_d = {"leer": False, "erg": erg, "szen": szen}
+    _ZWISCHEN.clear()
+    _ZWISCHEN.update(k=schluessel, v=erg_d)
+    return erg_d
 
 
 def zeichnen(a, d: dict) -> None:

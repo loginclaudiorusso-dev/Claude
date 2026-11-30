@@ -1,6 +1,7 @@
 """1.75: Belegungsprognose → Ansicht „Berechnung“ – der genaue Rechenweg als eigene Seite (statt versteckt unter
 „Details anzeigen“ → Monat anklicken). 1.76: für Laien – „Kurz gesagt“, jeder Schritt in Alltagssprache mit den
-echten Zahlen, Begriffe erklärt; Formel und Rechnung für Fachleute aufklappbar und als Gleichung gesetzt.
+echten Zahlen, Begriffe erklärt. 1.82: Formeln in LaTeX gesetzt (als MathML, ``formel_kern``) und direkt sichtbar –
+mit eingesetzten Zahlen und einer Legende der Zeichen je Schritt; der Backtest steht offen darunter.
 
 Oben die Monate der Prognose zum Auswählen (mit erwartetem Wert und Band), darunter der vollständige Rechenweg des
 gewählten Monats aus ``rechenweg_kern`` (Datenbasis, Rückwärtstest aller Modelle, Zerlegung des gewählten Modells,
@@ -50,8 +51,34 @@ def _zeilen(text: str, pfeil: bool = False) -> list[str]:
     return teile
 
 
+def _mathml(tex: str, block: bool = True) -> str:
+    from .formel_kern import mathml
+
+    return mathml(tex, block)
+
+
 def _formel_block(s) -> None:
-    """„Für Fachleute“: Formel und Rechnung als gesetzte Gleichungen, Zusatzwerte als kleine Liste."""
+    """Formel und Rechnung als gesetzte Gleichungen, Legende der Zeichen, Zusatzwerte als kleine Liste.
+    1.82: mit LaTeX (``s.tex``) als MathML; ohne LaTeX wie bisher als lesbar gesetzter Text."""
+    if getattr(s, "tex", None):
+        ui.label("Formel").classes("m-rb-mk")
+        ui.html('<div class="m-rb-tex">' + "".join(_mathml(t) for t in s.tex) + "</div>", sanitize=False)
+        if s.tex_zahlen:
+            ui.label("Mit den Zahlen dieses Monats").classes("m-rb-mk")
+            ui.html('<div class="m-rb-tex zahlen">' + "".join(_mathml(t) for t in s.tex_zahlen) + "</div>",
+                    sanitize=False)
+        if s.symbole:
+            ui.label("Zeichen").classes("m-rb-mk")
+            with ui.element("div").classes("m-rb-leg"):
+                for zeichen, text in s.symbole:
+                    ui.html(_mathml(zeichen, block=False), sanitize=False).classes("m-rb-leg-z")
+                    ui.label(text).classes("m-rb-leg-t")
+        if s.details:
+            with ui.element("ul").classes("m-rb-det"):
+                for x in s.details:
+                    with ui.element("li"):
+                        ui.label(x)
+        return
     if s.formel:
         ui.label("Formel").classes("m-rb-mk")
         ui.html("".join(f'<div class="m-rb-gl">{_mathe(z)}</div>' for z in _zeilen(s.formel)), sanitize=False)
@@ -114,7 +141,8 @@ def zeichnen(a, pg, kap: int) -> None:
                 knopf("Zum Diagramm", lambda: a.setzen(aw_chart="trend", nur_seite=True), "leise", "show_chart",
                       "Zurück zu Trend & Prognose").style("margin-left:auto")
             ui.label("Wählen Sie einen Monat. Darunter steht Schritt für Schritt in einfachen Worten, wie die Zahl "
-                     "zustande kommt – die genaue Mathematik lässt sich bei jedem Schritt aufklappen.").classes("m-zweite")
+                     "zustande kommt – Formel, eingesetzte Zahlen und eine Legende der Zeichen stehen bei jedem Schritt "
+                     "direkt darunter; ganz unten der Backtest.").classes("m-zweite")
             with ui.element("div").classes("m-rb-monate"):
                 for i, z in zs:
                     b = ui.element("button").classes("m-rb-monat" + (" an" if i == a.aw_rw_monat else ""))
@@ -151,19 +179,15 @@ def zeichnen(a, pg, kap: int) -> None:
                             ui.label(s.titel).classes("m-zweite")
                 if s.einfach:
                     ui.label(s.einfach).classes("m-rb-text")
-                if s.formel or s.rechnung or s.details:
-                    with ui.expansion("Für Fachleute: Formel und Rechnung", icon="functions").classes("m-rb-fach"):
+                if s.formel or s.rechnung or s.details or getattr(s, "tex", None):
+                    with ui.element("div").classes("m-rb-formel"):          # 1.82: direkt sichtbar
                         _formel_block(s)
-        with ui.expansion("Begriffe kurz erklärt", icon="menu_book").classes("m-block m-rb-fach"):
-            for wort, erkl in GLOSSAR:
-                with ui.element("div").classes("m-rb-gloss"):
-                    ui.label(wort).classes("m-name")
-                    ui.label(erkl).classes("m-zweite")
-        with ui.expansion("Für Fachleute: alle Rechenwege im Vergleich und Rückblick", icon="query_stats") \
-                .classes("m-rb-fach"):
+        ui.label("Backtest – alle Rechenwege im Vergleich und Rückblick").classes("m-abschnitt")
+        with ui.element("div").classes("m-rb-bt"):
             from .seite_prognose import _methodik
 
             _methodik(a, pg)
+        begriffe(GLOSSAR)
         with ui.element("div").classes("m-paktionen"):
             knopf("Teilnehmer je Maßnahme", lambda: a.oeffnen(
                 "auswertung", ansicht="massnahmen", mn_ansicht="prognose",
@@ -171,7 +195,28 @@ def zeichnen(a, pg, kap: int) -> None:
                 "Teilnehmer je Maßnahme – dort im Diagramm einen Monat anklicken: Rechenweg der Simulation")
 
 
+def begriffe(glossar) -> None:
+    with ui.element("section").classes("m-block"):
+        ui.label("Begriffe").classes("m-btitel")
+        for wort, erkl in glossar:
+            with ui.element("div").classes("m-rb-gloss"):
+                ui.label(wort).classes("m-name")
+                ui.label(erkl).classes("m-zweite")
+
+
 CSS = """
+.m-rb-formel { margin-top: 10px; padding-top: 4px; border-top: 1px dashed var(--rand, #d9dede); }
+.m-rb-tex { display: flex; flex-direction: column; gap: 10px; padding: 8px 14px; border-left: 3px solid var(--akzent, #007f7f);
+  background: color-mix(in srgb, var(--akzent, #007f7f) 5%, transparent); border-radius: 0 6px 6px 0; overflow-x: auto; }
+.m-rb-tex.zahlen { border-left-color: #7c3aed; background: color-mix(in srgb, #7c3aed 5%, transparent); }
+.m-rb-tex math, .m-rb-leg math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; }
+.m-rb-tex math { font-size: 1.22em; margin: 0; }
+.m-rb-tex math[display="block"] { display: inline math; math-style: normal; align-self: flex-start; }
+.m-rb-leg { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; align-items: baseline; padding: 4px 14px;
+  font-size: 13px; }
+.m-rb-leg-z math { font-size: 1.1em; }
+.m-rb-leg-t { color: var(--text2, #4b5563); }
+.m-rb-bt { margin-top: 4px; }
 .m-rb-monate { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .m-rb-monat { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px;
   border-radius: var(--r, 8px); border: 1px solid var(--rand);

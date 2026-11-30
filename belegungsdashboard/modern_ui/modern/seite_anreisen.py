@@ -81,6 +81,7 @@ def mehr_eintraege(a) -> list[tuple[str, list[tuple[str, object]]]]:
     """Abschnitte des Menüs „Mehr“: (Überschrift, [(Text, Aktion), …]) – häufig zuerst, selten und folgenreich zuletzt."""
     return [
         ("Täglich", [("Person hinzufügen …", lambda: person_neu_panel(a)),
+                     ("Wiederkehrende Anreise (Serie) …", lambda: _serie(a)),
                      ("Anreiseliste drucken", lambda: _drucken(a, "anreise")),
                      ("Schlüsselliste drucken", lambda: _drucken(a, "schluessel")),
                      ("Zimmerschilder drucken", lambda: _drucken(a, "schilder")),
@@ -396,6 +397,12 @@ async def _ta_panel(a, schluessel: str, name: str, zusatz: str = "") -> None:
 async def _entfernen(a, p) -> None:
     if await a.aendern(ank.person_entfernen, p.schluessel):
         a.panel_zu()
+
+
+async def _serie(a) -> None:
+    from . import serien_ui                             # 1.82
+
+    await serien_ui.panel(a)
 
 
 def person_neu_panel(a) -> None:

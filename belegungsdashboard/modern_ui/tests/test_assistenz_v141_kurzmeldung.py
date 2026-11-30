@@ -76,4 +76,5 @@ def test_kennzahlen_in_belegung():
     assert sa._ansicht(SimpleNamespace(ansicht_von=lambda s, d: "lage")) == "belegung"
     aus = {r.key: r for r in mb.reiter(mbu._ansichten())}["auswertung"]
     assert [p.text.replace("­", "") for g in aus.gruppen for p in g.punkte] == [
-        "Belegung", "Belegungsprognose", "Maßnahmen", "Zimmer-Engpässe"]   # 1.58; 1.74 ohne „Maßnahme ansehen“
+        "Belegung", "Belegungsprognose", "Zimmer-Engpässe",                # 1.58; 1.74 ohne „Maßnahme ansehen“
+        "Neuanmeldungen", "Teilnehmer-Prognose", "Berechnung", "Prüfbericht"]  # 1.82: Maßnahmen-Ansichten direkt

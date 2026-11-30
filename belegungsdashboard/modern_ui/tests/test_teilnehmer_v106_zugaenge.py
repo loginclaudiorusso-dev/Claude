@@ -69,7 +69,7 @@ def test_v107_overlay_symbol_und_ansicht_knoepfe():
     h = symbole.html("building", "", overlay="arrow_right", ofarbe=symbole.BLAU)
     assert "m-sym-ov" in h and "#0284c7" in h
     assert "m-sym-ov" not in symbole.html("building", "")
-    assert [k[0] for k in sm.ANSICHT_KNOEPFE] == ["neu", "prognose", "bestand"]
+    assert [k[0] for k in sm.ANSICHT_KNOEPFE] == ["neu", "prognose", "rechnung", "bestand"]   # 1.82: + Berechnung
     assert all(symbole.vorhanden(k[2]) and (not k[4] or symbole.vorhanden(k[4])) for k in sm.ANSICHT_KNOEPFE)
     for n in ("seat", "tag", "broom", "task_list_square_ltr", "people_team", "filter", "arrow_trending"):
         assert symbole.vorhanden(n), n

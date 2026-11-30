@@ -90,6 +90,10 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
             await haus_ui.schluessel_liste_panel(a)
     elif name in ("kontingent", "kurs_abwesend") and a.stand is None:      # 1.75
         a.toast("Erst Daten laden.", fehler=True)
+    elif name == "serie":                                   # 1.82: wiederkehrende Anreise
+        from . import serien_ui
+
+        await serien_ui.panel(a)
     elif name == "kontingent":                              # 1.75: Gruppe blockieren
         from . import kontingent_ui
 
@@ -265,7 +269,7 @@ def _menue_an(a, q: mb.Punkt) -> bool:
 
 
 def _av(a):
-    return lambda s: a.ansicht_von(s, STANDARD_ANSICHT.get(s, ""))
+    return lambda s: getattr(a, "mn_ansicht", "neu") if s == "mn_ansicht" else a.ansicht_von(s, STANDARD_ANSICHT.get(s, ""))
 
 
 def _heute(a) -> str:

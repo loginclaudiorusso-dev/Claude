@@ -66,7 +66,7 @@ STANDARD = "mitarbeiter"
 MODUL_RECHT = {
     "kern": "zuteilen", "zimmer_kern": "zuteilen", "gleiche_person": "zuteilen", "mietbindung": "zuteilen",
     "gleiche_person_ui": "zuteilen", "dz_einzeln_kern": "zuteilen", "cockpit_kern": "zuteilen",
-    "anreisen_kern": "anreisen", "abreise_kern": "anreisen", "seite_assistenz": "anreisen",
+    "anreisen_kern": "anreisen", "serien_kern": "anreisen", "abreise_kern": "anreisen", "seite_assistenz": "anreisen",
     "kontingent_kern": "blocken",
     "haus_kern": "haus", "haus_ui": "haus", "schluessel_kern": "haus", "kurs_abwesenheit": "haus",
     "mieter_kern": "mieter", "mieter_checkliste": "mieter", "kuendigung_kern": "mieter", "mieter_akte": "mieter_akte",

@@ -55,7 +55,7 @@ def _z(x: float | None, nk: int = 0) -> str:
 
 
 def daten(a) -> None:
-    if getattr(a, "mn_ansicht", "neu") == "prognose":      # 0.79: Bestandsprognose – Planung und Leitung
+    if getattr(a, "mn_ansicht", "neu") in ("prognose", "rechnung"):  # 0.79 Bestandsprognose; 1.82 Berechnung
         from . import bestand_prognose_ui
 
         a.daten = {"bprog": bestand_prognose_ui.daten(a)}
@@ -100,6 +100,7 @@ def daten(a) -> None:
 
 ANSICHT_KNOEPFE = (("neu", "Neuanmeldungen", "person_arrow_right", "#10b981", "", ""),
                    ("prognose", "Teilnehmer-Prognose", "hat_graduation", "", "arrow_trending", "#0284c7"),
+                   ("rechnung", "Berechnung", "p:a_berechnung", "#7c3aed", "", ""),            # 1.82
                    ("bestand", "Prüfbericht", "document_checkmark", "#10b981", "", ""))
 
 
@@ -113,12 +114,25 @@ def _umschalter(a) -> None:
             aktiv = getattr(a, "mn_ansicht", "neu")
             with band_ui.gruppe("Ansicht", "m-bg-ansicht"):
                 for wert, text, sym, farbe, ov, of in ANSICHT_KNOEPFE:
-                    band_ui.gross(text, sym, farbe, lambda w=wert: a.setzen(mn_ansicht=w, nur_seite=True),
+                    band_ui.gross(text, sym, farbe, lambda w=wert: ansicht_wechseln(a, w),
                                   an=wert == aktiv, overlay=ov, ofarbe=of)
             return
-        segmente({"neu": "Neuanmeldungen", "prognose": "Teilnehmer-Prognose", "bestand": "Prüfbericht"},   # 0.86: Name nach der Frage
+        segmente({"neu": "Neuanmeldungen", "prognose": "Teilnehmer-Prognose", "rechnung": "Berechnung",
+                  "bestand": "Prüfbericht"},   # 0.86: Name nach der Frage
                  getattr(a, "mn_ansicht", "neu"),
-                 lambda v: a.setzen(mn_ansicht=v, nur_seite=True))
+                 lambda v: ansicht_wechseln(a, v))
+
+
+async def ansicht_wechseln(a, wert: str) -> None:
+    """1.82: sofort „Lädt …“ zeigen, dann rechnen – vorher blieb die alte Ansicht stehen, bis die Simulation fertig war
+    (wirkte, als täte der Knopf nichts)."""
+    if wert == getattr(a, "mn_ansicht", "neu") and a.daten:
+        return
+    a.mn_ansicht = wert
+    if a.seite == "auswertung":
+        a.daten = None
+        a.zeichnen()
+    await a.setzen(nur_seite=True)
 
 
 def auswahl_text(auswahl: list, alle: int) -> str:
@@ -284,6 +298,11 @@ def zeichnen(a) -> None:
     d = a.daten
     _umschalter(a)
     if "bprog" in d:
+        if getattr(a, "mn_ansicht", "neu") == "rechnung" and not d["bprog"].get("leer"):     # 1.82
+            from . import teilnehmer_berechnung_ui
+
+            teilnehmer_berechnung_ui.zeichnen(a, d["bprog"])
+            return
         from . import bestand_prognose_ui
 
         bestand_prognose_ui.zeichnen(a, d["bprog"])

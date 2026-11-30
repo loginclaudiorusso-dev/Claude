@@ -59,6 +59,8 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_briefing_eckdaten_v177.py` – 1.77 – Eckdaten der Anreisen (je Maßnahme, offen, vorbereiten), Reinigungsliste, Blatt und Anhang (PDF bzw. HTML ohne Edge), Briefing mit Anhang und abschaltbar
 - `test_zimmer_aushang_v180.py` – 1.80 – Zimmer-Aushang: Standard nur Internatsordnung (2 QR, größer), Auswahl speichern, ohne Ordnung 1 QR, Flur-Aushang mit beiden
 - `test_qr_dringlichkeit_checkliste_v181.py` – 1.81 – Formular-Kategorie und Dringlichkeit (Excel, Mail), dringend-Regel, Checkliste „nicht nötig“/optional/gespeichert, Teilnehmer-Akte (Ablage, Kennung, Papierkorb, Recht)
+- `test_serie_hauswahl_v182.py` – 1.82 – Wiederkehrende Anreisen (Termine, Namen/Plätze, Anlegen ohne Doppelte, Entfernen, Rückgängig, Recht, Menü), Hauswahl der Zimmerübersicht
+- `test_formeln_latex_v182.py` – 1.82 – LaTeX → MathML (wohlgeformt, nie ein Absturz), jeder Rechenschritt mit Formel/Zahlen/Legende (Belegung und Teilnehmer), Maßnahmen-Ansichten im Band
 
 ## austausch – Austauschdatei altes ⇄ neues Programm
 

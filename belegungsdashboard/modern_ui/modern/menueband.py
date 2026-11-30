@@ -303,7 +303,9 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Anreisen", [p("Zuteilen", "zuteilen", S("anreisen", "zuteilen"), "Anreisenden Zimmer zuteilen"),
                                 p("Teilnehmer­liste", "teilnehmer", S("anreisen", "personen"),
                                   "Alle Personen mit Zimmer, Hinweisen und Suche"),
-                                p("Abreisen", "abreisen", S("anreisen", "abreisen"), "Abreisen und frei werdende Zimmer")]),
+                                p("Abreisen", "abreisen", S("anreisen", "abreisen"), "Abreisen und frei werdende Zimmer"),
+                                p("Wieder­kehrende Anreise", "serie", A("serie"),                  # 1.82
+                                  "Personen oder Gruppen, die in festen Abständen kommen, von Hand eintragen")]),
             Gruppe("Abgleich", [p("Daten­abgleich", "datenabgleich", S("anreisen", "eintragen"),
                                   "Was in RIOS einzutragen oder zu prüfen ist"),
                                 p("Gleiche Person?", "gleiche_person", A("gleiche_person"),
@@ -340,10 +342,17 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                   "Belegung im Zeitraum: Kennzahlen, Verlauf, Häuser, Personentage"),
                                 p("Belegungs­prognose", "prognose", S("auswertung", "prognose"),
                                   "Vorhersage der Belegung mit Sicherheitsband"),
-                                p("Maßnahmen", "massnahmen", S("auswertung", "massnahmen"),
-                                  "Teilnehmende je Maßnahme – oben eine Maßnahme suchen (z. B. KBM)"),
-                                # 1.74: „Maßnahme ansehen“ entfernt – das Suchfeld steht oben auf der Maßnahmen-Seite
                                 p("Zimmer-Engpässe", "engpaesse", S("auswertung", "zimmer"), "Wo Betten knapp werden")]),
+            # 1.82: Maßnahmen-Ansichten direkt im Band (vorher: „Maßnahmen“ → Registerkarte → Ansicht)
+            Gruppe("Teilnehmende je Maßnahme", [
+                p("Neu­anmeldungen", "massnahmen", S("auswertung", "massnahmen", mn_ansicht="neu"),
+                  "Neuanmeldungen je Startwelle oder Monat – oben eine Maßnahme suchen (z. B. KBM)"),
+                p("Teilnehmer-Prognose", "a_trend", S("auswertung", "massnahmen", mn_ansicht="prognose"),
+                  "Wie viele Teilnehmende in den nächsten Monaten da sind – je Maßnahme"),
+                p("Berechnung", "a_berechnung", S("auswertung", "massnahmen", mn_ansicht="rechnung"),
+                  "So entsteht die Teilnehmer-Prognose – Schritt für Schritt in einfachen Worten"),
+                p("Prüf­bericht", "a_pruefbericht", S("auswertung", "massnahmen", mn_ansicht="bestand"),
+                  "Prüfbericht des Bestandsmodells")]),
         ], symbol="p:auswertung"),
         Reiter("ki", "KI-Assistent", [
             Gruppe("Assistent", [p("Aufträge", "auftraege", S("assistenz", "auftraege"),
@@ -509,6 +518,8 @@ def aktiv(p: Punkt, seite: str, ansicht_von, heute_ansicht: str = "postfach") ->
     if not p.ziel or p.ziel[0] != "seite" or p.ziel[1] != seite:
         return False
     _s, s, ans, zustand = p.ziel
+    if "mn_ansicht" in zustand:                     # 1.82: Maßnahmen-Ansichten als eigene Knöpfe
+        return (ans is None or ans == ansicht_von(s)) and zustand["mn_ansicht"] == ansicht_von("mn_ansicht")
     if s == "heute":                                # 1.39: „Nachrichten“ ist ein Sprung ins Cockpit, kein eigener Ort
         return "pf_auswahl" not in zustand and zustand.get("heute_ansicht", "postfach") == heute_ansicht
     return ans is None or ans == ansicht_von(s)

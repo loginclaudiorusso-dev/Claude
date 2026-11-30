@@ -24,10 +24,29 @@ Schnittstelle). In INNternat öffnen Sie alles Nötige unter **Verwaltung → Au
 **Zimmer & Haus → QR-Meldungen → „Einrichten & Etiketten“**).
 
 ## Teil 0 – Formular-Link in INNternat (falls noch nicht geschehen)
-1. In Forms: Formular öffnen → **„…“ → „Vorausgefüllte URL abrufen“**. Bei „Zimmer“ `ZIMMER` und bei „Code (bitte
-   nicht ändern)“ `CODE` eintragen → **„Vorausgefüllten Link abrufen“** → **Kopieren**.
+
+**So funktioniert der Code:** Niemand tippt ihn ein. INNternat gibt jedem Zimmer einen festen 5-stelligen Code
+(z. B. `K7MPX`) und setzt ihn beim Drucken – zusammen mit der Zimmernummer – in den Link des QR-Etiketts. Beim
+Scannen trägt Forms beide Werte selbst ein; der Gast füllt nur „Was ist betroffen?“, „Wie dringend?“ und die
+Beschreibung aus. Ändert jemand die Zimmernummer, erkennt INNternat am Code das richtige Zimmer.
+
+**Häufiger Stolperstein:** In der **Bearbeitungsansicht** von Forms (dort, wo Sie Fragen anlegen) kann man keine
+Antworten eintragen – das Feld „Ihre Antwort eingeben“ ist dort grau. Die Platzhalter trägt man in einer eigenen
+Ansicht ein:
+
+1. In Forms das Formular öffnen und **oben rechts** auf **„…“** klicken (nicht die drei Punkte an einer einzelnen
+   Frage) → **„Vorausgefüllte URL abrufen“**. (Steht der Punkt dort nicht, unter **„Antworten sammeln“** nach
+   „Vorausgefüllter Link“ sehen.) Das Formular öffnet sich jetzt so, wie ein Gast es sieht – hier kann man schreiben.
+   Bei „Zimmer“ `ZIMMER` und bei „Code (bitte nicht ändern)“ `CODE` eintragen (Großbuchstaben) →
+   **„Vorausgefüllten Link abrufen“** → **Kopieren**.
 2. In INNternat **Verwaltung → Automatisierung** öffnen, unter **„1 · Formular-Link“** einfügen und speichern. Danach
    lassen sich dort die Etiketten mit QR-Code je Zimmer drucken.
+   Die Meldung muss lauten: „jedes Etikett trägt Zimmernummer und Prüfcode“.
+3. Empfehlungen für die Frage „Code“: **„Erforderlich“ ausschalten** (alte Etiketten ohne Code könnten sonst nicht
+   absenden) und die Frage **„Code (bitte nicht ändern)“** nennen. Beide Fragen müssen **Textfragen** sein – nur die
+   lassen sich vorausfüllen. Die Namen „ZIMMER“ und „CODE“ als Fragetitel erkennt INNternat auch.
+4. Etiketten neu drucken, alte abnehmen. **Test:** ein neues Etikett scannen – im Feld „Code“ steht ein Wert wie
+   `K7MPX`, nicht das Wort „CODE“.
 
 ---
 
@@ -232,6 +251,9 @@ H6. In INNternat unter **Zimmer & Haus → QR-Meldungen → „Hausordnung offen
 | Mail-Schritt rot mit 401 „Mail connector is currently restricted“ | Microsoft sperrt den Mail-Baustein für neue Firmenkonten. Nehmen Sie Variante C (OneDrive-Datei). |
 | Variante C: Datei nur in OneDrive im Browser, nicht auf dem PC | Prüfen Sie, ob OneDrive auf dem PC angemeldet ist (Wolke in der Taskleiste). Stellen Sie den Ordner auf „Immer auf diesem Gerät beibehalten“. |
 | Variante C: Datei liegt im Ordner, INNternat zeigt nichts | Verwaltung → Automatisierung: Steht „Unlesbare Dateien“ in der Prüfanzeige, den Dateiinhalt im Flow prüfen (jede Angabe in eine eigene Zeile, links „ID:“, „Zimmer:“ …). Danach „Jetzt einlesen“. |
+| In Forms lässt sich bei „Code“ nichts eintragen | Sie sind in der Bearbeitungsansicht. Oben rechts „…“ → „Vorausgefüllte URL abrufen“ (Teil 0). |
+| Gast kann nicht absenden, „Code“ ist Pflicht | Bei der Frage „Code“ „Erforderlich“ ausschalten (alte Etiketten ohne Code). |
+| Im Feld „Code“ steht das Wort „CODE“ | Der Link wurde direkt aus Forms geteilt statt aus INNternat gedruckt – Etiketten in INNternat drucken. |
 | Beim Scannen bleibt „Code“ im Formular leer | Der gespeicherte Formular-Link enthält keinen Platzhalter CODE. Vorausgefüllten Link neu holen (Teil 0), bei der Code-Frage `CODE` eintragen, in INNternat speichern, Etiketten neu drucken. Alte Etiketten haben keinen Code. |
 | Variante C: „QR-Ordner nicht gefunden“ | Kopieren Sie den Pfad aus der Explorer-Adresszeile, ohne Anführungszeichen. Er gilt je PC. |
 | Hausordnung bestätigt, INNternat zeigt „offen“ | Erste Zeile `INNTERNAT-HO` im Dateiinhalt? Zimmer/Code vorausgefüllt? Wohnt die Person laut INNternat in diesem Zimmer (sonst „Von Hand bestätigen“)? |

@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 1.81)
+# INNternat – Feature-Liste (neue Oberfläche, Version 1.82)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -310,3 +310,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Zimmerübersicht: Hinweis, wenn sie nicht heute zeigt; aus anderen Seiten und über Mitternacht wieder „heute“ (1.79)
 - Zimmer-Aushang: Standard „Etwas kaputt?“ + Internatsordnung (2 größere QR-Codes), Auswahl einstellbar; Flur-Aushang mit Haus- und Internatsordnung (1.80)
 - Mängel-Formular mit Kategorie („Was ist betroffen?“) und Dringlichkeit („Wie dringend?“), Checkliste mit Sofort-Speichern und „nicht nötig“, Teilnehmer-Akte mit Dateianhängen je Person (1.81)
+- Berechnung als Mathematik (LaTeX → MathML, offline) mit Legende und offenem Backtest; Berechnung auch für die Teilnehmer-Prognose; Maßnahmen-Ansichten direkt im Band; wiederkehrende Anreisen (Serie); Haus- und Stichtagwahl in der Zimmerübersicht (1.82)

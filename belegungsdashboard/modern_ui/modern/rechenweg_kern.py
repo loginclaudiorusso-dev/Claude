@@ -26,6 +26,21 @@ class Schritt:
     details: list[str] = field(default_factory=list)
     kurz: str = ""                           # 1.76: Überschrift in Alltagssprache
     einfach: str = ""                        # 1.76: Erklärung für Laien – mit den echten Zahlen
+    tex: list[str] = field(default_factory=list)          # 1.82: Formeln in LaTeX (als MathML angezeigt)
+    tex_zahlen: list[str] = field(default_factory=list)   # 1.82: dieselben Formeln mit den Zahlen dieses Monats
+    symbole: list[tuple[str, str]] = field(default_factory=list)   # 1.82: Legende (LaTeX-Zeichen, Bedeutung)
+
+
+def _tex(s: Schritt, tex: list[str], zahlen: list[str] | None = None, symbole: list | None = None) -> Schritt:
+    """1.82: Formeln (LaTeX), eingesetzte Zahlen und Legende an einen Schritt hängen."""
+    s.tex, s.tex_zahlen, s.symbole = list(tex), list(zahlen or []), list(symbole or [])
+    return s
+
+
+def _t(x: float | None, n: int = 1) -> str:
+    """Zahl für LaTeX (deutsches Komma, Minus als Rechenzeichen in Klammern, wenn negativ)."""
+    t = _z(x, n)
+    return f"({t})" if t.startswith("−") else t
 
 
 def _z(x: float | None, n: int = 1) -> str:
@@ -117,6 +132,17 @@ def _modell_schritte(r: _Reihe, name: str, H: int) -> list[Schritt]:
             f"Monatsmuster lag die Belegung zuletzt bei rund {_z(niveau, 0)} Plätzen. In diesem Monat sind es "
             f"erfahrungsgemäß {_z(abs(s_h), 0)} Plätze {'mehr' if s_h >= 0 else 'weniger'}. Ergebnis: rund "
             f"{_z(niveau + s_h, 0)}."))
+        _tex(erg[-1],
+             [r"s_k = \frac{\sum_{j} w_j \left(y_{j,k} - \bar{y}^{(12)}_{j,k}\right)}{\sum_{j} w_j},"
+              r"\qquad \sum_{k=1}^{12} s_k = 0",
+              r"\ell = \frac{1}{6} \sum_{i=0}^{5} \left(y_{T-i} - s_{T-i}\right)",
+              r"\hat{y}_{T+H} = \ell + s_{T+H}"],
+             [rf"\ell = \frac{{1}}{{6}} \sum_{{i=0}}^{{5}} (y_{{T-i}} - s_{{T-i}}) = {_t(niveau)}",
+              rf"\hat{{y}}_{{T+H}} = {_t(niveau)} + {_t(s_h)} = {_t(niveau + s_h)}"],
+             [(r"y_t", "belegte Plätze im Monat t (Monatsmittel)"), (r"s_k", "Saisonindex des Kalendermonats k"),
+              (r"\bar{y}^{(12)}", "gleitendes 12-Monats-Mittel"), (r"w_j", "Gewicht des Jahres j (jüngere bis doppelt)"),
+              (r"\ell", "Niveau ohne Saison (Ø der letzten 6 Monate)"), (r"T", "letzter abgeschlossener Monat"),
+              (r"H", "Monate voraus"), (r"\hat{y}", "Vorhersage")])
         return niveau + s_h
 
     def ets() -> float:
@@ -149,6 +175,23 @@ def _modell_schritte(r: _Reihe, name: str, H: int) -> list[Schritt]:
             f"dieser Trend wird für die Zukunft vorsichtig abgeschwächt) und das typische Muster dieses Monats "
             f"({_z(s, 0) if s < 0 else '+' + _z(s, 0)} Plätze). Neuere Monate zählen mehr als ältere. Zusammen: rund "
             f"{_z(wert, 0)}."))
+        _tex(erg[-1],
+             [r"\hat{y}_{T+H} = \ell_T + \left(\sum_{j=1}^{H} \varphi^{j}\right) b_T + s_{T+H-12}",
+              r"\ell_t = \alpha \left(y_t - s_{t-12}\right) + (1-\alpha)\left(\ell_{t-1} + \varphi\, b_{t-1}\right)",
+              r"b_t = \beta \left(\ell_t - \ell_{t-1}\right) + (1-\beta)\, \varphi\, b_{t-1}",
+              r"s_t = \gamma \left(y_t - \ell_t\right) + (1-\gamma)\, s_{t-12}",
+              r"(\alpha, \beta, \gamma, \varphi) = \arg\min \sum_{t} \left(y_t - \hat{y}_{t \mid t-1}\right)^2"],
+             [rf"\alpha = {_t(a, 3)} \;,\; \beta = {_t(b, 3)} \;,\; \gamma = {_t(g, 3)} \;,\; \varphi = {_t(phi, 3)}",
+              rf"\ell_T = {_t(lev)} \;,\; b_T = {_t(tr, 2)} \;,\; s_{{T+H-12}} = {_t(s)} \;,\; "
+              rf"\sum_{{j=1}}^{{{H}}} \varphi^{{j}} = {_t(summe_phi, 2)}",
+              rf"\hat{{y}}_{{T+{H}}} = {_t(lev)} + {_t(summe_phi, 2)} \cdot {_t(tr, 2)} + {_t(s)} = {_t(wert)}",
+              rf"\mathrm{{SSE}} = {_t(float(fit.sse), 0)}"],
+             [(r"\ell_t", "Niveau (wo die Belegung gerade steht)"), (r"b_t", "Trend je Monat (Steigung)"),
+              (r"s_t", "Saisonanteil des Monats"), (r"\alpha", "Glättung des Niveaus (0–1: wie stark neue Werte zählen)"),
+              (r"\beta", "Glättung des Trends"), (r"\gamma", "Glättung der Saison"),
+              (r"\varphi", "Dämpfung des Trends (unter 1: Trend läuft aus)"), (r"T", "letzter abgeschlossener Monat"),
+              (r"H", "Monate voraus"), (r"\hat{y}_{t \mid t-1}", "Vorhersage für t mit den Daten bis t−1"),
+              (r"\mathrm{SSE}", "Summe der quadrierten Fehler (wird minimiert)")])
         return wert
 
     if name.startswith("Kombination"):
@@ -157,6 +200,9 @@ def _modell_schritte(r: _Reihe, name: str, H: int) -> list[Schritt]:
                            f"({_z(e)} + {_z(sn)}) ÷ 2 = {_z((e + sn) / 2)}", kurz="Beide Verfahren gemittelt",
                            einfach=f"Beide Verfahren werden zu gleichen Teilen gemittelt – so gleichen sich ihre "
                                    f"Schwächen aus: ({_z(e, 0)} + {_z(sn, 0)}) ÷ 2 = rund {_z((e + sn) / 2, 0)}."))
+        _tex(erg[-1], [r"\hat{y}_{T+H} = \frac{1}{2}\left(\hat{y}^{\mathrm{HW}}_{T+H} + \hat{y}^{\mathrm{S}}_{T+H}\right)"],
+             [rf"\hat{{y}}_{{T+H}} = \frac{{1}}{{2}}\left({_t(e)} + {_t(sn)}\right) = {_t((e + sn) / 2)}"],
+             [(r"\hat{y}^{\mathrm{HW}}", "Vorhersage Holt-Winters"), (r"\hat{y}^{\mathrm{S}}", "Vorhersage Saisonprofil")])
     elif name.startswith("Holt"):
         ets()
     elif name.startswith("Saisonprofil"):
@@ -167,6 +213,8 @@ def _modell_schritte(r: _Reihe, name: str, H: int) -> list[Schritt]:
                            f"{_m(r.monate[i])}: {_z(float(y[i]))}", kurz="Wie im Vorjahr",
                            einfach=f"Es wird der Wert desselben Monats im Vorjahr genommen: {_m(r.monate[i])} waren "
                                    f"es rund {_z(float(y[i]), 0)} Plätze."))
+        _tex(erg[-1], [r"\hat{y}_{T+H} = y_{T+H-12}"], [rf"\hat{{y}}_{{T+H}} = {_t(float(y[i]))}"],
+             [(r"y_{T+H-12}", "Wert desselben Monats ein Jahr vorher")])
     elif name.startswith("Mittel"):
         xs = y[-6:]
         erg.append(Schritt("Mittel der letzten 6 Monate", "Modell = (x₁ + … + x₆) ÷ 6",
@@ -174,6 +222,10 @@ def _modell_schritte(r: _Reihe, name: str, H: int) -> list[Schritt]:
                            kurz="Durchschnitt der letzten Monate",
                            einfach=f"Es wird der Durchschnitt der letzten 6 Monate genommen: rund "
                                    f"{_z(float(np.mean(xs)), 0)} Plätze."))
+        _tex(erg[-1], [r"\hat{y}_{T+H} = \bar{y}_6 = \frac{1}{6} \sum_{i=0}^{5} y_{T-i}"],
+             [r"\hat{y}_{T+H} = \frac{1}{6}\left(" + " + ".join(_t(float(v)) for v in xs)
+              + rf"\right) = {_t(float(np.mean(xs)))}"],
+             [(r"\bar{y}_6", "Mittel der letzten 6 Monate")])
     return erg
 
 
@@ -205,6 +257,24 @@ def _fehler_statistik(bt, H: int, anteil: float = 1.0) -> tuple[Schritt, float, 
         f"Bei {H} Monat{'en' if H != 1 else ''} Abstand lag der echte Wert in 8 von 10 Fällen höchstens "
         f"{_z(b80, 0)} Plätze neben der Vorhersage, in 19 von 20 Fällen höchstens {_z(b95, 0)}. Je weiter ein Monat "
         f"in der Zukunft liegt, desto größer wird dieser Spielraum.")
+    _tex(st,
+         [r"e_{o,h} = \hat{y}_{o+h \mid o} - y_{o+h}, \qquad z_{o,h} = \frac{\lvert e_{o,h} \rvert}{\sqrt{h}}",
+          r"k_{80} = Q_{0,80}(z), \qquad k_{95} = \max\left(Q_{0,95}(z),\; k_{80} \cdot \frac{1,960}{1,282}\right)",
+          r"B_{p}(H) = k_{p} \cdot \sqrt{H}" + (r" \cdot a" if anteil < 1 else ""),
+          r"\sigma_z = \sqrt{\frac{1}{N-1} \sum_{i=1}^{N} \left(z_i - \bar{z}\right)^2}"],
+         [rf"N = {len(fe)} \;,\; k_{{80}} = {_t(k80, 2)} \;,\; k_{{95}} = {_t(k95, 2)}",
+          rf"B_{{80}} = {_t(k80, 2)} \cdot \sqrt{{{H}}}" + (rf" \cdot {_t(anteil, 2)}" if anteil < 1 else "")
+          + rf" = \pm {_t(b80)}",
+          rf"B_{{95}} = {_t(k95, 2)} \cdot \sqrt{{{H}}}" + (rf" \cdot {_t(anteil, 2)}" if anteil < 1 else "")
+          + rf" = \pm {_t(b95)}",
+          rf"\sigma_z = {_t(sig, 2)} \;\Rightarrow\; 1,282 \cdot \sigma_z = {_t(Z80 * sig, 2)} \;,\; "
+          rf"1,960 \cdot \sigma_z = {_t(Z95 * sig, 2)}"],
+         [(r"e_{o,h}", "Fehler: Vorhersage aus Monat o für h Monate voraus minus Ist"), (r"h", "Abstand in Monaten (1–12)"),
+          (r"z", "normierter Fehler (Fehler geteilt durch Wurzel aus dem Abstand)"),
+          (r"Q_{q}(z)", "q-Quantil: dieser Anteil der Fehler ist kleiner"), (r"k_{80}, k_{95}", "Faktor für das 80- bzw. 95-%-Band"),
+          (r"B_p(H)", "halbe Breite des Bandes bei H Monaten Abstand"), (r"N", "Anzahl der Fehler im Rückwärtstest"),
+          (r"\sigma_z", "Standardabweichung der normierten Fehler (Streuung)"), (r"\bar{z}", "Mittelwert der normierten Fehler")]
+         + ([(r"a", "Anteil der Resttage im laufenden Monat")] if anteil < 1 else []))
     return st, b80, b95
 
 
@@ -238,6 +308,10 @@ def rechenweg(ds, standort: str, monat: date, vertraege: float = 0.0, angezeigt:
         f"Grundlage sind die tatsächlich belegten Plätze der letzten {len(r.y)} Monate (Durchschnitt je Monat). Daraus "
         f"lernt das Programm, wie sich die Belegung üblicherweise entwickelt. {_m(monat)} liegt {H} Monat"
         f"{'e' if H != 1 else ''} nach dem letzten abgeschlossenen Monat – je weiter weg, desto unsicherer.")]
+    _tex(erg[-1], [r"y_t = \frac{1}{D_t} \sum_{d=1}^{D_t} n_{t,d}, \qquad t = 1, \ldots, T"],
+         [rf"T = {len(r.y)} \;,\; H = {H}"],
+         [(r"y_t", "belegte Plätze im Monat t (Mittel über die Tage)"), (r"n_{t,d}", "belegte Plätze am Tag d"),
+          (r"D_t", "Tage im Monat t"), (r"T", "Anzahl abgeschlossener Monate"), (r"H", "Abstand des gewählten Monats")])
     erg.append(Schritt(
         "Modellwahl im Rückwärtstest",
         "Jedes Modell sagt von 18 früheren Zeitpunkten aus 1–12 Monate voraus, nur mit den Daten, die damals bekannt "
@@ -248,6 +322,13 @@ def rechenweg(ds, standort: str, monat: date, vertraege: float = 0.0, angezeigt:
                 f"Jeder wurde an der Vergangenheit ausprobiert: Was hätte er damals vorhergesagt, und was kam wirklich? "
                 f"Am besten traf „{r.bester.kandidat.name}“ – im Schnitt nur {_z(r.bester.mae, 1)} Plätze daneben. "
                 f"Dieser Rechenweg wird verwendet."))
+    _tex(erg[-1],
+         [r"\mathrm{MAE}_m = \frac{1}{N} \sum_{o} \sum_{h=1}^{12} \left\lvert \hat{y}^{(m)}_{o+h \mid o} - y_{o+h} \right\rvert",
+          r"m^{*} = \arg\min_{m} \mathrm{MAE}_m"],
+         [rf"\mathrm{{MAE}}_{{\text{{{b.kandidat.name}}}}} = {_t(b.mae, 2)}" for b in r.alle[:6]],
+         [(r"m", "Modell (Rechenweg)"), (r"o", "früherer Zeitpunkt, von dem aus blind vorhergesagt wird (18 Stück)"),
+          (r"\hat{y}^{(m)}_{o+h \mid o}", "Vorhersage von Modell m aus o für h Monate voraus"),
+          (r"\mathrm{MAE}", "mittlerer absoluter Fehler"), (r"m^{*}", "gewähltes Modell")])
     erg += _modell_schritte(r, r.bester.kandidat.name, H)
     modell = float(w.modell) if w.modell is not None else None
     anteil = 1.0
@@ -263,6 +344,10 @@ def rechenweg(ds, standort: str, monat: date, vertraege: float = 0.0, angezeigt:
             einfach=f"Von {n_t} Tagen sind {n_ist} schon vorbei – dort ist die Belegung bekannt (im Schnitt "
                     f"{_z(ist_m, 0)}). Für die restlichen {n_t - n_ist} Tage wird geschätzt (rund {_z(rest, 0)}). "
                     f"Beides zusammen ergibt rund {_z(w.erwartet, 0)}."))
+        _tex(erg[-1], [r"\hat{y} = \bar{y}^{\mathrm{Ist}} \cdot \frac{d}{D} + \max\left(\hat{y}^{M}, g\right) \cdot \frac{D-d}{D}"],
+             [rf"\hat{{y}} = {_t(ist_m)} \cdot \frac{{{n_ist}}}{{{n_t}}} + {_t(rest)} \cdot \frac{{{n_t - n_ist}}}{{{n_t}}} = {_t(w.erwartet)}"],
+             [(r"d", "vergangene Tage im Monat"), (r"D", "Tage im Monat"), (r"\bar{y}^{\mathrm{Ist}}", "Ist-Mittel der vergangenen Tage"),
+              (r"\hat{y}^{M}", "Modellwert"), (r"g", "gebuchter Bestand")])
     else:
         erg.append(Schritt(
             "Gebuchter Bestand als Untergrenze",
@@ -272,6 +357,9 @@ def rechenweg(ds, standort: str, monat: date, vertraege: float = 0.0, angezeigt:
             einfach=(f"Für diesen Monat sind schon rund {_z(w.gesichert, 0)} Plätze fest gebucht – darunter kann die "
                      f"Vorhersage nicht liegen. " if w.gesichert else "Für diesen Monat ist noch nichts fest gebucht. ")
                     + f"Der Rechenweg ergibt rund {_z(modell, 0)}, verwendet wird deshalb rund {_z(w.erwartet, 0)}."))
+        _tex(erg[-1], [r"\hat{y} = \max\left(\hat{y}^{M},\; g\right)"],
+             [rf"\hat{{y}} = \max\left({_t(modell)},\; {_t(w.gesichert)}\right) = {_t(w.erwartet)}"],
+             [(r"\hat{y}^{M}", "Modellwert"), (r"g", "Ø fest gebuchte Plätze im Monat")])
     st, b80, b95 = _fehler_statistik(r.bester, H, anteil)
     erg.append(st)
     erg.append(_schluss(w.erwartet, b80, b95, vertraege, w.gesichert, angezeigt))
@@ -295,8 +383,17 @@ def _schluss(erw: float, b80: float, b95: float, v: float, gesichert: float | No
                f"zwischen {_z(max(erw - b95, 0) + v, 0)} und {_z(erw + b95 + v, 0)}.")
     if v:
         einfach += f" Darin sind rund {_z(v, 0)} Plätze aus Verträgen (Mieter, Gäste) enthalten, die fest eingeplant sind."
-    return Schritt("Ergebnis", "Angezeigt = Reha-Prognose + Verträge; Band = erwartet ± Halbbreite", rech, t[1:] + det,
-                   "Ergebnis", einfach)
+    st = Schritt("Ergebnis", "Angezeigt = Reha-Prognose + Verträge; Band = erwartet ± Halbbreite", rech, t[1:] + det,
+                 "Ergebnis", einfach)
+    g = gesichert or 0.0
+    return _tex(st,
+                [r"\hat{Y} = \hat{y} + v",
+                 r"I_{p} = \left[\max\left(\hat{y} - B_p,\; g,\; 0\right) + v,\;\; \hat{y} + B_p + v\right]"],
+                [rf"\hat{{Y}} = {_t(erw)} + {_t(v)} = {_t(erw + v)}",
+                 rf"I_{{80}} = \left[{_t(max(erw - b80, g, 0) + v)},\; {_t(erw + b80 + v)}\right]",
+                 rf"I_{{95}} = \left[{_t(max(erw - b95, g, 0) + v)},\; {_t(erw + b95 + v)}\right]"],
+                [(r"\hat{Y}", "angezeigter Wert"), (r"v", "Ø Plätze aus Verträgen (Mieter, Gäste)"),
+                 (r"I_p", "Band mit p % Wahrscheinlichkeit"), (r"B_p", "halbe Breite des Bandes"), (r"g", "gebuchter Bestand")])
 
 
 def _gesamt(ds, monat: date, vertraege: float, angezeigt: dict | None) -> list[Schritt]:
@@ -326,6 +423,9 @@ def _gesamt(ds, monat: date, vertraege: float, angezeigt: dict | None) -> list[S
                                                                          for n, w, _r in teile)
         + f" – zusammen rund {_z(erw_sum, 0)}. Jeder Standort wird mit dem Rechenweg vorhergesagt, der dort am "
           "besten passt. Wählen Sie oben einen Standort, um seinen Rechenweg im Einzelnen zu sehen.")]
+    _tex(erg[-1], [r"\hat{y}^{\mathrm{Ges}} = \sum_{s=1}^{S} \hat{y}^{(s)}"],
+         [r"\hat{y}^{\mathrm{Ges}} = " + " + ".join(_t(w.erwartet) for _n, w, _r in teile) + rf" = {_t(erw_sum)}"],
+         [(r"s", "Standort"), (r"S", "Anzahl Standorte"), (r"\hat{y}^{(s)}", "Vorhersage des Standorts s")])
     if len(je_monat) == len(teile) and je_monat:
         gemeinsam = sorted(set(je_monat[0]).intersection(*je_monat[1:]))
         summe = {}
@@ -370,6 +470,17 @@ def _gesamt(ds, monat: date, vertraege: float, angezeigt: dict | None) -> list[S
             + (" Die Standorte schwanken dabei oft gemeinsam – der Spielraum ist deshalb etwas größer, als wenn sie "
                "unabhängig wären." if rho is not None and rho > 0.1 else
                " Die Standorte gleichen sich dabei teilweise aus." if rho is not None and rho < -0.1 else "")))
+        _tex(erg[-1],
+             [r"e^{\mathrm{Ges}}_{o,h} = \sum_{s} e^{(s)}_{o,h}, \qquad B_{80} = Q_{0,80}\left(\frac{\lvert e^{\mathrm{Ges}} \rvert}{\sqrt{h}}\right) \cdot \sqrt{H}",
+              r"B_{\perp} = \sqrt{\sum_{s} b_s^{2}}, \qquad \rho \approx \frac{B^{2} - \sum_s b_s^{2}}{\sum_{i \ne j} b_i b_j}",
+              r"r_{ij} = \frac{\mathrm{Cov}(e_i, e_j)}{\sigma_i \, \sigma_j}"],
+             [rf"B_{{80}} = {_t(band.k80, 2)} \cdot \sqrt{{{H}}} = \pm {_t(B80)}",
+              r"B_{\perp} = \sqrt{" + " + ".join(f"{_t(b)}^{{2}}" for b in b80s) + rf"}} = \pm {_t(unab)}"]
+             + ([rf"\rho \approx {_t(rho, 2)}"] if rho is not None else []),
+             [(r"e^{(s)}_{o,h}", "Fehler des Standorts s"), (r"B_{80}", "halbe Breite des 80-%-Bandes der Summe"),
+              (r"B_{\perp}", "Breite, wenn die Standorte unabhängig wären"), (r"b_s", "halbe Bandbreite des Standorts s"),
+              (r"\rho", "mittlere Korrelation der Standortfehler (−1 bis 1)"), (r"r_{ij}", "Korrelation zweier Standorte"),
+              (r"\mathrm{Cov}", "Kovarianz (gemeinsames Schwanken)"), (r"\sigma", "Standardabweichung")])
         hi80 = angezeigt.get("hi80") if angezeigt else None
         erg.append(_schluss(erw_sum, B80, band.breite(H, 95), vertraege, None, angezeigt) if hi80 is not None else
                    Schritt("Ergebnis", "", f"{_z(erw_sum)} ± {_z(B80)}", kurz="Ergebnis",

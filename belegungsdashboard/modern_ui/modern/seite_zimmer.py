@@ -25,7 +25,10 @@ def _ansicht(a) -> str:
 def daten(a) -> None:
     ansicht = _ansicht(a)
     if ansicht == "uebersicht":
-        a.daten = {"haeuser": zk.uebersicht(a.stand, a.zu_tag), "np": None}
+        hs = zk.uebersicht(a.stand, a.zu_tag)
+        if a.zl_haus and a.zl_haus in hs:              # 1.82: Hauswahl wie im Belegungsplan (leer = alle Häuser)
+            hs = {a.zl_haus: hs[a.zl_haus]}
+        a.daten = {"haeuser": hs, "np": None}
         return
     if ansicht == "maengel":
         a.daten = zk.maengel_liste(a.stand, a.heute)
@@ -216,29 +219,57 @@ def _haeuser(a) -> list[str]:
     return haeuser(a.stand) if a.stand is not None else []
 
 
+TAG_SPRUENGE = ((7, "in 1 Woche"), (14, "in 2 Wochen"), (28, "in 4 Wochen"))
+
+
+def _haus_tag_band(a) -> None:
+    """1.82: Haus und Stichtag wie im Belegungsplan – Haus als großer Knopf (mit „Alle Häuser“), daneben ‹ ›, Heute,
+    Datum aus dem Kalender und Sprünge 1/2/4 Wochen ab heute."""
+    from . import band_ui as bu
+    from .seiten import _DE_LOCALE
+
+    haeuser = {"": "Alle Häuser", **{h: f"Haus {h}" for h in _haeuser(a)}}
+    with bu.gruppe("Haus"):
+        with bu.gross(haeuser.get(a.zl_haus, "Alle Häuser"), "building_home" if a.zl_haus else "building_multiple",
+                      "blau", pfeil=True, tipp="Haus wählen – oder alle Häuser"):
+            with ui.menu().props('class="m-ob-menue"'):
+                for k, t in haeuser.items():
+                    ui.menu_item(t, lambda k=k: a.setzen(zl_haus=k)).classes(
+                        "m-ob-mpunkt" + (" an" if k == a.zl_haus else ""))
+    with bu.gruppe("Stichtag"):
+        with bu.stapel():
+            with ui.element("div").style("display:flex;gap:2px"):
+                bu.klein("", "chevron_left", "", lambda: a.setzen(zu_tag=a.zu_tag - timedelta(days=1)), tipp="Einen Tag zurück")
+                bu.klein("", "chevron_right", "", lambda: a.setzen(zu_tag=a.zu_tag + timedelta(days=1)), tipp="Einen Tag weiter")
+            bu.klein("Heute", "calendar_today", "blau", lambda: a.setzen(zu_tag=a.heute), an=a.zu_tag == a.heute)
+
+            async def gewaehlt(e) -> None:
+                try:
+                    d = date.fromisoformat(str(e.value or "").replace("/", "-"))
+                except ValueError:
+                    return
+                await a.setzen(zu_tag=d)
+
+            with bu.klein(f"{a.zu_tag:%d.%m.%Y}", "calendar_ltr", "blau", pfeil=True,
+                          tipp="Datum wählen – Zustand der Zimmer an diesem Tag"):
+                with ui.menu().props('class="m-menue"'):
+                    ui.date(value=a.zu_tag.isoformat(), on_change=gewaehlt).props(
+                        f"mask=YYYY-MM-DD minimal today-btn :locale='{_DE_LOCALE}'")
+        with bu.stapel():
+            for t, text in TAG_SPRUENGE:
+                ziel = a.heute + timedelta(days=t)
+                bu.klein(text, "calendar_date", "blau", lambda ziel=ziel: a.setzen(zu_tag=ziel), an=a.zu_tag == ziel,
+                         tipp=f"Zimmer am {ziel:%d.%m.%Y} zeigen")
+
+
 def _filterband(a, ansicht: str) -> None:
     """1.00: Werkzeuge von Liste und Karten als Office-Gruppen im Menüband."""
     from . import band_ui as bu
     from .ui_bausteine import live_suche
 
-    haeuser = {"": "Alle Häuser", **{h: f"Haus {h}" for h in _haeuser(a)}}
     n = a.daten["n"]
     with a.werkzeuge:
-        with bu.gruppe("Auswahl"):
-            with bu.gross(haeuser.get(a.zl_haus, "Alle Häuser"), "building_multiple", "blau", pfeil=True,
-                          tipp="Haus wählen"):
-                with ui.menu().props('class="m-ob-menue"'):
-                    for k, t in haeuser.items():
-                        ui.menu_item(t, lambda k=k: a.setzen(zl_haus=k))
-            with bu.stapel():
-                with ui.element("div").style("display:flex;align-items:center;gap:2px"):
-                    bu.klein("", "chevron_left", "", lambda: a.setzen(zu_tag=a.zu_tag - timedelta(days=1)), tipp="Tag zurück")
-                    tag = ui.input(value=a.zu_tag.isoformat()).classes("m-feld").props("dense outlined type=date").style(
-                        "width:136px")
-                    attr(tag, title="Stichtag – Status und Bewohner an diesem Tag")
-                    tag.on_value_change(lambda e: a.setzen(zu_tag=date.fromisoformat(e.value)) if e.value else None)
-                    bu.klein("", "chevron_right", "", lambda: a.setzen(zu_tag=a.zu_tag + timedelta(days=1)), tipp="Tag weiter")
-                bu.klein("Heute", "calendar_today", "blau", lambda: a.setzen(zu_tag=a.heute), an=a.zu_tag == a.heute)
+        _haus_tag_band(a)                                  # 1.82: wie im Belegungsplan
         with bu.gruppe("Zustand am Tag (Filter)"):
             for s_, t in zk.STATUS.items():
                 if not s_:
@@ -991,9 +1022,25 @@ def _reinigung(a, k: zk.Karte) -> None:
 # Übersicht (Kacheln) und defekte Zimmer
 # =======================================================================================
 
-def _uebersicht(a) -> None:
-    from datetime import timedelta
+def _tagwahl_alt(a) -> None:
+    """Ohne Menüband-Werkzeuge: Haus als Auswahl und ‹ Datum › als Kontextzeile."""
+    haeuser = {"": "Alle Häuser", **{h: f"Haus {h}" for h in _haeuser(a)}}
+    with a.werkzeuge:
+        ui.select(haeuser, value=a.zl_haus if a.zl_haus in haeuser else "", on_change=lambda e: a.setzen(zl_haus=e.value or "")
+                  ).classes("m-hauswahl").props('dense outlined dark options-dense popup-content-class="m-popup"').style(
+            "width: 150px")
+        with ui.element("div").classes("m-tagwahl"):
+            knopf("", lambda: a.setzen(zu_tag=a.zu_tag - timedelta(days=1)), "leise", "chevron_left", "Tag zurück")
+            tag = ui.input(value=a.zu_tag.isoformat()).classes("m-feld").props("dense outlined dark type=date").style(
+                "width:150px")
+            attr(tag, title="Stichtag – Zustand der Zimmer an diesem Tag")
+            tag.on_value_change(lambda e: a.setzen(zu_tag=date.fromisoformat(e.value)) if e.value else None)
+            knopf("", lambda: a.setzen(zu_tag=a.zu_tag + timedelta(days=1)), "leise", "chevron_right", "Tag weiter")
+            if a.zu_tag != a.heute:
+                knopf("Heute", lambda: a.setzen(zu_tag=a.heute), "leise")
 
+
+def _uebersicht(a) -> None:
     haeuser = a.daten["haeuser"]
     alle = [k for et in haeuser.values() for ks in et.values() for k in ks]
     # 0.70: vier Zustände (zusammen = alle Zimmer) und zwei Markierungen
@@ -1035,16 +1082,15 @@ def _uebersicht(a) -> None:
         if f or mf or n_zf:
             knopf("Zurücksetzen", lambda: a.setzen(zu_filter=frozenset(), zl_schnell=set(), zl_mehr={}, laden=False),
                   "leise", "close")
-        # 0.69: EINE Tagesauswahl ‹ Datum › – 0.74: als Kontext gleich hinter dem Titel
-        with a.werkzeuge, ui.element("div").classes("m-tagwahl"):
-            knopf("", lambda: a.setzen(zu_tag=a.zu_tag - timedelta(days=1)), "leise", "chevron_left", "Tag zurück")
-            tag = ui.input(value=a.zu_tag.isoformat()).classes("m-feld").props("dense outlined dark type=date").style(
-                "width:150px")
-            attr(tag, title="Stichtag – Zustand der Zimmer an diesem Tag")
-            tag.on_value_change(lambda e: a.setzen(zu_tag=date.fromisoformat(e.value)) if e.value else None)
-            knopf("", lambda: a.setzen(zu_tag=a.zu_tag + timedelta(days=1)), "leise", "chevron_right", "Tag weiter")
-            if a.zu_tag != a.heute:
-                knopf("Heute", lambda: a.setzen(zu_tag=a.heute), "leise")
+        # 0.69: EINE Tagesauswahl ‹ Datum › – 0.74: als Kontext gleich hinter dem Titel; 1.82: im Menüband Haus und
+        # Stichtag wie im Belegungsplan
+        from . import menueband_ui
+
+        if menueband_ui.werkzeuge_oben(a):
+            with a.werkzeuge:
+                _haus_tag_band(a)
+        else:
+            _tagwahl_alt(a)
         with knopf("", None, "leise m-kz-mehr", "more_horiz", "Mehr: Drucken, Excel"):
             with ui.menu().props('dark class="m-menue"'):
                 was = f"nur „{zk.kachel_text(f, mf)}“" if f or mf else "alle Zimmer"
