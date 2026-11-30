@@ -178,7 +178,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
     def _voll_laden(self) -> None:
         from belegung import zimmerplan as zp
 
-        self.heute = date.today()
+        alt_heute, self.heute = self.heute, date.today()
+        if self.heute != alt_heute and getattr(self, "zu_tag", None) == alt_heute:
+            self.zu_tag = self.heute           # 1.79: über Mitternacht offen – die Zimmerübersicht wandert mit
         try:                                   # 1.75: Ampel-Grenzen aus den Einstellungen
             from .seite_einstellungen import ampel_anwenden
 
@@ -363,6 +365,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         karte = zustand.pop("karte", None)
         von = zustand.pop("von", None)          # 1.12: (Titel, Seite, Ansicht) – woher man gesprungen ist → „Zurück“
         self.zurueck = (*von, seite, ansicht or self.ansicht_von(seite, "")) if von else None
+        if seite == "zimmer" and self.seite != "zimmer" and "zu_tag" not in zustand:
+            self.zu_tag = self.heute            # 1.79: neu in „Zimmer“ → wieder heute (nicht der Tag eines früheren Sprungs)
         for k, v in zustand.items():
             setattr(self, k, v)
         if ansicht:

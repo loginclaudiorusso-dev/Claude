@@ -412,6 +412,20 @@ def _mangel_menue(a) -> None:
                 ui.menu_item("Mangelart-Filter aufheben", lambda: a.setzen(zl_mehr={**a.zl_mehr, "maengel": []}, laden=False))
 
 
+def tag_hinweis(a) -> None:
+    """1.79: Zeigt die Übersicht/Liste nicht heute, steht es deutlich da – sonst wirkt ein heute belegtes Zimmer „frei“
+    (z. B. nach „Lage am …“ aus Zuteilen, das die Übersicht für den Anreisetag öffnet)."""
+    if a.zu_tag == a.heute:
+        return
+    wt = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")[a.zu_tag.weekday()]
+    with ui.element("div").classes("m-hinweisbox").style("display:flex;align-items:center;gap:10px;flex-wrap:wrap"):
+        ui.icon("event").style("font-size:20px")
+        ui.label(f"Zimmer am {wt} {a.zu_tag:%d.%m.%Y} – nicht heute "
+                 f"({'in ' + str((a.zu_tag - a.heute).days) + ' Tagen' if a.zu_tag > a.heute else 'vor ' + str((a.heute - a.zu_tag).days) + ' Tagen'}). "
+                 "Farben und Zahlen gelten für diesen Tag.").classes("m-name")
+        knopf("Heute zeigen", lambda: a.setzen(zu_tag=a.heute), "primaer", "today").style("margin-left:auto")
+
+
 def _liste(a) -> None:
     _filterleiste(a, "liste")
     zs = a.daten["zeilen"]
@@ -420,6 +434,7 @@ def _liste(a) -> None:
     spalten = ("34px 104px 76px minmax(110px, .9fr) 90px minmax(80px, .6fr) minmax(90px, .7fr) minmax(160px, 1.6fr) "
                "minmax(120px, 1.2fr)")
     with a.inhalt:
+        tag_hinweis(a)                              # 1.79
         if not zs:
             leer("Keine Zimmer mit diesen Filtern – Filter lockern oder „Zurücksetzen“.")
             return
@@ -463,6 +478,7 @@ def _karten(a) -> None:
     _filterleiste(a, "karten")
     haeuser = a.daten["haeuser"]
     with a.inhalt:
+        tag_hinweis(a)                              # 1.79
         if a.daten["hinweis"]:
             ui.label(a.daten["hinweis"]).classes("m-hinweisbox")
         if not haeuser:
@@ -745,6 +761,9 @@ def _sperre_block(a, k: zk.Karte) -> None:
 def _karte(a, k: zk.Karte) -> None:
     ui.label(f"{k.lage} · {k.betten} Bett{'en' if k.betten > 1 else ''}" + (f" · {k.merkmale}" if k.merkmale else "")
              ).classes("m-ptext")
+    if a.seite == "zimmer" and a.zu_tag != a.heute:  # 1.79: Kachel (Tag der Übersicht) und Karte (heute) unterscheiden
+        ui.label(f"Die Übersicht zeigt den {a.zu_tag:%d.%m.%Y} – hier steht der Stand ab heute.").classes(
+            "m-zweite m-warn").style("white-space:normal")
     if k.unbewohnbar:
         badge("unbewohnbar", f"unbewohnbar: {k.unbewohnbar}")
     for x in k.strittig:
@@ -1036,6 +1055,7 @@ def _uebersicht(a) -> None:
         knopf("Notfallliste", lambda: notfall_drucken(a), "leise", "emergency",
               "Wer ist laut Plan jetzt im Haus? Je Haus und Etage, mit Abhak-Spalte für den Sammelplatz – zum Drucken")
     with a.inhalt:
+        tag_hinweis(a)                              # 1.79
         if pf is not None:
             namen = [zk.MERKMALE.get(x, x) for x in sorted(a.zl_schnell, key=list(zk.MERKMALE).index)
                      if x in zk.MERKMALE]
