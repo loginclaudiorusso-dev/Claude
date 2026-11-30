@@ -298,6 +298,29 @@ def aushang() -> dict[str, str]:
     return {k: str(d.get(k) or "") for k in AUSHANG} if isinstance(d, dict) else {k: "" for k in AUSHANG}
 
 
+ZIMMER_STANDARD = ["internatsordnung"]     # 1.80: aufs Zimmerblatt nur die Internatsordnung (2 QR-Codes, nicht überladen)
+
+
+def zimmer_ordnungen() -> list[str]:
+    """Welche Ordnungen auf dem Zimmer-Aushang stehen (Hausordnung hängt im Flur)."""
+    w = _lesen().get("zimmer_ordnungen")
+    return [k for k in AUSHANG if k in w] if isinstance(w, list) else list(ZIMMER_STANDARD)
+
+
+def zimmer_ordnungen_setzen(keys: list[str]) -> str:
+    from .kern import _schritt
+
+    neu = [k for k in AUSHANG if k in set(keys or [])]
+
+    def tun():
+        d = _lesen()
+        d["zimmer_ordnungen"] = neu
+        _schreiben(d)
+    _schritt("Zimmer-Aushang: Ordnungen", tun, [DATEI])
+    return ("Zimmer-Aushang: „Etwas kaputt?“ + " + " + ".join(AUSHANG[k] for k in neu)) if neu else \
+        "Zimmer-Aushang: nur „Etwas kaputt?“"
+
+
 def aushang_setzen(hausordnung: str, internatsordnung: str) -> str:
     """Links zu den Dokumenten speichern (gilt für alle PCs des Standorts)."""
     from .kern import _schritt
@@ -355,7 +378,7 @@ def aushang_html(links: dict[str, str], logo: str = "", standort: str = "", tele
 # ---- 1.53: Zimmer-Aushang – Mängel-QR und Ordnungen auf einem Blatt -------------------------------------------------
 
 def zimmer_aushang_html(maengel_link: str, zimmer: list[tuple[str, str]], links: dict[str, str], logo: str = "",
-                        standort: str = "", telefon: str | None = None) -> str:
+                        standort: str = "", telefon: str | None = None, auf_zimmer: list[str] | None = None) -> str:
     """Je Zimmer ein halbes A4-Blatt (A5 quer, zwei je Seite zum Teilen): Träger-Logo, Zimmernummer, QR „Etwas kaputt?“
     (Mängel-Formular mit Zimmer und Prüfcode) und je ein QR für Hausordnung und Internatsordnung."""
     from html import escape
@@ -365,13 +388,17 @@ def zimmer_aushang_html(maengel_link: str, zimmer: list[tuple[str, str]], links:
 
     if not maengel_link:
         raise ValueError("Zuerst den Formular-Link für die Mängelmeldung speichern (1 · Formular-Link).")
-    ordnungen = [(AUSHANG[k], v) for k, v in links.items() if v and k in AUSHANG]
+    auf_zimmer = zimmer_ordnungen() if auf_zimmer is None else auf_zimmer      # 1.80: Standard nur Internatsordnung
+    ordnungen = [(AUSHANG[k], v) for k, v in links.items() if v and k in AUSHANG and k in auf_zimmer]
+    n_qr = 1 + len(ordnungen)
+    qr_mm = {1: 70, 2: 60}.get(n_qr, 48)                                       # weniger Codes → größer, mehr Luft
+    breite = {1: 90, 2: 80}.get(n_qr, 56)
     g = qm.geheim() if qm.CODE_PLATZHALTER in maengel_link else ""
     tel = qm.telefon_text(telefon)
     blaetter = []
     for zid, kurz in zimmer:
         url = qm.zimmer_link(maengel_link, kurz, qm.code_fuer(zid, g) if g else "")
-        qrs = [("Etwas kaputt?", "Hier melden – anonym", url)] + [(t, "lesen", u) for t, u in ordnungen]
+        qrs = [("Etwas kaputt?", "Hier melden – anonym", url)] + [(t, "bitte lesen", u) for t, u in ordnungen]
         bloecke = "".join(f'<div class="b"><div class="q">{svg(u, modul=1)}</div><div class="t">{escape(t)}</div>'
                           f'<div class="z">{escape(z)}</div></div>' for t, z, u in qrs)
         blaetter.append(
@@ -389,8 +416,8 @@ def zimmer_aushang_html(maengel_link: str, zimmer: list[tuple[str, str]], links:
             ".k{display:flex;justify-content:space-between;align-items:center}.k img{height:20mm}"
             ".n{font-size:30pt;font-weight:700;text-align:right;line-height:1}.n small{display:block;font-size:11pt;"
             "font-weight:400;color:#45525c}"
-            ".r{display:flex;justify-content:space-around;align-items:flex-start;gap:6mm}"
-            ".b{text-align:center;width:56mm}.q svg{width:48mm;height:48mm}"
+            ".r{display:flex;justify-content:space-evenly;align-items:flex-start;gap:6mm}"
+            f".b{{text-align:center;width:{breite}mm}}.q svg{{width:{qr_mm}mm;height:{qr_mm}mm}}"
             ".t{font-size:14pt;font-weight:700;margin-top:2mm}.z{font-size:9.5pt;color:#45525c}"
             ".f{font-size:9pt;color:#45525c;text-align:center}.p{font-size:13pt;font-weight:700;text-align:center}"
             "</style><body>" + "".join(blaetter) + "</body></html>")

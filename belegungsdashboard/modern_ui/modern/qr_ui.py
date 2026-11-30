@@ -413,7 +413,7 @@ def fenster(a) -> None:
             logo = await run.io_bound(icon_kern.bild_uri, icon_kern.TRAEGER_DATEI) or await run.io_bound(icon_kern.data_uri)
             try:
                 html = await run.io_bound(hk.zimmer_aushang_html, qm.link(), zs, hk.aushang(), logo,
-                                          f"Internat {aktiv().name}")
+                                          f"Internat {aktiv().name}", None, list(auf_zimmer.value or []))
             except ValueError as exc:
                 a.toast(str(exc), fehler=True)
                 return
@@ -421,13 +421,22 @@ def fenster(a) -> None:
 
             html_drucken(a, html, "Zimmer_Aushang")
 
+        # 1.80: Was aufs Zimmerblatt kommt – Standard nur die Internatsordnung (2 QR-Codes, nicht überladen);
+        # die Hausordnung hängt im Flur („Aushang Flur“ zeigt beide)
+        auf_zimmer = ui.select(dict(hk.AUSHANG), value=hk.zimmer_ordnungen(), multiple=True,
+                               label="Auf dem Zimmer-Aushang zusätzlich zu „Etwas kaputt?“").classes(
+            "m-feld w-full").props(POPUP + " use-chips")
+
+        async def auf_zimmer_setzen(e):
+            await a.aendern(hk.zimmer_ordnungen_setzen, list(e.value or []))
+        auf_zimmer.on_value_change(auf_zimmer_setzen)
         with ui.element("div").classes("m-paktionen"):
             knopf("Links speichern", lambda: a.aendern(hk.aushang_setzen, f_ho.value or "", f_io.value or ""), "",
                   "link")
             knopf("Aushang Flur", aushang_drucken, "primaer", "print", "A4-Aushang für den Flur: je Dokument ein QR-Code")
             knopf("Zimmer-Aushang", zimmer_aushang, "", "print",
-                  "Je Zimmer ein halbes A4-Blatt: QR „Etwas kaputt?“ und QR-Codes zu Hausordnung und Internatsordnung "
-                  "– Auswahl der Zimmer wie bei den Etiketten (3)")
+                  "Je Zimmer ein halbes A4-Blatt: QR „Etwas kaputt?“ und – wie oben gewählt – die Internatsordnung "
+                  "(Standard) – Auswahl der Zimmer wie bei den Etiketten (3)")
             knopf("Schließen", a.panel_zu, "leise")
         ui.label("Zimmer-Aushang: zwei Zimmer je A4-Seite (an der Linie teilen), oben das Logo des Trägers – dafür "
                  "„INNtegrativ_Logo.png“ in den Ordner „Daten“ legen.").classes("m-zweite")

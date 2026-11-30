@@ -112,7 +112,7 @@ def test_zimmer_aushang(goslar):
         hk.zimmer_aushang_html("", [("GS-2-101", "2-101")], {})
     html = hk.zimmer_aushang_html(qm.link(), [("GS-2-101", "2-101"), ("GS-2-102", "2-102")],
                                   {"hausordnung": "https://example.org/ho.pdf", "internatsordnung": "https://example.org/io.pdf"},
-                                  "", "Internat Goslar")
+                                  "", "Internat Goslar", None, ["hausordnung", "internatsordnung"])   # 1.80: Auswahl
     assert html.count("<svg") == 6 and html.count("class='s'") == 2 and "Etwas kaputt?" in html and "2-102" in html
     nur_maengel = hk.zimmer_aushang_html(qm.link(), [("GS-2-101", "2-101")], {})
     assert nur_maengel.count("<svg") == 1
