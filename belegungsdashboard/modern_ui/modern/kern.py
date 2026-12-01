@@ -1412,6 +1412,10 @@ from . import vorlagen_mieter as _vorlagen_mieter  # noqa: E402
 
 _vorlagen_mieter.installieren()                    # 1.68: Vertragsvorlagen im gemeinsamen Datenordner, nur Vertragstext Pflicht
 
+from . import aufenthalt_zusammen as _aufenthalt_zusammen  # noqa: E402
+
+_aufenthalt_zusammen.installieren()                # 1.84: lückenlos anschließende Buchungen = ein Aufenthalt (vor dem Halten)
+
 from . import zimmer_halten as _zimmer_halten  # noqa: E402
 
 _zimmer_halten.installieren()                      # 1.74: Zimmer bei Unterbrechung (Praktikum) gehalten, nicht frei

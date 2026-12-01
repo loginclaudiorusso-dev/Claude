@@ -466,10 +466,15 @@ def karte(stand: zp.Planstand, zid: str, heute: date) -> Karte:
         p.umzug_moeglich = nur_umzug and bw.bis >= heute
         personen.append(p)
     maengel = [(m.art, mg.NAMEN.get(m.art, m.art), m.stufe, m.unbewohnbar, m.seit) for m in mg.offen(zid)]
+    from . import aufenthalt_zusammen as _zus
+
     belegungen = []
     for b in sorted(stand.lage.belegungen.get(zid, []), key=lambda b: b.von):
         if b.bis >= heute and b.art != "freigabe":
             text, art = zp.balken_text(b)
+            if tl := _zus.teile(stand.lage, zid, b):          # 1.84: aus mehreren RIOS-Buchungen zusammengelegt
+                text += f" · ein Aufenthalt aus {len(tl)} Buchungen (" + ", ".join(
+                    f"{v:%d.%m.%y}–{e:%d.%m.%y}" for v, e in tl) + ")"
             belegungen.append((f"{b.von:%d.%m.%y} – {b.bis:%d.%m.%y}", text, art))
     from . import historie_kern as hk
 
