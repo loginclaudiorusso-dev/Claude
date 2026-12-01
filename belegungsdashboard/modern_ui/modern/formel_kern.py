@@ -132,7 +132,7 @@ class _Parser:
                 return f"<mi>{escape(w)}</mi>"
             if w in "^_}":
                 return ""
-            return f"<mo>{escape({'-': '−', '*': '·'}.get(w, w))}</mo>"
+            return f"<mo>{escape({'-': '−', '*': '∗'}.get(w, w))}</mo>"
         # Befehle
         if w in GRIECHISCH:
             z = GRIECHISCH[w]

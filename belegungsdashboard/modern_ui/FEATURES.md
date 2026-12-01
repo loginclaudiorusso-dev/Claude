@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 1.86)
+# INNternat – Feature-Liste (neue Oberfläche, Version 1.87)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -315,3 +315,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Lückenlos anschließende RIOS-Buchungen derselben Person im selben Zimmer als ein Aufenthalt – keine falschen Abreisen, Reinigungen, Anreisen an der Nahtstelle (1.84)
 - Abwesenheit/Schlüssel: Name aus dem Plan wählen (Zimmer automatisch), „Abwesend …“ in der Zimmerkarte, „Person hinzufügen“ warnt vor Dubletten (1.85)
 - QR-Meldungen mit laufender Nummer und Stand; Rückmeldung per E-Mail (freiwillig), Aushang „Stand der Meldungen“ und Rückmeldezettel (1.86)
+- Kosten je Zimmer und Übernachtung: kalkulatorische und bilanzielle Abschreibung je Haus, laufende Kosten, Auslastung aus den Daten, Ergebnis und Break-even je Gruppe (1.87)

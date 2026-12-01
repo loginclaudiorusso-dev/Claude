@@ -75,7 +75,7 @@ MODUL_RECHT = {
     "seite_inventar": "inventar", "gaeste_kern": "inventar",             # Termine/Wiedervorlagen: für alle
     "nachrichten_kern": "nachrichten",
     "massnahmen_kern": "planung", "renovierung_kern": "planung", "vorhaben_kern": "planung", "bestand_kern": "planung",
-    "bestand_prognose": "planung", "steuerung_kern": "planung", "zimmer_zusatz_kern": "planung",
+    "bestand_prognose": "planung", "steuerung_kern": "planung", "zimmerkosten_kern": "planung", "zimmer_zusatz_kern": "planung",
     "daten_kern": "daten", "austausch_dienst": "daten", "seite_daten": "daten",
     "seite_einstellungen": "einstellungen", "feiertage_kern": "einstellungen", "regeln_kern": "einstellungen",
 }

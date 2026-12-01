@@ -90,6 +90,10 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
             await haus_ui.schluessel_liste_panel(a)
     elif name in ("kontingent", "kurs_abwesend") and a.stand is None:      # 1.75
         a.toast("Erst Daten laden.", fehler=True)
+    elif name == "zimmerkosten":                            # 1.87: Kosten je Zimmer und Übernachtung
+        from . import zimmerkosten_ui
+
+        await zimmerkosten_ui.panel(a)
     elif name == "serie":                                   # 1.82: wiederkehrende Anreise
         from . import serien_ui
 

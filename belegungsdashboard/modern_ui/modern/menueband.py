@@ -353,6 +353,9 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                   "So entsteht die Teilnehmer-Prognose – Schritt für Schritt in einfachen Worten"),
                 p("Prüf­bericht", "a_pruefbericht", S("auswertung", "massnahmen", mn_ansicht="bestand"),
                   "Prüfbericht des Bestandsmodells")]),
+            Gruppe("Wirtschaftlichkeit", [                                                     # 1.87
+                p("Kosten je Zimmer", "zimmerkosten", A("zimmerkosten"),
+                  "Abschreibung (kalkulatorisch/bilanziell), Kosten je Übernachtung und Ergebnis je Gruppe")]),
         ], symbol="p:auswertung"),
         Reiter("ki", "KI-Assistent", [
             Gruppe("Assistent", [p("Aufträge", "auftraege", S("assistenz", "auftraege"),
