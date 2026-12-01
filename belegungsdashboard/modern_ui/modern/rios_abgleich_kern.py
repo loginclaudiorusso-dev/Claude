@@ -28,6 +28,20 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 DATEI = "importe/modern_rios_abgleich.json"
+
+
+def _sperre(fn):
+    """Lesen, Prüfen und Speichern unter einer Schreibsperre (Mehrplatz) – wie ``kern.unter_sperre``."""
+    import functools
+
+    @functools.wraps(fn)
+    def mit(*args, **kwargs):
+        from . import netz_kern
+
+        with netz_kern.sperre():
+            return fn(*args, **kwargs)
+    mit.unter_sperre = True
+    return mit
 TOLERANZ = timedelta(days=3)
 GRUND_TEXT = {
     "eingezogen": "in INNternat als eingezogen markiert – RIOS-Buchung wird ausgeblendet",
@@ -172,6 +186,7 @@ def _finden(kennung: str, heute: date) -> Abweichung:
     return a
 
 
+@_sperre
 def rios_stimmt(kennung: str, heute: date) -> str:
     """Die eigene Planung der Person auf das RIOS-Zimmer setzen (RIOS gilt)."""
     from belegung import protokoll, speicher
@@ -199,6 +214,7 @@ def rios_stimmt(kennung: str, heute: date) -> str:
     return f"{a.name}: jetzt {a.rios_zimmer.removeprefix('GS-')} wie in RIOS"
 
 
+@_sperre
 def innternat_stimmt(kennung: str, heute: date) -> str:
     """INNternat stimmt – vermerken „in RIOS ändern“ (und die eigene Planung gilt auch gegen RIOS)."""
     from belegung import speicher
@@ -223,6 +239,7 @@ def innternat_stimmt(kennung: str, heute: date) -> str:
     return f"{a.name}: vermerkt – in RIOS auf {a.inn_zimmer.removeprefix('GS-')} ändern"
 
 
+@_sperre
 def andere_person(kennung: str, heute: date) -> str:
     from .kern import _schritt
 

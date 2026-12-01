@@ -280,9 +280,34 @@ def massnahmen() -> list[str]:
     return sorted({p.massnahme for p in personen if p.massnahme})
 
 
+def schon_im_plan(stand, name: str, von: date, bis: date | None) -> list[tuple[str, str, date, date]]:
+    """1.85: Steht die Person (gleicher oder ähnlicher Name) im Zeitraum schon im Plan? → (Name, Zimmer-ID, von, bis)."""
+    from . import gleiche_person as gp
+
+    ende = bis or von + timedelta(days=365)
+    erg = []
+    for zid, bs in stand.lage.belegungen.items():
+        for b in bs:
+            if b.art not in ("belegt", "geplant") or not b.name or b.name == zp.PIVOT_NAME:
+                continue
+            if b.bis < von - timedelta(days=3) or b.von > ende + timedelta(days=3):
+                continue
+            if gp.gleicher_name(b.name, name) or gp.aehnlich(name, b.name)[0] > 0:
+                erg.append((zp.anzeige_name(b.name), zid, b.von, b.bis))
+    return sorted(set(erg), key=lambda x: (x[2], x[0]))
+
+
+@unter_sperre                                  # 1.85: Prüfen (schon im Plan?) und Speichern unter einer Sperre
 def person_anlegen(name: str, massnahme: str, anreise: date, abreise: date | None, tn_id: str = "",
-                   geschlecht: str = "") -> str:
+                   geschlecht: str = "", trotzdem: bool = False) -> str:
     name = " ".join(name.split())
+    if not trotzdem and len(name) >= 4:                 # 1.85: keine zweite Person anlegen, die schon im Plan steht
+        da = schon_im_plan(zp.laden(), name, anreise, abreise)
+        if da:
+            n, z, v, b = da[0]
+            raise ValueError(f"{n} steht schon im Plan ({kurz(z)}, {v:%d.%m.%Y} – {b:%d.%m.%Y}). Bitte dort bearbeiten "
+                             "(Zimmerkarte; für Praktikum/Heimfahrt „Abwesend …“) statt neu anzulegen – sonst steht "
+                             "die Person doppelt im Plan.")
     if "," not in name or len(name) < 4:
         raise ValueError("Bitte den Namen als „Nachname, Vorname“ eingeben.")
     if not massnahme.strip():

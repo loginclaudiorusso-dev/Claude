@@ -128,11 +128,50 @@ def _zimmer_optionen(a) -> dict:
     return {"": "– ohne Zimmer –", **{z.id: z.kurz for z in sorted(a.stand.zimmer, key=lambda z: z.kurz) if z.aktiv}}
 
 
+class _NameFeld:
+    """1.85: Name mit Vorschlägen aus dem Plan (wer wohnt heute/demnächst wo) – Auswahl setzt das Zimmer mit. Ein freier
+    Name bleibt möglich (z. B. Gast ohne Planung), legt aber keine Person und keine Belegung an."""
+
+    def __init__(self, a, name: str, zimmer: str, zim):
+        self.optionen = {}
+        if a.stand is not None:
+            for n, z, v, b in hk.bewohner_auswahl(a.stand.lage, a.heute):
+                self.optionen[f"{n}|{z}"] = f"{n} · {kurz(z)} · {v:%d.%m.%y}–{b:%d.%m.%y}"
+        start = f"{name}|{zimmer}" if f"{name}|{zimmer}" in self.optionen else (
+            next((k for k in self.optionen if k.split("|")[0] == name), None) if name else None)
+        if name and start is None:
+            self.optionen[name] = name
+            start = name
+        self.feld = ui.select(self.optionen, value=start, label="Name – tippen zum Suchen (Personen im Haus)",
+                              with_input=True, new_value_mode="add-unique").classes("m-feld w-full").props(
+            'dense outlined dark options-dense popup-content-class="m-popup" input-debounce="0" '
+            'hide-dropdown-icon fill-input hide-selected clearable')
+        self.zim = zim
+
+        def gewaehlt(e):
+            v = e.value or ""
+            if "|" in v and v in self.optionen and self.zim is not None:
+                self.zim.value = v.split("|", 1)[1]
+        self.feld.on_value_change(gewaehlt)
+
+    @property
+    def value(self) -> str:
+        v = self.feld.value or ""
+        return v.split("|", 1)[0] if "|" in v and v in self.optionen else v
+
+
+def kurz(zid: str) -> str:
+    from .kern import kurz as k
+
+    return k(zid)
+
+
 def abwesend_panel(a, name: str = "", zimmer: str = "") -> None:
     def bauen():
-        n = ui.input("Name", value=name).classes("m-feld w-full").props("dense outlined dark")
+        n = _NameFeld(a, name, zimmer, None)                # 1.85: Name aus dem Plan wählen
         zim = ui.select(_zimmer_optionen(a), value=zimmer or "", label="Zimmer", with_input=True).classes("m-feld").props(
             'dense outlined dark options-dense popup-content-class="m-popup"')
+        n.zim = zim
         with ui.element("div").classes("m-zweispaltig"):
             von = ui.input("Abwesend ab", value=a.heute.isoformat()).classes("m-feld").props("dense outlined dark type=date")
             bis = ui.input("Wieder da ab (letzter Tag weg + 1)", value=(a.heute + timedelta(days=3)).isoformat()).classes(
@@ -141,7 +180,8 @@ def abwesend_panel(a, name: str = "", zimmer: str = "") -> None:
             'dense outlined dark options-dense popup-content-class="m-popup"')
         notiz = ui.input("Notiz (optional)").classes("m-feld w-full").props("dense outlined dark")
         ui.label("Abwesende stehen in „Aktuell im Haus“ und auf der Notfallliste getrennt und zählen nicht als im Haus. "
-                 "Das Zimmer bleibt belegt.").classes("m-zweite")
+                 "Das Zimmer bleibt belegt. Eine Abwesenheit legt keine Person und keine Belegung an – bitte die Person "
+                 "aus der Liste wählen, nicht über „Person hinzufügen“ neu anlegen.").classes("m-zweite")
 
         async def speichern():
             try:
@@ -205,9 +245,10 @@ async def schluessel_panel(a, name: str = "", zimmer: str = "", bis: date | None
                             await im_haus_panel(a)
                     knopf("Zurück erhalten", zurueck, "primaer", "keyboard_return")
             ui.label("Weitere ausgeben").classes("m-abschnitt")
-        n = ui.input("Name", value=name).classes("m-feld w-full").props("dense outlined dark")
+        n = _NameFeld(a, name, zimmer, None)                # 1.85: Name aus dem Plan wählen
         zim = ui.select(_zimmer_optionen(a), value=zimmer or "", label="Zimmer", with_input=True).classes("m-feld").props(
             'dense outlined dark options-dense popup-content-class="m-popup"')
+        n.zim = zim
         with ui.element("div").classes("m-zweispaltig"):
             anz = ui.number("Anzahl", value=1, min=1, step=1, format="%d").classes("m-feld").props("dense outlined dark")
             bez = ui.input("Bezeichnung / Nummer (optional)", placeholder="z. B. Zimmer + Haustür").classes(

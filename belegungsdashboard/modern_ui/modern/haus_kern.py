@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 ABW_DATEI = "importe/modern_abwesenheiten.json"
 SCHL_DATEI = "importe/modern_schluessel.json"
@@ -103,6 +103,30 @@ def abw_anlegen(name: str, zimmer: str, von: date, bis: date, grund: str = "heim
                       grund if grund in GRUENDE else "sonst", notiz.strip(), datetime.now().isoformat(timespec="seconds"))
     _schritt(f"Abwesenheit {name.strip()}", lambda: _abw_speichern(abw_laden() + [neu]), [ABW_DATEI])
     return f"{name.strip()}: {neu.text} eingetragen"
+
+
+def bewohner_auswahl(lage, heute: date, voraus: int = 60) -> list[tuple[str, str, date, date]]:
+    """1.85: Wer wohnt heute oder in den nächsten ``voraus`` Tagen im Haus – (Name, Zimmer-ID, von, bis), je Person und
+    Zimmer einmal (zusammenhängende Buchungen zu einem Zeitraum). Für die Namensauswahl bei Abwesenheit und Schlüssel,
+    damit niemand neu angelegt wird, der schon im Plan steht."""
+    from belegung import zimmerplan as zp
+
+    erg: dict[tuple[str, str], list] = {}
+    for zid, bs in (getattr(lage, "belegungen", None) or {}).items():
+        for b in bs:
+            name = (b.name or "").strip()
+            if b.art not in ("belegt", "geplant") or not name or name == zp.PIVOT_NAME or zp.name_fehlt(name):
+                continue
+            if (b.person or "").startswith("kontingent:") or (b.grund or "").startswith("gehalten"):
+                continue
+            if b.bis < heute or b.von > heute + timedelta(days=voraus):
+                continue
+            k = (zp.anzeige_name(name), zid)
+            if k in erg:
+                erg[k][0], erg[k][1] = min(erg[k][0], b.von), max(erg[k][1], b.bis)
+            else:
+                erg[k] = [b.von, b.bis]
+    return sorted(((n, z, v, b) for (n, z), (v, b) in erg.items()), key=lambda x: (x[0].lower(), x[2]))
 
 
 def kurse(lage, von: date, bis: date) -> dict[str, list[tuple[str, str]]]:

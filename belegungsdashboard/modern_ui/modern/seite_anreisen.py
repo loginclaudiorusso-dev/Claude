@@ -423,9 +423,32 @@ def person_neu_panel(a) -> None:
                 a.toast("Bitte die Anreise wählen.", fehler=True)
                 return
             bis = date.fromisoformat(ab.value) if ab.value else None
-            if await a.aendern(ank.person_anlegen, name.value or "", mn.value or "", von, bis, tn.value or ""):
+            da = await run.io_bound(ank.schon_im_plan, a.stand, name.value or "", von, bis) if a.stand is not None else []
+            if da and not zustand.get("trotzdem"):          # 1.85: keine Doppelbelegung durch Neuanlegen
+                warnung.clear()
+                with warnung, ui.element("div").classes("m-strittig"):
+                    ui.label("Steht schon im Plan – bitte nicht neu anlegen:").classes("m-name")
+                    for n_, z_, v_, b_ in da[:4]:
+                        with ui.element("div").classes("m-paktionen").style("align-items:center"):
+                            ui.label(f"{n_} · {seiten.zkurz(z_)} · {v_:%d.%m.%Y} – {b_:%d.%m.%Y}").classes("m-ptext")
+                            knopf("Zimmerkarte", lambda z_=z_: _karte(z_), "leise", "meeting_room",
+                                  "Dort bearbeiten – für Praktikum/Heimfahrt „Abwesend …“")
+                    ui.label("Ist es wirklich eine andere Person (gleicher Name)? Dann noch einmal „Hinzufügen“."
+                             ).classes("m-zweite")
+                zustand["trotzdem"] = True
+                return
+            if await a.aendern(ank.person_anlegen, name.value or "", mn.value or "", von, bis, tn.value or "", "",
+                               bool(da)):
                 a.panel_zu()
 
+        async def _karte(zid):
+            from . import seite_zimmer
+
+            await seite_zimmer.karte_oeffnen(a, zid)
+
+        zustand: dict = {}
+        warnung = ui.element("div")
+        name.on_value_change(lambda _e: zustand.pop("trotzdem", None))
         with ui.element("div").classes("m-paktionen"):
             knopf("Hinzufügen", speichern, "primaer", "person_add")
             knopf("Abbrechen", a.panel_zu, "leise")

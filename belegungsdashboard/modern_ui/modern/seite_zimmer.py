@@ -831,6 +831,10 @@ def _karte(a, k: zk.Karte) -> None:
                 knopf("Notiz", lambda p=p: _notiz(a, k, p.schluessel, p.name), "leise", "edit_note")
                 knopf("Akte", lambda p=p: _ta_panel(a, p.schluessel, p.name, f"Zimmer {k.kurz}"), "leise", "attach_file",
                       "Teilnehmer-Akte: Dateien zur Person ablegen und öffnen")
+                if not p.kommt:
+                    knopf("Abwesend …", lambda p=p: _abwesend(a, p.name, k.zimmer), "leise", "event_busy",
+                          "Abwesenheit eintragen (Praktikum, Heimfahrt, krank …) – Name und Zimmer sind schon ausgefüllt, "
+                          "das Zimmer bleibt belegt")
                 with knopf("Übergabe", None, "leise", "assignment", "Übergabeprotokoll drucken – Einzug oder Auszug"):
                     with ui.menu().props('dark class="m-menue"'):
                         ui.menu_item("Übergabeprotokoll Einzug", lambda p=p: uebergabe_drucken(a, k, p, "einzug"))
@@ -1486,3 +1490,9 @@ async def _ta_panel(a, schluessel: str, name: str, zusatz: str = "") -> None:
     from . import teilnehmer_akte_ui                    # 1.81
 
     await teilnehmer_akte_ui.panel(a, schluessel, name, zusatz)
+
+
+def _abwesend(a, name: str, zimmer: str) -> None:
+    from . import haus_ui                               # 1.85
+
+    haus_ui.abwesend_panel(a, name, zimmer)
