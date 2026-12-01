@@ -30,7 +30,7 @@ import secrets
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -117,6 +117,7 @@ SPALTEN = {
     "ende": ("fertigstellungszeit", "completion time", "abschlusszeit"),
     "zimmer": ("zimmer", "raum", "room", "zimmernummer"),
     "code": ("code", "prüfcode", "pruefcode"),
+    "kontakt": ("rückmeldung", "rueckmeldung", "e-mail für", "email für", "mail für", "kontakt"),   # 1.86
     "dringlichkeit": ("wie dringend", "dringlichkeit", "dringend", "eilig", "urgency", "priorität", "prioritaet"),
     "art": ("art", "kategorie", "was ist", "worum", "thema", "category", "type", "betroffen"),
     "text": ("beschreib", "was ist passiert", "nachricht", "hinweis", "bemerk", "details", "kommentar", "description",
@@ -141,6 +142,13 @@ class Meldung:
     fm: str = ""                 # 1.46: an FM weitergeleitet am (ISO-Datum)
     archiviert: str = ""         # 1.46: archiviert am (ISO-Datum) – erscheint dann nur noch unter „Archiv“
     dringlichkeit: str = ""      # 1.81: Antwort auf „Wie dringend?“ (wie eingegeben)
+    nr: int = 0                  # 1.86: laufende Nummer (fest, je Standort fortlaufend)
+    kontakt: str = ""            # 1.86: freiwillige E-Mail-Adresse für eine Rückmeldung
+    rueckmeldung: str = ""       # 1.86: zuletzt zurückgemeldet „Stufe|ISO-Datum“
+
+    @property
+    def nr_text(self) -> str:
+        return f"Nr. {self.nr}" if self.nr else "Nr. –"
 
     @property
     def eile(self) -> str:
@@ -232,10 +240,17 @@ def link_setzen(wert: str) -> str:
 
 
 def meldungen(status: str | None = None) -> list[Meldung]:
+    """(1.86: ältere Meldungen ohne Nummer bekommen beim Lesen dieselben Nummern, die das nächste Einlesen speichert)"""
+    return _meldungen(status)
+
+
+def _meldungen(status: str | None = None) -> list[Meldung]:
     erg = []
-    for x in _lesen().get("meldungen") or []:
+    roh = [dict(x) for x in _lesen().get("meldungen") or [] if isinstance(x, dict)]
+    nummerieren(roh)                                    # 1.86: ältere ohne Nummer – deterministisch wie beim Speichern
+    for x in roh:
         try:
-            m = Meldung(**{k: x.get(k, "") for k in Meldung.__dataclass_fields__})
+            m = Meldung(**{k: x.get(k, 0 if k == "nr" else "") for k in Meldung.__dataclass_fields__})
         except TypeError:
             continue
         if status is None or (status == ARCHIV and m.archiviert) or (m.status == status and not m.archiviert):
@@ -251,7 +266,7 @@ ARCHIV = "archiv"
 def fm_vorlage(m: Meldung, kurz=lambda z: z.removeprefix("GS-")) -> tuple[str, str, str]:
     """(Zimmer kurz, Mangelart, Notiz) für die FM-Mail – die Notiz trägt Eingang und Text der Meldung."""
     wo = kurz(m.zimmer) if m.zimmer else (m.zimmer_text or "")
-    notiz = f"Meldung per QR-Code vom {m.zeit_text}: {m.text or m.art_text or '(ohne Text)'}"
+    notiz = f"Meldung per QR-Code {m.nr_text} vom {m.zeit_text}: {m.text or m.art_text or '(ohne Text)'}"
     if m.art_text and m.text:
         notiz += f" (Auswahl: {m.art_text})"
     return wo, mg.NAMEN.get(m.art, m.art) if m.art else "", notiz
@@ -371,7 +386,7 @@ def spalten_finden(kopf: list) -> dict[str, int]:
                 erg[feld] = i
     fest = set(erg.values()) | {i for i, t in enumerate(k) if t in ("e-mail", "email", "name", "zeitpunkt der letzten änderung",
                                                                      "last modified time")}
-    for feld in ("zimmer", "code", "dringlichkeit", "text", "art"):
+    for feld in ("kontakt", "zimmer", "code", "dringlichkeit", "text", "art"):
         for i, t in enumerate(k):
             if i in fest or i in erg.values():
                 continue
@@ -409,6 +424,7 @@ class Roh:
     text: str
     code: str = ""
     dringlichkeit: str = ""      # 1.81
+    kontakt: str = ""            # 1.86
 
 
 @dataclass
@@ -459,7 +475,8 @@ def lesen_xlsx(pfad: Path) -> Ergebnis:
         zeit = _zeit(wert(z, "ende") or wert(z, "start"))
         erg.zeilen.append(Roh(f"{rid}|{_zeit(wert(z, 'start'))}", zeit, str(wert(z, "zimmer") or "").strip(),
                               str(wert(z, "art") or "").strip(), str(wert(z, "text") or "").strip(),
-                              str(wert(z, "code") or "").strip(), str(wert(z, "dringlichkeit") or "").strip()))
+                              str(wert(z, "code") or "").strip(), str(wert(z, "dringlichkeit") or "").strip(),
+                              str(wert(z, "kontakt") or "").strip()))
     return erg
 
 
@@ -526,11 +543,32 @@ def zusammenfuehren(d: dict, zeilen: list[Roh], aus_text, codes: dict[str, str] 
                                         code_erwartet, kurz)
         m = Meldung(r.id, r.zeit, r.zimmer_text[:60], zid, r.art_text[:80], r.text[:1000],
                     art_aus(r.art_text, r.text), hinweis=hinweis, code=code_norm(r.code)[:12], etikett=etikett,
-                    dringlichkeit=_auswahl(getattr(r, "dringlichkeit", ""))[:80])
+                    dringlichkeit=_auswahl(getattr(r, "dringlichkeit", ""))[:80],
+                    kontakt=kontakt_norm(getattr(r, "kontakt", "")))
         neu.append(m)
     if neu:
         d.setdefault("meldungen", []).extend(asdict(m) for m in neu)
+    nummerieren(d.get("meldungen") or [])
+    for m in neu:
+        m.nr = next((x.get("nr", 0) for x in d["meldungen"] if x.get("id") == m.id), 0)
     return neu
+
+
+def nummerieren(liste: list[dict]) -> int:
+    """1.86: Jede Meldung bekommt einmal eine feste laufende Nummer (nach Eingang; ältere ohne Nummer werden in
+    Eingangsreihenfolge nachnummeriert). Rückgabe: wie viele neu nummeriert wurden."""
+    hoechste = max((int(x.get("nr") or 0) for x in liste), default=0)
+    ohne = sorted((x for x in liste if not x.get("nr")), key=lambda x: (str(x.get("zeit") or ""), str(x.get("id"))))
+    for x in ohne:
+        hoechste += 1
+        x["nr"] = hoechste
+    return len(ohne)
+
+
+def kontakt_norm(t: str) -> str:
+    """Nur eine plausible E-Mail-Adresse übernehmen (sonst leer) – freiwillige Angabe für die Rückmeldung."""
+    t = _auswahl(str(t or "")).strip().strip("<>").strip()
+    return t[:120] if re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}", t) else ""
 
 
 def antwortdatei() -> str:
@@ -653,7 +691,9 @@ def uebernehmen(mid: str, art: str, zimmer: str, heute: date | None = None) -> s
         x = _finden(d, mid)
         if x.get("status") != "neu":
             raise ValueError("Diese Meldung wurde schon bearbeitet.")
-        notiz = f"QR-Meldung {Meldung(**{k: x.get(k, '') for k in Meldung.__dataclass_fields__}).zeit_text}: " \
+        nummerieren(d.get("meldungen") or [])
+        alt = Meldung(**{k: x.get(k, 0 if k == "nr" else "") for k in Meldung.__dataclass_fields__})
+        notiz = f"QR-Meldung {alt.nr_text} vom {alt.zeit_text}: " \
                 f"{x.get('text') or x.get('art_text') or ''}".strip()
         neu = mg.setzen(zimmer, art, True, heute=heute, notiz=notiz[:300])
         x.update(status="uebernommen", erledigt=heute.isoformat(), zimmer=zimmer, art=art,
@@ -677,6 +717,123 @@ def verwerfen(mid: str, heute: date | None = None) -> str:
         _schreiben(d)
     _schritt("QR-Meldung verworfen", aktion, [DATEI])
     return "Meldung verworfen"
+
+
+# ---- 1.86: Bearbeitungsstand und Rückmeldung an die meldende Person ----------------------------------------------
+
+STAND_TEXT = {"neu": "eingegangen", "arbeit": "in Bearbeitung", "erledigt": "erledigt", "verworfen": "geprüft – kein Auftrag"}
+
+
+def stand(m: Meldung, offene: dict | None = None) -> str:
+    """neu | arbeit (Mangel offen) | erledigt (Mangel behoben) | verworfen. ``offene``: mg.offen_je_zimmer()."""
+    if m.status == "verworfen":
+        return "verworfen"
+    if m.status != "uebernommen":
+        return "neu"
+    offene = mg.offen_je_zimmer() if offene is None else offene
+    return "arbeit" if any(x.art == m.art for x in offene.get(m.zimmer, [])) else "erledigt"
+
+
+def rueckmeldung_text(m: Meldung, stufe: str, kurz=lambda z: z.removeprefix("GS-"), telefon_: str = "") -> tuple[str, str]:
+    """(Betreff, Text) der Rückmeldung an die meldende Person – ohne Namen, nur Nummer, Zimmer und Stand."""
+    wo = kurz(m.zimmer) if m.zimmer else (m.zimmer_text or "Ihrem Zimmer")
+    was = m.art_text or mg.NAMEN.get(m.art, "") or "Ihre Meldung"
+    satz = {"neu": "ist bei uns eingegangen. Wir kümmern uns darum.",
+            "arbeit": "ist in Bearbeitung – der Auftrag ist erteilt.",
+            "erledigt": "ist erledigt. Vielen Dank für Ihren Hinweis!",
+            "verworfen": "haben wir geprüft. Es ist kein Auftrag nötig (z. B. schon erledigt oder doppelt gemeldet)."}[stufe]
+    text = (f"Guten Tag,\n\nIhre Meldung {m.nr_text} vom {m.zeit_text} ({was}, Zimmer {wo}) {satz}\n\n"
+            + (f"Ist noch etwas offen? Bitte melden Sie sich an der Pforte ({telefon_}).\n\n" if telefon_ else
+               "Ist noch etwas offen? Bitte melden Sie sich an der Pforte.\n\n")
+            + "Freundliche Grüße\nIhr Internat\n\n(Diese Nachricht kommt, weil Sie im Formular freiwillig Ihre "
+              "E-Mail-Adresse für eine Rückmeldung angegeben haben.)")
+    return f"Ihre Meldung {m.nr_text}: {STAND_TEXT[stufe]}", text
+
+
+def rueckmeldung_vermerken(mid: str, stufe: str, heute: date | None = None) -> str:
+    from .kern import _schritt
+
+    heute = heute or date.today()
+    if stufe not in STAND_TEXT:
+        raise ValueError("Unbekannter Stand.")
+
+    def aktion():
+        d = _lesen()
+        x = _finden(d, mid)
+        x["rueckmeldung"] = f"{stufe}|{heute.isoformat()}"
+        _schreiben(d)
+    _schritt("Rückmeldung vermerkt", aktion, [DATEI])
+    return f"Rückmeldung „{STAND_TEXT[stufe]}“ vermerkt"
+
+
+def rueckmeldung_offen(m: Meldung, offene: dict | None = None) -> str:
+    """Stand, der noch zurückgemeldet werden sollte ("" = nichts) – nur mit Kontaktadresse."""
+    if not m.kontakt:
+        return ""
+    s_ = stand(m, offene)
+    return "" if m.rueckmeldung.split("|", 1)[0] == s_ else s_
+
+
+def _html_kopf(titel: str) -> str:
+    import html as h
+
+    return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><title>" + h.escape(titel) + "</title><style>"
+            "@page{size:A4;margin:14mm}body{font-family:'Segoe UI',Arial,sans-serif;color:#1f2a2a;font-size:11pt}"
+            "h1{font-size:20pt;margin:0 0 2mm}p.u{color:#555;margin:0 0 6mm}table{border-collapse:collapse;width:100%}"
+            "th,td{border-bottom:1px solid #ccd;padding:2.2mm 2mm;text-align:left;vertical-align:top}"
+            "th{font-size:9pt;color:#555;text-transform:uppercase;letter-spacing:.04em}td.nr{font-weight:700;white-space:nowrap}"
+            ".s{display:inline-block;padding:.5mm 2.5mm;border-radius:3mm;font-size:9.5pt;font-weight:600}"
+            ".neu{background:#fef3c7}.arbeit{background:#dbeafe}.erledigt{background:#dcfce7}.verworfen{background:#eee}"
+            ".zettel{width:105mm;height:140mm;border:1px dashed #999;padding:8mm;box-sizing:border-box;page-break-inside:avoid;"
+            "display:inline-block;vertical-align:top;margin:0 3mm 3mm 0}.zettel h2{font-size:16pt;margin:0 0 4mm}"
+            ".zettel .gross{font-size:26pt;font-weight:700;margin:4mm 0}</style></head><body>")
+
+
+def aushang_html(liste: list[Meldung], offene: dict | None = None, titel: str = "Ihre Meldungen – Stand der Bearbeitung",
+                 heute: date | None = None, kurz=lambda z: z.removeprefix("GS-"), telefon_: str = "",
+                 tage: int = 30) -> str:
+    """1.86: A4-Aushang (Pforte/Flur) – Nummer, Eingang, Zimmer, Kategorie, Stand. Ohne Namen und ohne Freitext
+    (könnte Persönliches enthalten). Nur Meldungen der letzten ``tage`` Tage."""
+    import html as h
+
+    heute = heute or date.today()
+    offene = mg.offen_je_zimmer() if offene is None else offene
+    grenze = (heute - timedelta(days=tage)).isoformat()
+    zeilen = sorted((m for m in liste if (m.zeit or "") >= grenze), key=lambda m: -m.nr)
+    teile = [_html_kopf(titel), f"<h1>{h.escape(titel)}</h1><p class='u'>Stand {heute:%d.%m.%Y} · Meldungen der letzten "
+             f"{tage} Tage · Ihre Nummer finden Sie über Zimmer und Datum"
+             + (f" · Fragen: Pforte {h.escape(telefon_)}" if telefon_ else "") + "</p>",
+             "<table><tr><th>Nr.</th><th>Eingang</th><th>Zimmer</th><th>Was</th><th>Stand</th></tr>"]
+    for m in zeilen:
+        st = stand(m, offene)
+        wo = kurz(m.zimmer) if m.zimmer else (m.zimmer_text or "–")
+        was = m.art_text or mg.NAMEN.get(m.art, "") or "–"
+        teile.append(f"<tr><td class='nr'>{m.nr}</td><td>{h.escape(m.zeit_text)}</td><td>{h.escape(wo)}</td>"
+                     f"<td>{h.escape(was)}</td><td><span class='s {st}'>{STAND_TEXT[st]}</span></td></tr>")
+    if not zeilen:
+        teile.append("<tr><td colspan='5'>Keine Meldungen in diesem Zeitraum.</td></tr>")
+    return "".join(teile) + "</table></body></html>"
+
+
+def zettel_html(liste: list[Meldung], offene: dict | None = None, heute: date | None = None,
+                kurz=lambda z: z.removeprefix("GS-"), telefon_: str = "") -> str:
+    """1.86: Rückmeldezettel (A6, zwei je Seite) – die Haustechnik legt ihn ins Zimmer, wenn erledigt."""
+    import html as h
+
+    heute = heute or date.today()
+    offene = mg.offen_je_zimmer() if offene is None else offene
+    teile = [_html_kopf("Rückmeldung zu Ihrer Meldung")]
+    for m in liste:
+        st = stand(m, offene)
+        wo = kurz(m.zimmer) if m.zimmer else (m.zimmer_text or "")
+        was = m.art_text or mg.NAMEN.get(m.art, "") or "Ihre Meldung"
+        teile.append(f"<div class='zettel'><h2>Ihre Meldung</h2><div>Zimmer {h.escape(wo)} · vom {h.escape(m.zeit_text)}"
+                     f"</div><div class='gross'>{h.escape(m.nr_text)}</div><div>{h.escape(was)}</div>"
+                     f"<p style='font-size:14pt;margin-top:6mm'><span class='s {st}'>{STAND_TEXT[st]}</span>"
+                     f" am {heute:%d.%m.%Y}</p><p>Vielen Dank für Ihren Hinweis!</p>"
+                     + (f"<p style='color:#555'>Noch etwas offen? Pforte {h.escape(telefon_)}</p>" if telefon_ else "")
+                     + "</div>")
+    return "".join(teile) + "</body></html>"
 
 
 # ---- Windows-Meldung (je PC einmal) ----------------------------------------------------------------------------------
@@ -878,7 +1035,8 @@ def _diagnose_outlook(ordner: str, d: dict) -> list[Punkt]:
 MAIL_KENNUNG = "INNTERNAT-QR"
 EINSTELLUNG_OUTLOOK = "qr_outlook_ordner"          # je PC (Outlook-Profil), z. B. „Internatsdienst/Posteingang/QR-Meldungen“
 MAIL_FELDER = {"id": "id", "zeit": "zeit", "zimmer": "zimmer", "code": "code", "art": "art", "beschreibung": "text",
-               "dringlichkeit": "dringlichkeit", "dringend": "dringlichkeit"}           # 1.81
+               "dringlichkeit": "dringlichkeit", "dringend": "dringlichkeit",           # 1.81
+               "kontakt": "kontakt", "e-mail": "kontakt", "email": "kontakt", "rückmeldung": "kontakt"}   # 1.86
 
 
 def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime | None = None) -> Roh | None:
@@ -889,7 +1047,7 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         return None
     if MAIL_KENNUNG not in t.upper() and MAIL_KENNUNG not in str(betreff or "").upper():
         return None
-    schluessel = r"(?:ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend)\s*:"
+    schluessel = r"(?:ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend|Kontakt|E-?Mail|Rückmeldung)\s*:"
     if len(re.findall(rf"(?im)^\s*{schluessel}", t)) < 2:      # 1.45: alles in einer Zeile → an den Wörtern trennen
         t = re.sub(rf"\s+(?={schluessel}|ENDE\s*$)", "\n", t, flags=re.I)
     werte: dict[str, str] = {}
@@ -898,9 +1056,10 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         z = zeile.strip()
         if z.upper() == "ENDE":
             break
-        m = re.match(r"^(ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend)\s*:\s*(.*)$", z, re.I)
+        m = re.match(r"^(ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend|Kontakt|E-?Mail|Rückmeldung)\s*:\s*(.*)$",
+                     z, re.I)
         if m:
-            feld = MAIL_FELDER[m.group(1).lower()]
+            feld = MAIL_FELDER.get(m.group(1).lower(), "kontakt")
             werte[feld] = m.group(2).strip()
         elif feld == "text" and z:                      # Beschreibung über mehrere Zeilen
             werte["text"] = (werte.get("text", "") + "\n" + z).strip()
@@ -911,7 +1070,7 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         return None
     zeit = _pa_zeit(werte.get("zeit") or "") or (empfangen or datetime.now()).isoformat(timespec="minutes")
     return Roh(f"pa|{rid}", zeit, werte.get("zimmer", ""), _auswahl(werte.get("art", "")), werte.get("text", ""),
-               werte.get("code", ""), _auswahl(werte.get("dringlichkeit", "")))
+               werte.get("code", ""), _auswahl(werte.get("dringlichkeit", "")), werte.get("kontakt", ""))
 
 
 def _auswahl(t: str) -> str:

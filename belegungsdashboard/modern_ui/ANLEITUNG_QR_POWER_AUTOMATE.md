@@ -1,4 +1,4 @@
-# QR-Meldungen über Power Automate – Anleitung (Stand 1.52)
+# QR-Meldungen über Power Automate – Anleitung (Stand 1.86)
 
 **Warum:** Die Forms-Excel-Datei auf dem PC wird nur aktualisiert, wenn OneDrive sie synchronisiert, und das passiert
 oft nicht. Darum schickt Power Automate jetzt **je Antwort eine Mail mit festem Aufbau**. Eine Outlook-Regel legt
@@ -15,6 +15,15 @@ Dauer: etwa 15 Minuten. Sie brauchen das Formular mit den Fragen „Zimmer“, �
   Ungeziefer · Rauchmelder piept / fehlt · Sauberkeit / Geruch · Sonstiges
 - **„Wie dringend?“** – Antworten: Sofort – es geht nicht mehr (z. B. Wasser läuft, kein Strom, Tür geht nicht zu) ·
   Bald – in den nächsten Tagen · Kann warten
+
+**1.86 – freiwillig: Rückmeldung per E-Mail** (in Forms: „+ Neu hinzufügen“ → „Text“, **nicht** „Erforderlich“):
+
+- **„Rückmeldung an (E-Mail, freiwillig)“** – Untertitel: „Wenn Sie wissen möchten, wann es erledigt ist. Wir nutzen
+  die Adresse nur für diese Rückmeldung.“ Ohne Angabe bleibt die Meldung anonym.
+
+Jede Meldung bekommt in INNternat eine **laufende Nummer** (Nr. 1, 2, 3 …). Mit Adresse schickt INNternat auf Knopfdruck
+eine fertige Outlook-Mail „Ihre Meldung Nr. 42: in Bearbeitung / erledigt“ (ohne Namen). Ohne Adresse: Aushang „Stand
+der Meldungen“ (Pforte/Flur) oder Rückmeldezettel ins Zimmer – beides unter QR-Meldungen → „Rückmeldung“.
 
 „Sofort“ erscheint im Cockpit als dringend; „Rauchmelder“ ist immer dringend. Die Kategorie gibt die Mangelart vor –
 ein genauerer Hinweis in der Beschreibung (z. B. „Toilette verstopft“ → Abfluss) gewinnt.
@@ -87,6 +96,7 @@ Zimmer: [Zimmer]
 Code: [Code (bitte nicht ändern)]
 Art: [Was ist betroffen?]
 Dringlichkeit: [Wie dringend?]
+Kontakt: [Rückmeldung an (E-Mail, freiwillig)]
 Beschreibung: [Beschreibung]
 ENDE
 ```
@@ -95,6 +105,7 @@ ENDE
     - Heißen Ihre Fragen etwas anders, nehmen Sie trotzdem die passenden Antworten. Nur die linken Wörter bleiben
       fest.
     - Hat das Formular keine Frage „Was ist betroffen?“ (früher „Art des Problems“), lassen Sie die Zeile `Art:` leer.
+    - 1.86: Die Zeile `Kontakt:` ist neu. Ohne die Frage „Rückmeldung an …“ lassen Sie sie leer stehen.
     - 1.81: Die Zeile `Dringlichkeit:` ist neu. Ohne die Frage „Wie dringend?“ lassen Sie sie leer stehen – dann
       entscheidet wie bisher die Mangelart, ob eine Meldung dringend ist.
 11. Klicken Sie oben rechts auf **„Speichern“**.

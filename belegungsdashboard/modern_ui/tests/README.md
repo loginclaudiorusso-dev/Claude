@@ -64,6 +64,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_rios_abgleich_v183.py` – 1.83 – RIOS-Abgleich: eingezogen/still überschrieben, ähnlicher Name, Umzug, „Planung stimmt“, RIOS gilt, Namensvetter, Vermerk und Kopierliste, Cockpit-Karte, Klären mit Rückgängig, Recht
 - `test_aufenthalt_zusammen_v184.py` – 1.84 – Anschließende Buchungen werden ein Aufenthalt (auch überlappend, andere Namensreihenfolge); Lücke, andere Person, Umzug, andere Art bleiben getrennt; keine Abreise an der Nahtstelle; Zimmerkarte; RIOS unverändert
 - `test_abwesend_auswahl_v185.py` – 1.85 – Namensauswahl für Abwesenheit (eine Zeile je Person), Abwesenheit ohne neue Belegung, „Person hinzufügen“ warnt bei gleichem/ähnlichem Namen, „trotzdem“ möglich
+- `test_qr_nummer_rueckmeldung_v186.py` – 1.86 – Laufende Nummer (fest, nachnummeriert), Kontakt aus Mail und Excel, Stand und offene Rückmeldung, Rückmelde-Text ohne Namen, Aushang/Zettel ohne Freitext, Vermerk
 
 ## austausch – Austauschdatei altes ⇄ neues Programm
 

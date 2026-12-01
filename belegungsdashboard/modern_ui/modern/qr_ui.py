@@ -7,7 +7,7 @@ und Artwahl, Übernehmen und Verwerfen. „Defekte Zimmer“ zeigt nur noch eine
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from belegung import maengel as mg
 from nicegui import run, ui
@@ -71,7 +71,11 @@ def ansicht_daten(a) -> None:
         ho = hk.status(a.stand, a.heute) if a.stand is not None else []
     except Exception:                                   # noqa: BLE001
         ho = []
-    a.daten = {"alle": alle, "diag": diag, "ho": ho, "ho_formular": bool(hk.link())}
+    try:
+        offene = mg.offen_je_zimmer()                   # 1.86: Stand (in Bearbeitung / erledigt) je Meldung
+    except Exception:                                   # noqa: BLE001
+        offene = {}
+    a.daten = {"alle": alle, "diag": diag, "ho": ho, "ho_formular": bool(hk.link()), "offene": offene}
 
 
 async def _jetzt_einlesen(a) -> None:
@@ -114,6 +118,13 @@ def ansicht_zeichnen(a) -> None:
         knopf("Einrichten & Etiketten", lambda: fenster(a), "leise", "settings",
               "Formular-Link, Eingang (Outlook oder Excel) auf diesem PC, Etiketten drucken")
         knopf("Jetzt einlesen", lambda: _jetzt_einlesen(a), "primaer", "sync", "QR-Ordner, Outlook-Ordner bzw. Antwortdatei sofort lesen")
+        with knopf("Rückmeldung", None, "leise", "campaign", "Den Meldenden zeigen, was erledigt ist (1.86)"):
+            with ui.menu().props('dark class="m-menue"'):
+                ui.menu_item("Aushang „Stand der Meldungen“ drucken (Pforte/Flur)", lambda: _aushang(a, alle, d))
+                ui.menu_item("Rückmeldezettel für erledigte Meldungen drucken (ins Zimmer)", lambda: _zettel(a, alle, d))
+                offen_rm = [m for m in alle if qm.rueckmeldung_offen(m, d.get("offene") or {})]
+                ui.menu_item(f"Offene E-Mail-Rückmeldungen ({len(offen_rm)})",
+                             lambda: a.setzen(qr_filter="uebernommen", laden=False))
         if n["uebernommen"] + n["verworfen"]:
             knopf(f"Erledigte archivieren ({n['uebernommen'] + n['verworfen']})",
                   lambda: a.aendern(qm.archivieren, qm.erledigte_ids()), "leise", "inventory_2",
@@ -129,14 +140,16 @@ def ansicht_zeichnen(a) -> None:
         if not zeigen:
             leer("Keine neuen Meldungen." if filt == "neu" else f"Keine Meldungen „{FILTER[filt]}“.")
             return
-        sp = "112px 110px minmax(220px, 2fr) minmax(150px, 1fr) 110px"
+        sp = "64px 112px 110px minmax(220px, 2fr) minmax(150px, 1fr) 130px"
+        offene = d.get("offene") or {}
         with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
-            for t in ("Eingang", "Zimmer", "Meldung", "Mangelart", ""):
+            for t in ("Nr.", "Eingang", "Zimmer", "Meldung", "Mangelart", "Stand"):
                 ui.label(t)
         for m in zeigen:
             z_ = ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp};cursor:pointer")
             attr(z_, title="Klick: Details rechts")
             with z_:
+                ui.label(str(m.nr or "–")).classes("m-mono m-name")         # 1.86: laufende Nummer
                 ui.label(m.zeit_text).classes("m-mono")
                 ui.label(zkurz(m.zimmer) if m.zimmer else f"„{m.zimmer_text or '?'}“").classes(
                     "m-name" + ("" if m.zimmer else " m-warn"))
@@ -153,9 +166,48 @@ def ansicht_zeichnen(a) -> None:
                             ui.icon("warning_amber").classes("m-warn")
                             ui.label(m.hinweis).classes("m-zweite m-warn").style("white-space:normal")
                 ui.label(mg.NAMEN.get(m.art, m.art)).classes("m-zweite")
-                ui.label({"neu": "prüfen ›", "uebernommen": "übernommen", "verworfen": "verworfen"}.get(m.status, m.status)
-                         + (" · FM ✓" if m.fm else "")).classes("m-link" if m.status == "neu" else "m-zweite")
+                st = qm.stand(m, offene)
+                with ui.element("div"):
+                    ui.label("prüfen ›" if st == "neu" else qm.STAND_TEXT[st]).classes(
+                        "m-link" if st == "neu" else f"m-pille {STAND_FARBE[st]}")
+                    extra = (["FM ✓"] if m.fm else []) + (["✉ Rückmeldung offen"] if qm.rueckmeldung_offen(m, offene) else
+                                                          ["✉ zurückgemeldet"] if m.rueckmeldung else [])
+                    if extra:
+                        ui.label(" · ".join(extra)).classes("m-zweite")
             z_.on("click", lambda m=m: meldung_panel(a, m))
+
+
+STAND_FARBE = {"neu": "warn", "arbeit": "blau", "erledigt": "ok", "verworfen": "neutral"}
+
+
+def _aushang(a, alle, d) -> None:
+    from .seiten import html_drucken
+
+    html = qm.aushang_html(alle, d.get("offene") or {}, heute=a.heute, kurz=zkurz, telefon_=qm.telefon())
+    html_drucken(a, html, "Aushang_Meldungen")
+
+
+def _zettel(a, alle, d) -> None:
+    from .seiten import html_drucken
+
+    offene = d.get("offene") or {}
+    grenze = (a.heute - timedelta(days=14)).isoformat()
+    fertig = [m for m in alle if qm.stand(m, offene) == "erledigt" and (m.zeit or "") >= grenze]
+    if not fertig:
+        a.toast("Keine erledigten Meldungen der letzten 14 Tage.", rueck=False)
+        return
+    html_drucken(a, qm.zettel_html(fertig, offene, a.heute, zkurz, qm.telefon()), "Rueckmeldezettel")
+
+
+async def rueckmelden(a, m: qm.Meldung, stufe: str) -> None:
+    """1.86: Rückmeldung per Outlook-Entwurf an die freiwillig angegebene Adresse – danach vermerken."""
+    from . import fm_mail_kern as fk
+
+    betreff, text = qm.rueckmeldung_text(m, stufe, zkurz, qm.telefon())
+    grund = await run.io_bound(fk.entwurf, m.kontakt, betreff, text)
+    if grund:
+        ui.navigate.to(fk.mailto(m.kontakt, betreff, text))
+    await a.aendern(qm.rueckmeldung_vermerken, m.id, stufe)
 
 
 def _pruefanzeige(diag: list) -> None:
@@ -196,7 +248,7 @@ async def meldung_panel(a, m: qm.Meldung) -> None:
     def bauen():
         ui.label(m.text or m.art_text or "(ohne Text)").classes("m-ptext" + (" m-warn" if m.dringend else "")) \
             .style("font-size:1.05em")
-        info = [f"Eingang {m.zeit_text}"] + ([f"Wie dringend: {m.dringlichkeit}"] if m.dringlichkeit else []) \
+        info = [m.nr_text, f"Eingang {m.zeit_text}"] + ([f"Wie dringend: {m.dringlichkeit}"] if m.dringlichkeit else []) \
             + ([f"Auswahl im Formular: {m.art_text}"] if m.art_text else []) \
             + ([f"Im Formular eingetragen: „{m.zimmer_text}“"] if m.zimmer_text else []) \
             + ([f"Prüfcode {m.code}"] if m.code else [])
@@ -251,6 +303,20 @@ async def meldung_panel(a, m: qm.Meldung) -> None:
                 knopf("Verwerfen", verwerfen, "leise", "close", "Spaß, doppelt oder schon erledigt")
         if m.fm:
             ui.label(f"An FM weitergeleitet am {_datum(m.fm)}").classes("m-zweite").style("margin-top:6px")
+        st = qm.stand(m)                                 # 1.86: Stand und Rückmeldung an die meldende Person
+        ui.label("Rückmeldung").classes("m-abschnitt")
+        ui.label(f"Stand: {qm.STAND_TEXT[st]}" + (f" · zuletzt zurückgemeldet: {qm.STAND_TEXT.get(m.rueckmeldung.split('|')[0], '')}"
+                                                   f" am {_datum(m.rueckmeldung.split('|')[-1])}" if m.rueckmeldung else ""))\
+            .classes("m-ptext")
+        if m.kontakt:
+            ui.label(f"Die meldende Person möchte eine Rückmeldung an {m.kontakt}.").classes("m-zweite")
+            with ui.element("div").classes("m-paktionen"):
+                knopf(f"Rückmeldung „{qm.STAND_TEXT[st]}“ senden", lambda: rueckmelden(a, m, st),
+                      "primaer" if qm.rueckmeldung_offen(m) else "", "mail",
+                      "Öffnet eine fertige Mail in Outlook (Nummer, Zimmer, Stand – ohne Namen); danach vermerkt")
+        else:
+            ui.label("Keine E-Mail angegeben – Rückmeldung über den Aushang oder den Zettel ins Zimmer "
+                     "(QR-Meldungen → „Rückmeldung“).").classes("m-zweite")
         if m.archiviert:
             ui.label(f"Archiviert am {_datum(m.archiviert)}").classes("m-zweite")
         with ui.element("div").classes("m-paktionen"):
@@ -270,7 +336,7 @@ async def meldung_panel(a, m: qm.Meldung) -> None:
                 knopf("Zimmerkarte öffnen", lambda: karte_oeffnen(a, wahl["zimmer"] or m.zimmer), "leise", "open_in_new")
             knopf("Schließen", a.panel_zu, "leise")
 
-    a.panel(f"QR-Meldung · {zkurz(m.zimmer) if m.zimmer else 'Zimmer ?'}", bauen)
+    a.panel(f"QR-Meldung {m.nr_text} · {zkurz(m.zimmer) if m.zimmer else 'Zimmer ?'}", bauen)
 
 
 def fenster(a) -> None:

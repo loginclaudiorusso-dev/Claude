@@ -164,6 +164,7 @@ CSS += """
 .m-pille.krit { background: color-mix(in srgb, var(--rot) 16%, transparent); color: var(--rot); }
 .m-pille.warn { background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); }
 .m-pille.ok { background: color-mix(in srgb, var(--gruen) 14%, transparent); color: var(--gruen); }
+.m-pille.blau { background: color-mix(in srgb, var(--blau, #2563eb) 14%, transparent); color: var(--blau, #2563eb); }
 .m-ampel.neutral { background: var(--text3); } .m-ampel.akzent { background: var(--akzent); }
 .m-haken { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--rand2); background: transparent; color: transparent; display: grid; place-items: center; cursor: pointer; margin-left: 6px; padding: 0; }
 .m-haken .material-icons { font-size: 15px; }
@@ -565,6 +566,8 @@ html, body, .q-layout, .q-page-container { background:
 .m-ckopf { padding: 16px 18px; border-bottom: 1px solid var(--glasrand); }
 .m-ckopf .m-titel { font-size: 16px; }
 .m-cinhalt { padding: 16px; gap: 16px; flex: 1; }
+.m-cinhalt > * { flex-shrink: 0; }            /* 1.86: lange Panels scrollen, statt Zeilen zusammenzudrücken */
+.m-cinhalt > .m-zweite, .m-cinhalt > .m-ptext { white-space: normal; overflow: visible; }
 .m-cgruppe { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding: 6px 2px 0; }
 @media (prefers-reduced-motion: reduce) { .m-center, .m-schleier { transition: none; } }
 
