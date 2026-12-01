@@ -83,9 +83,11 @@ async def panel(a) -> None:
     gespeichert = await run.io_bound(zk.laden)
     naechte, tage, quelle = await run.io_bound(_belegung, a)
     haeuser = zk.haeuser_aus(a.stand.zimmer)
+    sicht = gespeichert["sicht"]
+    bloecke = [dict(b) for b in gespeichert["bloecke"]]
     st = {"e": zk.rechnen(haeuser, gespeichert["p"], gespeichert["haeuser"], naechte, tage, gespeichert["erloese"],
-                          a.heute), "geaendert": False}
-    ein: dict = {"p": {}, "erloese": {}, "haeuser": {}}
+                          a.heute, bloecke, sicht), "geaendert": False}
+    ein: dict = {"p": {}, "erloese": {}, "haeuser": {}, "bloecke": {}}
     lbl: dict = {"g": {}, "h": {}}
 
     def zahl(label, wert, schritt=1.0, breite="150px", hilfe=""):
@@ -101,13 +103,23 @@ async def panel(a) -> None:
         e_ = {g: f.value for g, f in ein["erloese"].items() if f.value not in (None, "")}
         h_ = {h: {"ahk": fa.value or None, "baujahr": int(fb.value) if fb.value else None}
               for h, (fa, fb) in ein["haeuser"].items()}
+        for key, (sw, fm, fs, _l) in ein["bloecke"].items():          # 1.89: Kostenblöcke
+            b = next(x for x in bloecke if x["key"] == key)
+            b["an"], b["menge"] = bool(sw.value), float(fm.value or 0)
+            if fs is not None:
+                b["satz"] = float(fs.value or 0)
         return p, h_, e_
 
     def neu_rechnen() -> None:
         p, h_, e_ = werte()
         if not p.get("nd_kalk") or not p.get("nd_bil"):
             return
-        st["e"], st["geaendert"] = zk.rechnen(haeuser, {**zk.STANDARD, **p}, h_, naechte, tage, e_, a.heute), True
+        st["e"], st["geaendert"] = zk.rechnen(haeuser, {**zk.STANDARD, **p}, h_, naechte, tage, e_, a.heute,
+                                              bloecke, sicht), True
+        for key, (_sw, _fm, _fs, lb) in ein["bloecke"].items():
+            b = next(x for x in bloecke if x["key"] == key)
+            lb.text = zk.eur(zk.block_betrag(b), 2 if b["art"] == "nacht" else 0) + (" je Nacht" if b["art"] == "nacht"
+                                                                                     else " im Jahr")
         e = st["e"]
         kurz.refresh()
         kosten.refresh()
@@ -141,9 +153,9 @@ async def panel(a) -> None:
                          f"{zk.eur(e.rueckfluss)} je Jahr = {jahre} Jahre").classes("m-ptext")
             elif any(g.naechte and g.erloes is None for g in e.gruppen):
                 ui.label("Amortisation: erst wenn jede Gruppe einen Erlös hat.").classes("m-zweite")
-            if not e.p["personal_jahr"]:
-                ui.label("Personalkosten sind noch 0 € – bitte unten eintragen, sonst ist die Übernachtung zu billig "
-                         "gerechnet.").classes("m-zweite m-warn")
+            if not any(n.startswith(("Internatsdienst", "Pforte", "Hausmeister", "Personal")) and w for n, w in e.posten):
+                ui.label("Personalkosten sind noch 0 € – bitte bei den Kostenblöcken Stellen eintragen, sonst ist die "
+                         "Übernachtung zu billig gerechnet.").classes("m-zweite m-warn")
 
     @ui.refreshable
     def kosten() -> None:
@@ -165,11 +177,11 @@ async def panel(a) -> None:
             ui.label(f"Mit bilanzieller statt kalkulatorischer Abschreibung und ohne kalkulatorische Zinsen: "
                      f"{zk.eur(e.kosten_nacht_bil, 2)} je belegter Nacht.").classes("m-ptext")
 
-    async def speichern(neu_gruppe: str = "") -> bool:
+    async def speichern(neu_gruppe: str = "", neue_sicht: str | None = None) -> bool:
         p, h_, e_ = werte()
         if neu_gruppe:
             e_[neu_gruppe] = 0.0
-        ok = await a.aendern(zk.speichern, p, h_, e_)
+        ok = await a.aendern(zk.speichern, p, h_, e_, bloecke, neue_sicht)
         if ok:
             st["geaendert"] = False
         return bool(ok)
@@ -178,6 +190,15 @@ async def panel(a) -> None:
         from .prognose_berechnung_ui import _mathml
 
         e = st["e"]
+
+        async def sicht_wechseln(ev):
+            if ev.value and ev.value != sicht and await speichern(neue_sicht=ev.value):
+                halter["dlg"].close()
+                await panel(a)
+        with ui.element("div").classes("m-paktionen").style("align-items:center"):
+            ui.toggle(zk.SICHTEN, value=sicht, on_change=sicht_wechseln).props("no-caps toggle-color=primary")
+            ui.label("Internat: nur was das Internat kostet. Gesamt: zusätzlich Verpflegung, Sozialdienst, Verwaltung, IT … "
+                     "(je Block zuschaltbar) – mit eigenen Erlösen je Sicht.").classes("m-zweite").style("white-space:normal")
         kurz()
         ui.label("Erlös und Ergebnis je Gruppe (je belegter Nacht) – rechnet sofort beim Tippen").classes("m-abschnitt")
         _kopf(SP_G, ("Gruppe", "Nächte/Jahr", "Erlös €/Nacht", "Kosten", "Ergebnis", "Ergebnis/Jahr", "Break-even"))
@@ -204,6 +225,33 @@ async def panel(a) -> None:
                     halter["dlg"].close()
                     await panel(a)
             knopf("Hinzufügen", gruppe_dazu, "leise", "add")
+
+        ui.label("Kostenblöcke – Personal und laufende Kosten" + (" (Internat)" if sicht == "internat" else " (Gesamt)"))\
+            .classes("m-abschnitt")
+        sp_b = "60px minmax(220px,1.6fr) 150px 150px 150px"
+        _kopf(SP_B := sp_b, ("an", "Block", "Menge", "€ je Stelle", "Betrag"))
+        for b in bloecke:
+            if b["bereich"] == "gesamt" and sicht != "gesamt":
+                continue
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{SP_B}"):
+                sw = ui.switch(value=bool(b["an"])).props("dense color=primary")
+                sw.on_value_change(lambda _e: neu_rechnen())
+                with ui.element("div"):
+                    ui.label(b["name"]).classes("m-name")
+                    ui.label(("Internat" if b["bereich"] == "internat" else "Gesamt – optional") + " · "
+                             + zk.EINHEIT[b["art"]]).classes("m-zweite")
+                fm = zahl("", b["menge"], 0.25 if b["art"] == "personal" else 100 if b["art"] == "sach" else 0.5,
+                          "130px", zk.EINHEIT[b["art"]])
+                fs = zahl("", b["satz"], 1000, "130px", "Arbeitgeber-Brutto je Vollzeitstelle und Jahr") \
+                    if b["art"] == "personal" else None
+                if fs is None:
+                    ui.label("")
+                lb = ui.label(zk.eur(zk.block_betrag(b), 2 if b["art"] == "nacht" else 0)
+                              + (" je Nacht" if b["art"] == "nacht" else " im Jahr")).classes("m-mono")
+                ein["bloecke"][b["key"]] = (sw, fm, fs, lb)
+        if sicht == "internat":
+            ui.label("Weitere Blöcke (Verpflegung, Sozialdienst, Verwaltung, IT, Fahrdienst …) in der Sicht „Gesamt“.")\
+                .classes("m-zweite")
 
         ui.label("Kosten im Jahr (kalkulatorisch)").classes("m-abschnitt")
         kosten()
@@ -232,7 +280,8 @@ async def panel(a) -> None:
         ui.label("Annahmen (Richtwerte – bitte mit eigenen Zahlen ersetzen)").classes("m-abschnitt")
         with ui.element("div").style("display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px"):
             for k, (titel, einheit, hilfe) in zk.TEXTE.items():
-                ein["p"][k] = zahl(f"{titel} ({einheit})", e.p[k], 0.1 if "prozent" in k else 1, "100%", hilfe)
+                ein["p"][k] = zahl(f"{titel} ({einheit})", gespeichert["p"][k], 0.1 if "prozent" in k else 1, "100%",
+                                   hilfe)
 
         async def jetzt_speichern():
             if await speichern():
@@ -261,7 +310,9 @@ async def panel(a) -> None:
     with dlg, ui.element("div").classes("m-opt m-hilfe").style("width:min(1360px,97vw);height:min(920px,94vh)"):
         with ui.element("div").classes("m-opt-kopf"):
             ui.label("Kosten je Zimmer und Übernachtung").classes("m-opt-titel")
-            ui.label("Abschreibung, laufende Kosten und Ergebnis je Übernachtung – nur das Internat").classes("m-opt-unter")
+            ui.label("Abschreibung, laufende Kosten und Ergebnis je Übernachtung – "
+                     + ("nur das Internat" if sicht == "internat" else "gesamt mit den zugeschalteten Blöcken"))\
+                .classes("m-opt-unter")
             ui.element("div").style("flex:1")
             knopf("", dlg.close, "leise", "close", "Schließen (Esc) – Eingaben werden gespeichert")
         koerper = ui.element("div").classes("m-opt-koerper m-zk").style(

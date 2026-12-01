@@ -90,6 +90,14 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
             await haus_ui.schluessel_liste_panel(a)
     elif name in ("kontingent", "kurs_abwesend") and a.stand is None:      # 1.75
         a.toast("Erst Daten laden.", fehler=True)
+    elif name in ("hm_bedarf", "hm_ausgaben", "hm_bestand"):     # 1.89: Hilfsmittel
+        if a.stand is None and name == "hm_bedarf":
+            a.toast("Erst Daten laden.", fehler=True)
+            return
+        from . import hilfsmittel_ui
+
+        await {"hm_bedarf": hilfsmittel_ui.bedarf_panel, "hm_ausgaben": hilfsmittel_ui.ausgaben_panel,
+               "hm_bestand": hilfsmittel_ui.bestand_panel}[name](a)
     elif name == "zimmerkosten":                            # 1.87: Kosten je Zimmer und Übernachtung
         from . import zimmerkosten_ui
 
@@ -406,6 +414,14 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
         ohne_auswertung = False
     if ohne_auswertung:
         alle = [r for r in alle if r.key not in ("auswertung", "prognose")]
+    # 1.89: Oberreiter Operativ | Strategisch – nur die Registerkarten des Bereichs (KI, Verwaltung in beiden)
+    bereich = bereich_von(a)
+    hier = mb.reiter_von(a.seite, _ansichten(), a.ansicht.get(a.seite))
+    r_hier = next((r for r in alle if r.key == hier), None)
+    if r_hier is not None and not mb.im_bereich(r_hier, bereich) and getattr(a, "_ob_seite", None) != a.seite \
+            and r_hier.bereich in mb.BEREICHE and _bereich_erlaubt(r_hier.bereich):
+        bereich = a.bereich = r_hier.bereich           # Sprung (Suche, Karte) auf eine Seite des anderen Bereichs
+    alle = [r for r in alle if r.kontext or mb.im_bereich(r, bereich)]
     oben = werkzeuge_oben(a)
     ort = (a.seite, a.ansicht_von(a.seite, STANDARD_ANSICHT.get(a.seite, "")))
     if getattr(a, "_ob_ort", None) not in (None, ort) and oben:
@@ -442,7 +458,7 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
     sig = (tab, a.seite, repr(sorted(a.ansicht.items())), _heute(a), repr(sorted(a.design.items())), len(a.karten),
            letzt.titel if letzt else "", len(_ae._verlauf), (getattr(a, "chat", None) or {}).get("ungelesen", 0),
            sum(1 for k in a.karten if k.stufe == "dringend"), a.ungelesen, getattr(a.stand_anzeige, "text", ""),
-           tuple(getattr(a, k, None) for k in AW_KEYS), oben and hat_werkzeuge(a))
+           tuple(getattr(a, k, None) for k in AW_KEYS), oben and hat_werkzeuge(a), bereich)
     if sig == getattr(a, "_ob_sig", None) and not erzwingen:
         return
     a._ob_sig = sig
@@ -508,6 +524,14 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
             with datei:
                 ui.label("Datei")
                 _menue(a, mb.DATEI)
+            if _bereich_erlaubt("strategisch"):         # 1.89: Oberreiter
+                with ui.element("div").classes("m-ob-bereich"):
+                    for k, t in mb.BEREICHE.items():
+                        bb = ui.element("button").classes("m-ob-bb" + (" an" if k == bereich else ""))
+                        attr(bb, title=mb.BEREICH_TIPP[k])
+                        with bb:
+                            ui.label(t)
+                        bb.on("click", lambda k=k: bereich_setzen(a, k))
             for r in alle:
                 if not mb.sichtbar(r, a.seite, _ansicht(a)):
                     continue
@@ -618,6 +642,45 @@ async def bildschirmfoto(a, ausschnitt: bool = False) -> None:
     if erg.get("pfad"):
         teile.append(f"gespeichert: {erg['pfad']}")
     ui.notify("📷 Bildschirmfoto · " + " · ".join(teile), type="positive", timeout=5000, multi_line=True)
+
+
+def _bereich_erlaubt(bereich: str) -> bool:
+    """Strategisch nur mit dem Recht „Auswertung“ oder „Planung“ – normale Mitarbeitende sehen nur Operativ."""
+    if bereich != "strategisch":
+        return True
+    try:
+        from . import rechte_kern
+
+        return rechte_kern.darf("auswertung") or rechte_kern.darf("planung")
+    except Exception:                                   # noqa: BLE001
+        return True
+
+
+def bereich_von(a) -> str:
+    b = getattr(a, "bereich", None)
+    if b is None:
+        try:
+            from .netz_kern import persoenlich
+
+            b = persoenlich("bereich", "operativ")
+        except Exception:                               # noqa: BLE001
+            b = "operativ"
+        a.bereich = b
+    return b if b in mb.BEREICHE and _bereich_erlaubt(b) else "operativ"
+
+
+def bereich_setzen(a, bereich: str) -> None:
+    """1.89: Oberreiter wechseln – erste Registerkarte des Bereichs öffnen, Wahl je Person merken."""
+    a.bereich = bereich
+    try:
+        from .netz_kern import persoenlich_setzen
+
+        persoenlich_setzen("bereich", bereich)
+    except Exception:                                   # noqa: BLE001
+        pass
+    erste = next((r.key for r in mb.reiter(_ansichten(), a.design.get("leitung", True), _standorte())
+                  if not r.kontext and r.bereich == bereich), "uebersicht")
+    _tab(a, erste)
 
 
 def _tab(a, key: str) -> None:
@@ -793,6 +856,13 @@ body.lay-office .m-tz-zahl-k.null .m-tz-zahl { color: var(--text3) !important; }
   align-items: center; justify-content: center; border-radius: 3px; color: var(--ob-text2) !important; }
 .m-ob-starter .q-icon { font-size: 12px; }
 .m-ob-starter:hover { background: var(--ob-hover) !important; color: var(--ob-akzent) !important; }
+.m-ob-bereich { display: inline-flex; margin: 0 10px 0 6px; align-self: center; border: 1px solid var(--ob-rand);
+  border-radius: 6px; overflow: hidden; background: var(--ob-fl); }
+.m-ob-bb { padding: 4px 12px; font-size: 12.5px; font-weight: 600; color: var(--ob-text2); background: transparent;
+  border: 0; cursor: pointer; letter-spacing: .02em; }
+.m-ob-bb + .m-ob-bb { border-left: 1px solid var(--ob-rand); }
+.m-ob-bb:hover { background: var(--ob-hover); }
+.m-ob-bb.an { background: var(--ob-akzent); color: #fff; }
 .m-ob-standort { margin-left: -4px; background: rgba(255,255,255,.08) !important; }
 .m-ob-pfeil-hell { font-size: 16px !important; opacity: .8; }
 /* 0.99: Werkzeuge der Seite im Menüband – die Kontextzeile wird zum Band der Registerkarte „<Seite>“ */

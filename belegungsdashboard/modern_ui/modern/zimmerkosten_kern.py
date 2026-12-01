@@ -54,7 +54,7 @@ TEXTE = {
     "zins_prozent": ("Kalkulatorischer Zins", "%", "auf das halbe gebundene Kapital; 0 = ohne"),
     "instandhaltung_prozent": ("Instandhaltung", "% p. a.", "vom Wiederbeschaffungswert; üblich 1–1,5 %"),
     "betriebskosten_m2": ("Betriebskosten", "€/m² BGF p. a.", "Energie, Wasser, Müll, Versicherung, Grundsteuer"),
-    "personal_jahr": ("Personal Internat", "€ p. a.", "Internatsdienst, Pforte, Hausmeister – Anteil Internat"),
+    "personal_jahr": ("Personal pauschal (zusätzlich)", "€ p. a.", "nur falls nicht über die Kostenblöcke (Stellen)"),
     "gemeinkosten_prozent": ("Gemeinkosten-Zuschlag", "%", "Verwaltung, IT, Leitung"),
     "variabel_nacht": ("Variable Kosten je Nacht", "€", "Reinigung anteilig, Wäsche, Verbrauchsmaterial"),
     "nd_bil": ("Nutzungsdauer bilanziell", "Jahre", "Wohngebäude linear 2 % = 50 Jahre"),
@@ -63,6 +63,62 @@ TEXTE = {
     "moebel_dz": ("Möbel/Ausstattung je Doppelzimmer", "€", "wie oben, doppelt ausgestattet"),
     "nd_moebel": ("Nutzungsdauer Möbel", "Jahre", "Ausstattung von Zimmern – hier 8 Jahre"),
 }
+
+
+# 1.89: Kostenblöcke – „Internat“ immer, „Gesamt“ zusätzlich zuschaltbar (Controlling-Sicht).
+# art: personal = Stellen (VZÄ) × Kosten je Stelle (Arbeitgeber-Brutto) · sach = € im Jahr · nacht = € je belegter Nacht
+BLOECKE = [
+    {"key": "internatsdienst", "name": "Internatsdienst / Betreuung", "bereich": "internat", "art": "personal",
+     "menge": 0.0, "satz": 52000.0, "an": True},
+    {"key": "pforte", "name": "Pforte / Nachtdienst", "bereich": "internat", "art": "personal", "menge": 0.0,
+     "satz": 48000.0, "an": True},
+    {"key": "haustechnik", "name": "Hausmeister / Haustechnik", "bereich": "internat", "art": "personal", "menge": 0.0,
+     "satz": 50000.0, "an": True},
+    {"key": "reinigung", "name": "Reinigung (eigenes Personal oder Fremdfirma)", "bereich": "internat", "art": "sach",
+     "menge": 0.0, "satz": 0.0, "an": True},
+    {"key": "waesche", "name": "Wäsche / Bettwäsche", "bereich": "internat", "art": "nacht", "menge": 0.0, "satz": 0.0,
+     "an": True},
+    {"key": "sach_internat", "name": "Sonstige Sachkosten Internat (Material, Ersatz, Schlüssel)", "bereich": "internat",
+     "art": "sach", "menge": 0.0, "satz": 0.0, "an": True},
+    {"key": "verpflegung", "name": "Verpflegung (Küche, Kantine)", "bereich": "gesamt", "art": "nacht", "menge": 0.0,
+     "satz": 0.0, "an": False},
+    {"key": "sozialdienst", "name": "Sozialdienst / Freizeit", "bereich": "gesamt", "art": "personal", "menge": 0.0,
+     "satz": 55000.0, "an": False},
+    {"key": "verwaltung", "name": "Verwaltung und Leitung (Anteil)", "bereich": "gesamt", "art": "personal", "menge": 0.0,
+     "satz": 65000.0, "an": False},
+    {"key": "it", "name": "IT, Software, Telefon", "bereich": "gesamt", "art": "sach", "menge": 0.0, "satz": 0.0,
+     "an": False},
+    {"key": "fahrdienst", "name": "Fahrdienst", "bereich": "gesamt", "art": "sach", "menge": 0.0, "satz": 0.0,
+     "an": False},
+    {"key": "sonst_gesamt", "name": "Sonstige Gemeinkosten (Anteil)", "bereich": "gesamt", "art": "sach", "menge": 0.0,
+     "satz": 0.0, "an": False},
+]
+EINHEIT = {"personal": "Stellen (VZÄ)", "sach": "€ im Jahr", "nacht": "€ je Nacht"}
+SICHTEN = {"internat": "Internat", "gesamt": "Gesamt (Controlling)"}
+
+
+def bloecke_mit(gespeichert: list | None) -> list[dict]:
+    """Standard-Blöcke mit gespeicherten Werten (Menge, Satz, an) – eigene Blöcke dazu."""
+    gesp = {b.get("key"): b for b in (gespeichert or []) if isinstance(b, dict)}
+    erg = []
+    for b in BLOECKE:
+        x = dict(b)
+        for k in ("menge", "satz", "an", "name"):
+            if k in gesp.get(b["key"], {}):
+                x[k] = gesp[b["key"]][k]
+        erg.append(x)
+    erg += [dict(b) for k, b in gesp.items() if k not in {x["key"] for x in BLOECKE}]
+    return erg
+
+
+def block_betrag(b: dict) -> float:
+    """€ im Jahr (personal, sach) bzw. € je Nacht (nacht)."""
+    m = float(b.get("menge") or 0)
+    return m * float(b.get("satz") or 0) if b.get("art") == "personal" else m
+
+
+def bloecke_in_sicht(bloecke: list[dict], sicht: str) -> list[dict]:
+    return [b for b in bloecke if b.get("an") and (b.get("bereich") == "internat" or sicht == "gesamt")]
 
 
 @dataclass
@@ -132,11 +188,17 @@ def laden(standort: str = "") -> dict:
     from belegung import speicher
 
     d = speicher.lesen(DATEI, {}) or {}
+    er = d.get("erloese") or {}
+    if er and not isinstance(next(iter(er.values())), dict):      # bis 1.88: nur eine Erlösliste (= Internat)
+        er = {"internat": er}
     return {"p": {**STANDARD, **{k: float(v) for k, v in (d.get("p") or {}).items() if k in STANDARD}},
-            "haeuser": dict(d.get("haeuser") or {}), "erloese": dict(d.get("erloese") or {})}
+            "haeuser": dict(d.get("haeuser") or {}), "erloese_je_sicht": {k: dict(v) for k, v in er.items()},
+            "erloese": dict(er.get(d.get("sicht") or "internat") or {}),
+            "bloecke": bloecke_mit(d.get("bloecke")), "sicht": d.get("sicht") or "internat"}
 
 
-def speichern(p: dict | None = None, haeuser: dict | None = None, erloese: dict | None = None) -> str:
+def speichern(p: dict | None = None, haeuser: dict | None = None, erloese: dict | None = None,
+              bloecke: list | None = None, sicht: str | None = None) -> str:
     """Annahmen, Gebäudewerte (AHK, Baujahr je Haus) und Erlöse je Gruppe speichern (ein Rückgängig-Schritt)."""
     from belegung import speicher
 
@@ -159,9 +221,21 @@ def speichern(p: dict | None = None, haeuser: dict | None = None, erloese: dict 
             bj = w.get("baujahr")
             d["haeuser"][h] = {"ahk": float(ahk) if ahk not in (None, "") else None,
                                "baujahr": int(bj) if bj not in (None, "") else None}
-    if erloese is not None:
-        d["erloese"] = {g: float(v) for g, v in erloese.items() if v not in (None, "")}
-    _schritt("Kosten je Zimmer: Annahmen", lambda: speicher.schreiben(DATEI, d), [DATEI])
+    alt_sicht = d["sicht"]
+    if sicht is not None:
+        if sicht not in SICHTEN:
+            raise ValueError("Unbekannte Sicht.")
+        d["sicht"] = sicht
+    if erloese is not None:                            # Erlöse gelten für die Sicht, in der sie eingetragen wurden
+        d["erloese_je_sicht"][alt_sicht] = {g: float(v) for g, v in erloese.items() if v not in (None, "")}
+    if bloecke is not None:
+        for b in bloecke:
+            if float(b.get("menge") or 0) < 0 or float(b.get("satz") or 0) < 0:
+                raise ValueError(f"„{b.get('name')}“: keine negativen Werte.")
+        d["bloecke"] = [{k: b.get(k) for k in ("key", "name", "bereich", "art", "menge", "satz", "an")} for b in bloecke]
+    roh = {"p": d["p"], "haeuser": d["haeuser"], "erloese": d["erloese_je_sicht"], "bloecke": d["bloecke"],
+           "sicht": d["sicht"]}
+    _schritt("Kosten je Zimmer: Annahmen", lambda: speicher.schreiben(DATEI, roh), [DATEI])
     return "Annahmen gespeichert"
 
 
@@ -180,7 +254,7 @@ def haeuser_aus(zimmer) -> dict[str, tuple[int, int, int]]:
 
 def rechnen(haeuser: dict[str, tuple[int, int, int]], p: dict | None = None, gebaeude: dict | None = None,
             naechte_je_gruppe: dict[str, float] | None = None, tage: int = 365, erloese: dict | None = None,
-            heute: date | None = None) -> Ergebnis:
+            heute: date | None = None, bloecke: list | None = None, sicht: str = "internat") -> Ergebnis:
     """Die ganze Rechnung – rein. ``naechte_je_gruppe``: belegte Personen-Nächte im Zeitraum (``tage`` Tage)."""
     p = {**STANDARD, **(p or {})}
     gebaeude = gebaeude or {}
@@ -214,13 +288,18 @@ def rechnen(haeuser: dict[str, tuple[int, int, int]], p: dict | None = None, geb
     zins = (wbw + moebel) / 2 * p["zins_prozent"] / 100
     inst = wbw * p["instandhaltung_prozent"] / 100
     betrieb = bgf * p["betriebskosten_m2"]
-    personal = p["personal_jahr"]
+    aktiv = bloecke_in_sicht(bloecke_mit(None) if bloecke is None else bloecke, sicht)
+    block_fix = [(b["name"], block_betrag(b)) for b in aktiv if b.get("art") != "nacht" and block_betrag(b)]
+    block_nacht = sum(block_betrag(b) for b in aktiv if b.get("art") == "nacht")
+    personal = p["personal_jahr"] + sum(w for _n, w in block_fix)
     basis = afa + afa_m + zins + inst + betrieb + personal
     gemein = basis * p["gemeinkosten_prozent"] / 100
     fix = basis + gemein
     posten = [("Kalkulatorische Abschreibung Gebäude", afa), ("Abschreibung Möbel/Ausstattung", afa_m),
-              ("Kalkulatorische Zinsen", zins), ("Instandhaltung", inst),
-              ("Betriebskosten", betrieb), ("Personal", personal), ("Gemeinkosten-Zuschlag", gemein)]
+              ("Kalkulatorische Zinsen", zins), ("Instandhaltung", inst), ("Betriebskosten", betrieb)] \
+        + block_fix + ([("Personal pauschal", p["personal_jahr"])] if p["personal_jahr"] else []) \
+        + [("Gemeinkosten-Zuschlag", gemein)]
+    p = {**p, "variabel_nacht": p["variabel_nacht"] + block_nacht}     # Wäsche, Verpflegung … je Nacht
     summe_naechte = sum(naechte_je_gruppe.values()) * 365 / max(tage, 1)
     if p["auslastung_prozent"] > 0:
         auslastung = min(p["auslastung_prozent"] / 100, 1.0)

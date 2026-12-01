@@ -24,8 +24,8 @@ def test_reinigung_an_einer_stelle():
     def ziele(k):
         return {(p.ziel[1], p.ziel[2]) for g in rs[k].gruppen for p in g.punkte if p.ziel and p.ziel[0] == "seite"}
     reinigung = {("reinigung", "liste"), ("reinigung", "last"), ("reinigung", "facility")}
-    assert reinigung <= ziele("zimmer")
-    assert not any(z[0] == "reinigung" for k in rs if k != "zimmer" for z in ziele(k))
+    assert reinigung <= ziele("reinigung")                                         # 1.89: eigener Reiter
+    assert not any(z[0] == "reinigung" for k in rs if k != "reinigung" for z in ziele(k))
     assert all(sum(len(g.punkte) for g in r.gruppen) <= 8 for r in rs.values())
     # ohne Leitung bleibt in „Planung“ keine leere Gruppe stehen
     ohne = {r.key: r for r in mb.reiter({}, leitung=False)}

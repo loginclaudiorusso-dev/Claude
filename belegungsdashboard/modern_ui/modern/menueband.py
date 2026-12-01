@@ -38,6 +38,16 @@ class Reiter:
     kontext: tuple = ()                                      # nicht leer → nur auf diesen Seiten (Kontext-Registerkarte)
     ohne: tuple = ()                                         # 1.23: (Seite, Ansicht), auf denen er trotzdem fehlt
     symbol: str = ""                                         # 1.39: Piktogramm der Registerkarte („p:…“)
+    bereich: str = "beide"                                   # 1.89: operativ | strategisch | beide (Oberreiter)
+
+
+BEREICHE = {"operativ": "Operativ", "strategisch": "Strategisch"}     # 1.89: zwei Oberreiter
+BEREICH_TIPP = {"operativ": "Tagesgeschäft: Anreisen, Zimmer, Reinigung, Hilfsmittel – für alle",
+                "strategisch": "Langfristig: Prognosen, Auswertung, Kosten, Renovierung – für die Leitung"}
+
+
+def im_bereich(r: "Reiter", bereich: str) -> bool:
+    return r.bereich == "beide" or not bereich or r.bereich == bereich
 
 
 NACHRICHTEN = "nachrichten"                                  # 1.39: Cockpit mit der ersten Nachricht offen
@@ -298,7 +308,7 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                 p("Schlüssel", "a_schluessel", A("schluessel_ausgabe"), "Schlüssel ausgeben und zurücknehmen"),
                 p("Kurs abwesend", "kurs_abwesend", A("kurs_abwesend"),                     # 1.75
                   "Abwesenheit für einen ganzen Kurs (Ferien, Außenpraktikum) – und Kursliste drucken")]),
-        ], symbol="p:uebersicht"),
+        ], symbol="p:uebersicht", bereich="operativ"),
         Reiter("anreisen", "Anreisen", [
             Gruppe("Anreisen", [p("Zuteilen", "zuteilen", S("anreisen", "zuteilen"), "Anreisenden Zimmer zuteilen"),
                                 p("Teilnehmer­liste", "teilnehmer", S("anreisen", "personen"),
@@ -313,30 +323,39 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Gäste & Mieter", [p("Gäste", "a_bett", S("mieter", "gaeste"),
                                         "Gäste anlegen – auch im Doppelzimmer, allein oder mit Begleitperson"),
                                       p("Mieter", "mieter", S("mieter", "mieter"), "Mieter und Mietverträge")]),
-        ], symbol="p:anreisen"),
+        ], symbol="p:anreisen", bereich="operativ"),
         Reiter("zimmer", "Zimmer & Haus", [
             Gruppe("Zimmer", [p("Zimmer­übersicht", "zimmeruebersicht", S("zimmer", "uebersicht"),
                                 "Alle Zimmer je Etage – Darstellung Raster oder Karten in der Registerkarte „Zimmer“"),
                               p("Zimmer­liste", "zimmerliste", S("zimmer", "liste"), "Alle Zimmer als Tabelle")]),
-            Gruppe("Reinigung", [p("Reinigung", "reinigung", S("reinigung", "liste"), "Reinigungsliste"),   # 1.61: alles an einer Stelle
-                                 p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
-                                   "Wie viel in den nächsten 6 Wochen zu reinigen ist"),
-                                 p("Facility-Checks", "facility", S("reinigung", "facility"), "Prüfgänge im Haus")]),
+            Gruppe("Belegung", [p("Belegungs­plan", "belegungsplan", S("zimmer", "zeitstrahl"),     # 1.89: operativ
+                                  "Zeitstrahl: wer wann in welchem Zimmer wohnt"),
+                                p("Gruppe blockieren", "kontingent", A("kontingent"),               # 1.75
+                                  "Zimmer für eine Gruppe reservieren, auch ohne Namen (Kontingent)")]),
             Gruppe("Schäden", [p("Defekte Zimmer", "defekt", S("zimmer", "maengel"), "Gemeldete Mängel, Sperren, FM-Aufträge"),
                                p("QR-Meldungen", "qr", S("zimmer", "qr"), "Per QR-Code am Zimmer gemeldete Mängel")]),
             Gruppe("Ausstattung", [p("Inventar", "inventar", S("inventar", "gegenstaende"),
                                      "Gegenstände – je Zimmer und je Haus in der Registerkarte „Inventar“")]),
-        ], symbol="p:zimmer"),
+            Gruppe("Termine", [p("Kalender", "kalender", S("termine", "liste"),               # 1.89: operativ
+                                 "Termine und Wiedervorlagen – Liste oder Monat in der Registerkarte „Kalender“")]),
+        ], symbol="p:zimmer", bereich="operativ"),
+        Reiter("reinigung", "Reinigung", [                                                     # 1.89: eigener Reiter
+            Gruppe("Reinigung", [p("Reinigung", "reinigung", S("reinigung", "liste"), "Reinigungsliste"),
+                                 p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
+                                   "Wie viel in den nächsten 6 Wochen zu reinigen ist")]),
+            Gruppe("Prüfgänge", [p("Facility-Checks", "facility", S("reinigung", "facility"), "Prüfgänge im Haus")]),
+        ], symbol="p:reiter_reinigung", bereich="operativ"),
+        Reiter("hilfsmittel", "Hilfsmittel", [                                                 # 1.89: neu
+            Gruppe("Hilfsmittel", [p("Bedarf", "hilfsmittel", A("hm_bedarf"),
+                                     "Wer laut Anreiseliste ein Hilfsmittel braucht (im Haus und nächste 14 Tage)"),
+                                   p("Ausgegeben", "a_protokoll", A("hm_ausgaben"),
+                                     "Ausgegebene Hilfsmittel – zurücknehmen, überfällige sehen, von Hand ausgeben"),
+                                   p("Bestand", "a_ebenen", A("hm_bestand"), "Wie viele im Lager, wie viele frei")]),
+        ], symbol="p:reiter_hilfsmittel", bereich="operativ"),
         Reiter("planung", "Planung", [
-            Gruppe("Belegung", [p("Belegungs­plan", "belegungsplan", S("zimmer", "zeitstrahl"),
-                                  "Zeitstrahl: wer wann in welchem Zimmer wohnt"),
-                                p("Gruppe blockieren", "kontingent", A("kontingent"),               # 1.75
-                                  "Zimmer für eine Gruppe reservieren, auch ohne Namen (Kontingent)")]),
-            Gruppe("Termine", [p("Kalender", "kalender", S("termine", "liste"),
-                                 "Termine und Wiedervorlagen – Liste oder Monat in der Registerkarte „Kalender“"),
-                               p("Feiertage", "feiertage", A("feiertage"),                          # 1.75
+            Gruppe("Termine", [p("Feiertage", "feiertage", A("feiertage"),                          # 1.75
                                  "Feiertage des Bundeslands und eigene Schließzeiten")]),
-        ] + ([Gruppe("Haus", planung_haus)] if planung_haus else []), symbol="p:planung"),
+        ] + ([Gruppe("Haus", planung_haus)] if planung_haus else []), symbol="p:planung", bereich="strategisch"),
         Reiter("auswertung", "Auswertung", [
             Gruppe("Berichte", [p("Belegung", "belegung", S("auswertung", "belegung"),   # 1.41: mit den Kennzahlen
                                   "Belegung im Zeitraum: Kennzahlen, Verlauf, Häuser, Personentage"),
@@ -356,7 +375,7 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Wirtschaftlichkeit", [                                                     # 1.87
                 p("Kosten je Zimmer", "zimmerkosten", A("zimmerkosten"),
                   "Abschreibung (kalkulatorisch/bilanziell), Kosten je Übernachtung und Ergebnis je Gruppe")]),
-        ], symbol="p:auswertung"),
+        ], symbol="p:auswertung", bereich="strategisch"),
         Reiter("ki", "KI-Assistent", [
             Gruppe("Assistent", [p("Aufträge", "auftraege", S("assistenz", "auftraege"),
                                    "Dem Assistenten Aufgaben geben, z. B. „alle EMR vom 26.11. einplanen“"),

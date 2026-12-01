@@ -7,9 +7,9 @@ from modern import menueband as mb
 
 def test_arbeitsbereiche_als_reiter():
     rs = {r.key: r for r in mb.reiter({"anreisen": {"zuteilen": "Zuteilen", "abreisen": "Abreisen"}})}
-    assert [k for k, r in rs.items() if not r.kontext] == ["uebersicht", "anreisen", "zimmer", "planung", "auswertung",
-                                                         "ki", "verwaltung"]            # 1.39: Navigation 2.0
-    planung = [q.text for g in rs["planung"].gruppen for p in g.punkte for q in [p] + p.menue]
+    assert [k for k, r in rs.items() if not r.kontext] == ["uebersicht", "anreisen", "zimmer", "reinigung", "hilfsmittel",
+                                                         "planung", "auswertung", "ki", "verwaltung"]   # 1.89
+    planung = [q.text for g in rs["zimmer"].gruppen for p in g.punkte for q in [p] + p.menue]   # 1.89: Kalender operativ
     assert "Kalender" in planung and "Termine" not in planung             # 1.39: ein Name je Funktion
     anreisen = [p.ziel for g in rs["anreisen"].gruppen for p in g.punkte]
     assert ("seite", "anreisen", "abreisen", {}) in anreisen             # Abreisen sichtbar, nicht im Pfeil

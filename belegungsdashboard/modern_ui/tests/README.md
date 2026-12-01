@@ -66,6 +66,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_abwesend_auswahl_v185.py` – 1.85 – Namensauswahl für Abwesenheit (eine Zeile je Person), Abwesenheit ohne neue Belegung, „Person hinzufügen“ warnt bei gleichem/ähnlichem Namen, „trotzdem“ möglich
 - `test_qr_nummer_rueckmeldung_v186.py` – 1.86 – Laufende Nummer (fest, nachnummeriert), Kontakt aus Mail und Excel, Stand und offene Rückmeldung, Rückmelde-Text ohne Namen, Aushang/Zettel ohne Freitext, Vermerk
 - `test_zimmerkosten_v187.py` – 1.87 – Häuser aus Stammdaten, kalkulatorische Rechnung von Hand nachgerechnet, Zinsen/Gemeinkosten/feste Auslastung/Unterdeckung, bilanziell (voll abgeschrieben, unbekannt), Speichern und Prüfung; 1.88 Möbel über 8 Jahre und Amortisation
+- `test_bereiche_hilfsmittel_kosten_v189.py` – 1.89 – Oberreiter Operativ/Strategisch (Reiter je Bereich, Recht), Kostenblöcke Internat/Gesamt (von Hand nachgerechnet, Schalter), Speichern je Sicht und altes Format, Hilfsmittel (Bedarf, Ausgabe, Bestand, überfällig, Rücknahme)
 
 ## austausch – Austauschdatei altes ⇄ neues Programm
 

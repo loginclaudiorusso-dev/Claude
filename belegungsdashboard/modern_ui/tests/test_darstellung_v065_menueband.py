@@ -25,8 +25,8 @@ def _alle(reiter):
 
 def test_reiter_wie_office():
     r = mb.reiter(ANS)
-    assert [x.titel for x in r if not x.kontext] == ["Übersicht", "Anreisen", "Zimmer & Haus", "Planung", "Auswertung",
-                                                    "KI-Assistent", "Verwaltung"]          # 1.39: Navigation 2.0
+    assert [x.titel for x in r if not x.kontext] == ["Übersicht", "Anreisen", "Zimmer & Haus", "Reinigung", "Hilfsmittel", "Planung",
+                                                    "Auswertung", "KI-Assistent", "Verwaltung"]   # 1.89: + Reinigung, Hilfsmittel
     zimmer = next(x for x in r if x.key == "zimmer")
     sichtbar = [p.text.replace("\u00ad", "") for g in zimmer.gruppen for p in g.punkte]
     assert {"Zimmerübersicht", "Zimmerliste"} <= set(sichtbar)            # 0.69: Ansichten sichtbar im Band
@@ -37,7 +37,7 @@ def test_reiter_wie_office():
 
 def test_aktiv_und_reiter_von():
     r = mb.reiter(ANS)
-    zeit = next(p for x, p in _alle(r) if x.key == "planung" and p.text.replace("\u00ad", "") == "Belegungsplan")
+    zeit = next(p for x, p in _alle(r) if x.key == "zimmer" and p.text.replace("\u00ad", "") == "Belegungsplan")   # 1.89
     assert mb.aktiv(zeit, "zimmer", lambda s: "zeitstrahl")
     assert not mb.aktiv(zeit, "zimmer", lambda s: "liste")
     pf = next(p for _r, p in _alle(r[:1]) if p.text == "Cockpit")              # 1.39: Startseite = Cockpit
@@ -47,7 +47,7 @@ def test_aktiv_und_reiter_von():
     assert mb.reiter_von("auswertung", ANS) == "auswertung"
     assert mb.reiter_von("einstellungen", ANS, "stammdaten") == "verwaltung"
     assert mb.reiter_von("zimmer", ANS, "aenderungen") == "verwaltung"
-    assert mb.reiter_von("zimmer", ANS, "zeitstrahl") == "planung"
+    assert mb.reiter_von("zimmer", ANS, "zeitstrahl") == "zimmer"            # 1.89: Belegungsplan operativ
     assert mb.reiter_von("zimmer", ANS, "liste") == "zimmer"
     assert mb.reiter_von("heute", ANS) == "uebersicht"
 
