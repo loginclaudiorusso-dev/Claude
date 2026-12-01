@@ -41,6 +41,9 @@ STANDARD = {
     "variabel_nacht": 6.0,         # € je belegter Nacht: Reinigung anteilig, Wäsche, Verbrauch
     "nd_bil": 50.0,                # bilanzielle Nutzungsdauer (Jahre, 2 %)
     "auslastung_prozent": 0.0,     # 0 = aus den Daten (letzte 12 Monate)
+    "moebel_ez": 3000.0,           # 1.88: Möbel/Ausstattung je Einzelzimmer (Wiederbeschaffung, €)
+    "moebel_dz": 5000.0,           # je Doppelzimmer
+    "nd_moebel": 8.0,              # Nutzungsdauer Möbel (Jahre)
 }
 TEXTE = {
     "baukosten_m2": ("Baukosten Neubau heute", "€/m² BGF", "Richtwert BKI Wohnheime/Internate, auf 2026 hochgerechnet"),
@@ -56,6 +59,9 @@ TEXTE = {
     "variabel_nacht": ("Variable Kosten je Nacht", "€", "Reinigung anteilig, Wäsche, Verbrauchsmaterial"),
     "nd_bil": ("Nutzungsdauer bilanziell", "Jahre", "Wohngebäude linear 2 % = 50 Jahre"),
     "auslastung_prozent": ("Auslastung (fest)", "%", "0 = aus den Belegungsdaten der letzten 12 Monate"),
+    "moebel_ez": ("Möbel/Ausstattung je Einzelzimmer", "€", "Bett, Matratze, Schrank, Schreibtisch, Stuhl, Regal …"),
+    "moebel_dz": ("Möbel/Ausstattung je Doppelzimmer", "€", "wie oben, doppelt ausgestattet"),
+    "nd_moebel": ("Nutzungsdauer Möbel", "Jahre", "Ausstattung von Zimmern – hier 8 Jahre"),
 }
 
 
@@ -72,6 +78,8 @@ class Haus:
     baujahr: int | None = None
     afa_bil: float | None = None   # None = unbekannt
     bil_text: str = ""
+    moebel: float = 0.0            # 1.88: Wiederbeschaffungswert der Möbel/Ausstattung
+    afa_moebel: float = 0.0
 
     @property
     def zimmer(self) -> int:
@@ -109,6 +117,11 @@ class Ergebnis:
     fix_nacht: float
     gruppen: list[Gruppe] = field(default_factory=list)
     kosten_nacht_bil: float | None = None   # mit bilanzieller statt kalkulatorischer AfA, ohne Zinsen
+    moebel: float = 0.0                # 1.88: Möbel/Ausstattung (Wiederbeschaffung)
+    investition: float = 0.0           # Gebäude + Möbel (Wiederbeschaffung)
+    erloes_jahr: float | None = None   # Σ Erlöse aller Gruppen (nur wenn alle Gruppen einen Erlös haben)
+    rueckfluss: float | None = None    # Erlöse − laufende Kosten (ohne Abschreibung und Zinsen) je Jahr
+    amortisation: float | None = None  # Jahre, bis die Investition zurückverdient ist (statisch)
 
     @property
     def jahr_gesamt(self) -> float:
@@ -178,6 +191,8 @@ def rechnen(haeuser: dict[str, tuple[int, int, int]], p: dict | None = None, geb
         bgf = ez * p["m2_ez"] + dz * p["m2_dz"]
         wbw = bgf * p["baukosten_m2"] * (1 + p["nebenkosten_prozent"] / 100)
         x = Haus(h, ez, dz, betten, bgf, wbw, wbw / p["nd_kalk"])
+        x.moebel = ez * p["moebel_ez"] + dz * p["moebel_dz"]
+        x.afa_moebel = x.moebel / p["nd_moebel"] if p["nd_moebel"] > 0 else 0.0
         g = gebaeude.get(h) or {}
         x.ahk, x.baujahr = g.get("ahk"), g.get("baujahr")
         if x.ahk and x.baujahr:
@@ -194,14 +209,17 @@ def rechnen(haeuser: dict[str, tuple[int, int, int]], p: dict | None = None, geb
     bgf = sum(x.bgf for x in hs)
     wbw = sum(x.wbw for x in hs)
     afa = wbw / p["nd_kalk"]
-    zins = wbw / 2 * p["zins_prozent"] / 100
+    moebel = sum(x.moebel for x in hs)
+    afa_m = sum(x.afa_moebel for x in hs)
+    zins = (wbw + moebel) / 2 * p["zins_prozent"] / 100
     inst = wbw * p["instandhaltung_prozent"] / 100
     betrieb = bgf * p["betriebskosten_m2"]
     personal = p["personal_jahr"]
-    basis = afa + zins + inst + betrieb + personal
+    basis = afa + afa_m + zins + inst + betrieb + personal
     gemein = basis * p["gemeinkosten_prozent"] / 100
     fix = basis + gemein
-    posten = [("Kalkulatorische Abschreibung", afa), ("Kalkulatorische Zinsen", zins), ("Instandhaltung", inst),
+    posten = [("Kalkulatorische Abschreibung Gebäude", afa), ("Abschreibung Möbel/Ausstattung", afa_m),
+              ("Kalkulatorische Zinsen", zins), ("Instandhaltung", inst),
               ("Betriebskosten", betrieb), ("Personal", personal), ("Gemeinkosten-Zuschlag", gemein)]
     summe_naechte = sum(naechte_je_gruppe.values()) * 365 / max(tage, 1)
     if p["auslastung_prozent"] > 0:
@@ -217,11 +235,11 @@ def rechnen(haeuser: dict[str, tuple[int, int, int]], p: dict | None = None, geb
         afa_bil = sum(x.afa_bil for x in hs)
     kosten_nacht_bil = None
     if afa_bil is not None and naechte:
-        basis_bil = afa_bil + inst + betrieb + personal
+        basis_bil = afa_bil + afa_m + inst + betrieb + personal
         kosten_nacht_bil = basis_bil * (1 + p["gemeinkosten_prozent"] / 100) / naechte + p["variabel_nacht"]
     erg = Ergebnis(p, hs, zimmer, betten, bgf, wbw, posten, fix, afa_bil, auslastung, naechte,
                    fix / zimmer if zimmer else 0.0, fix / (betten * 365) if betten else 0.0, kosten_nacht, fix_nacht,
-                   kosten_nacht_bil=kosten_nacht_bil)
+                   kosten_nacht_bil=kosten_nacht_bil, moebel=moebel, investition=wbw + moebel)
     erloese = erloese or {}
     namen = list(dict.fromkeys(list(naechte_je_gruppe) + list(erloese)))
     for g in namen:
@@ -235,6 +253,13 @@ def rechnen(haeuser: dict[str, tuple[int, int, int]], p: dict | None = None, geb
             fix_bett = fix / betten if betten else 0.0
             gr.break_even = fix_bett / (365 * gr.db) if gr.db > 0 else None
         erg.gruppen.append(gr)
+    # 1.88: Amortisation (statisch) – nur, wenn jede belegende Gruppe einen Erlös hat
+    mit_naechten = [g for g in erg.gruppen if g.naechte > 0]
+    if mit_naechten and all(g.erloes is not None for g in mit_naechten):
+        erg.erloes_jahr = sum(g.erloes * g.naechte for g in mit_naechten)
+        laufend = (inst + betrieb + personal) * (1 + p["gemeinkosten_prozent"] / 100) + naechte * p["variabel_nacht"]
+        erg.rueckfluss = erg.erloes_jahr - laufend
+        erg.amortisation = erg.investition / erg.rueckfluss if erg.rueckfluss > 0 else None
     return erg
 
 
@@ -252,6 +277,11 @@ def kurz_gesagt(e: Ergebnis) -> str:
     for g in [g for g in e.gruppen if g.erloes is not None][:4]:
         t += (f" {g.name}: {eur(g.erloes, 2)} Erlös – {'Überschuss' if g.ergebnis >= 0 else 'Unterdeckung'} "
               f"{eur(abs(g.ergebnis), 2)} je Nacht" + (f", rund {eur(abs(g.jahr))} im Jahr." if g.jahr else "."))
+    if e.amortisation is not None:
+        t += (f" Gebäude und Möbel (rund {eur(e.investition)}) wären bei diesen Erlösen nach rund "
+              f"{e.amortisation:.0f} Jahren zurückverdient.")
+    elif e.rueckfluss is not None:
+        t += " Die Erlöse decken nicht einmal die laufenden Kosten – die Investition wird nie zurückverdient."
     return t
 
 

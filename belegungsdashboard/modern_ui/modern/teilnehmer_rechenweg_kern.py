@@ -235,8 +235,13 @@ def rechenweg(md: bp.Modell, e: bp.Ergebnis, art: str | None, k: int, faktor_pro
         einfach=f"Planen Sie für {name} im {_m(tag)} mit rund {_z(med, 0)} Teilnehmenden. Rund {_z(sicher, 0)} davon "
                 f"sind schon da oder fest angemeldet, mit etwa {_z(max(0.0, med - sicher), 0)} weiteren ist zu rechnen. "
                 f"Sehr wahrscheinlich liegt die Zahl zwischen {_z(p10, 0)} und {_z(p90, 0)}."))
-    _tex(erg[-1], [r"\hat{x}_k = \operatorname{median}_r X_k^{(r)}, \qquad \text{bekannt} = \mathbb{E}[B_k] + \mathbb{E}[A_k]"],
+    _tex(erg[-1], [r"\hat{x}_k = \operatorname{median}_r X_k^{(r)}, \qquad \text{bekannt} = \mathbb{E}[B_k] + \mathbb{E}[A_k]",
+                   r"\mathbb{E}[B_k] \approx \bar{B}_k = \frac{1}{R} \sum_{r=1}^{R} B_k^{(r)}, \qquad "
+                   r"\mathbb{E}[A_k] \approx \frac{1}{R} \sum_{r=1}^{R} A_k^{(r)}"],
          [rf"\hat{{x}}_{{{k}}} = {_t(med, 0)} \;,\; \text{{bekannt}} = {_t(b_mittel, 0)} + {_t(bek, 0)} = {_t(sicher, 0)} "
           rf"\;,\; \hat{{x}} - \text{{bekannt}} = {_t(max(0.0, med - sicher), 0)}"],
-         [(r"\hat{x}_k", "Planwert"), (r"\mathbb{E}[B_k] + \mathbb{E}[A_k]", "schon da + fest angemeldet")])
+         [(r"\hat{x}_k", "Planwert (Median: die Hälfte der Verläufe liegt darunter, die Hälfte darüber)"),
+          (r"\mathbb{E}[\cdot]", "Erwartungswert – hier der Mittelwert über alle R durchgespielten Verläufe, keine Summe"),
+          (r"B_k^{(r)}, A_k^{(r)}", "schon da bzw. fest angemeldet am Messtag im Verlauf r"), (r"R", f"Anzahl Verläufe ({bp.DURCHLAEUFE})"),
+          (r"\mathbb{E}[B_k] + \mathbb{E}[A_k]", "schon da + fest angemeldet (Mittel)")])
     return erg

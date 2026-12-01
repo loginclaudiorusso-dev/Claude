@@ -1,5 +1,7 @@
-"""1.87: Panel „Kosten je Zimmer“ – Abschreibung (kalkulatorisch und bilanziell), laufende Kosten, Kosten je
-Übernachtung und Ergebnis je Gruppe (z. B. UWT), mit Formeln in LaTeX und Legende."""
+"""1.87: Fenster „Kosten je Zimmer“ – Abschreibung (kalkulatorisch und bilanziell), laufende Kosten, Kosten je
+Übernachtung und Ergebnis je Gruppe (z. B. UWT), mit Formeln in LaTeX und Legende.
+1.88: rechnet sofort beim Tippen (vorher erst nach „Speichern“), speichert beim Schließen; Möbel/Ausstattung mit eigener
+Nutzungsdauer; Amortisationsdauer."""
 
 from __future__ import annotations
 
@@ -30,22 +32,28 @@ def _belegung(a) -> tuple[dict, int, str]:
 
 TEX = [
     r"\mathrm{BGF} = n_{\mathrm{EZ}} \cdot f_{\mathrm{EZ}} + n_{\mathrm{DZ}} \cdot f_{\mathrm{DZ}}",
-    r"W = \mathrm{BGF} \cdot k_{\mathrm{Bau}} \cdot \left(1 + \frac{p_{\mathrm{NK}}}{100}\right)",
-    r"A_{\mathrm{kalk}} = \frac{W}{N_{\mathrm{kalk}}}, \qquad Z_{\mathrm{kalk}} = \frac{W}{2} \cdot \frac{i}{100}",
+    r"W = \mathrm{BGF} \cdot k_{\mathrm{Bau}} \cdot \left(1 + \frac{p_{\mathrm{NK}}}{100}\right), \qquad "
+    r"M = n_{\mathrm{EZ}} \cdot m_{\mathrm{EZ}} + n_{\mathrm{DZ}} \cdot m_{\mathrm{DZ}}",
+    r"A_{\mathrm{kalk}} = \frac{W}{N_{\mathrm{kalk}}}, \qquad A_{M} = \frac{M}{N_{M}}, \qquad "
+    r"Z_{\mathrm{kalk}} = \frac{W + M}{2} \cdot \frac{i}{100}",
     r"A_{\mathrm{bil}} = \frac{\mathrm{AHK}}{N_{\mathrm{bil}}} \quad \text{solange } t < t_{\mathrm{Bau}} + N_{\mathrm{bil}}, "
     r"\text{ sonst } 0",
-    r"K_{\mathrm{fix}} = \left(A_{\mathrm{kalk}} + Z_{\mathrm{kalk}} + I \cdot W + b \cdot \mathrm{BGF} + P\right) "
+    r"K_{\mathrm{fix}} = \left(A_{\mathrm{kalk}} + A_{M} + Z_{\mathrm{kalk}} + I \cdot W + b \cdot \mathrm{BGF} + P\right) "
     r"\cdot \left(1 + \frac{g}{100}\right)",
     r"u = \frac{\sum_{G} n_G}{B \cdot 365}, \qquad k_{\mathrm{Nacht}} = \frac{K_{\mathrm{fix}}}{\sum_{G} n_G} + v",
     r"E_G = e_G - k_{\mathrm{Nacht}}, \qquad \mathrm{DB}_G = e_G - v, \qquad "
     r"u^{*}_G = \frac{K_{\mathrm{fix}} / B}{365 \cdot \mathrm{DB}_G}",
+    r"T_{\mathrm{amort}} = \frac{W + M}{\sum_{G} e_G \, n_G - \left(I \cdot W + b \cdot \mathrm{BGF} + P\right)"
+    r"\left(1 + \frac{g}{100}\right) - v \sum_{G} n_G}",
 ]
 LEGENDE = [
     (r"\mathrm{BGF}", "Bruttogrundfläche (m²)"), (r"n_{\mathrm{EZ}}, n_{\mathrm{DZ}}", "Anzahl Einzel-/Doppelzimmer"),
     (r"f_{\mathrm{EZ}}, f_{\mathrm{DZ}}", "Fläche je Zimmer inkl. Anteil Flure, Technik, Gemeinschaft"),
-    (r"W", "Wiederbeschaffungswert – was das Gebäude heute neu kosten würde"),
+    (r"W", "Wiederbeschaffungswert Gebäude – was es heute neu kosten würde"),
     (r"k_{\mathrm{Bau}}", "Baukosten je m² BGF (heute)"), (r"p_{\mathrm{NK}}", "Baunebenkosten in %"),
-    (r"A_{\mathrm{kalk}}", "kalkulatorische Abschreibung je Jahr"), (r"N_{\mathrm{kalk}}, N_{\mathrm{bil}}", "Nutzungsdauer in Jahren"),
+    (r"M", "Möbel/Ausstattung (Wiederbeschaffung)"), (r"m_{\mathrm{EZ}}, m_{\mathrm{DZ}}", "Möbel je Einzel-/Doppelzimmer"),
+    (r"A_{\mathrm{kalk}}", "kalkulatorische Abschreibung Gebäude je Jahr"), (r"A_{M}", "Abschreibung Möbel je Jahr"),
+    (r"N_{\mathrm{kalk}}, N_{\mathrm{bil}}, N_{M}", "Nutzungsdauer in Jahren (Gebäude kalk./bilanziell, Möbel)"),
     (r"Z_{\mathrm{kalk}}", "kalkulatorische Zinsen (gebundenes Kapital)"), (r"i", "Zinssatz in %"),
     (r"A_{\mathrm{bil}}", "bilanzielle Abschreibung (Anlagenbuchhaltung)"), (r"\mathrm{AHK}", "Anschaffungs-/Herstellungskosten"),
     (r"t_{\mathrm{Bau}}", "Baujahr"), (r"I", "Instandhaltung (Anteil von W je Jahr)"),
@@ -54,7 +62,18 @@ LEGENDE = [
     (r"u", "Auslastung"), (r"v", "variable Kosten je belegter Nacht"), (r"k_{\mathrm{Nacht}}", "Vollkosten je belegter Nacht"),
     (r"e_G", "Erlös je Nacht der Gruppe G"), (r"E_G", "Ergebnis je Nacht"), (r"\mathrm{DB}_G", "Deckungsbeitrag je Nacht"),
     (r"u^{*}_G", "Auslastung, ab der der Erlös die Vollkosten deckt (Break-even)"),
+    (r"T_{\mathrm{amort}}", "Amortisationsdauer: Jahre, bis Gebäude und Möbel aus dem Überschuss zurückverdient sind"),
 ]
+
+SP_G = "minmax(120px,1.2fr) 110px 130px 110px 120px 130px 120px"
+SP_K = "minmax(220px,1.5fr) 140px 120px 130px"
+SP_H = "60px 80px 60px 90px 120px 110px 110px 140px 90px minmax(150px,1fr)"
+
+
+def _kopf(sp: str, spalten) -> None:
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp};position:static"):
+        for t in spalten:
+            ui.label(t)
 
 
 async def panel(a) -> None:
@@ -64,64 +83,80 @@ async def panel(a) -> None:
     gespeichert = await run.io_bound(zk.laden)
     naechte, tage, quelle = await run.io_bound(_belegung, a)
     haeuser = zk.haeuser_aus(a.stand.zimmer)
-    p = dict(gespeichert["p"])
-    erloese = dict(gespeichert["erloese"])
-    gebaeude = dict(gespeichert["haeuser"])
-    e = zk.rechnen(haeuser, p, gebaeude, naechte, tage, erloese, a.heute)
-    eingaben = {"p": {}, "erloese": {}, "haeuser": {}}
+    st = {"e": zk.rechnen(haeuser, gespeichert["p"], gespeichert["haeuser"], naechte, tage, gespeichert["erloese"],
+                          a.heute), "geaendert": False}
+    ein: dict = {"p": {}, "erloese": {}, "haeuser": {}}
+    lbl: dict = {"g": {}, "h": {}}
 
     def zahl(label, wert, schritt=1.0, breite="150px", hilfe=""):
-        f = ui.number(label, value=wert, step=schritt, min=0).classes("m-feld").props("dense outlined dark").style(
-            f"max-width:{breite}")
+        f = ui.number(label, value=wert, step=schritt, min=0).classes("m-feld").props(
+            "dense outlined dark debounce=250").style(f"max-width:{breite}")
         if hilfe:
             f.tooltip(hilfe)
+        f.on_value_change(lambda _e: neu_rechnen())
         return f
 
-    def bauen():
-        from .prognose_berechnung_ui import _mathml
+    def werte() -> tuple[dict, dict, dict]:
+        p = {k: (f.value if f.value not in (None, "") else 0) for k, f in ein["p"].items()} or gespeichert["p"]
+        e_ = {g: f.value for g, f in ein["erloese"].items() if f.value not in (None, "")}
+        h_ = {h: {"ahk": fa.value or None, "baujahr": int(fb.value) if fb.value else None}
+              for h, (fa, fb) in ein["haeuser"].items()}
+        return p, h_, e_
 
+    def neu_rechnen() -> None:
+        p, h_, e_ = werte()
+        if not p.get("nd_kalk") or not p.get("nd_bil"):
+            return
+        st["e"], st["geaendert"] = zk.rechnen(haeuser, {**zk.STANDARD, **p}, h_, naechte, tage, e_, a.heute), True
+        e = st["e"]
+        kurz.refresh()
+        kosten.refresh()
+        for g in e.gruppen:
+            if g.name in lbl["g"]:
+                k_, er, j, be = lbl["g"][g.name]
+                k_.text = zk.eur(g.kosten, 2)
+                er.text = zk.eur(g.ergebnis, 2) if g.ergebnis is not None else "–"
+                er.classes(replace="m-mono " + ("m-ok" if (g.ergebnis or 0) >= 0 else "m-warn"))
+                j.text = zk.eur(g.jahr) if g.jahr is not None else "–"
+                be.text = f"{g.break_even * 100:.0f} %" if g.break_even is not None else "–"
+        for h in e.haeuser:
+            if h.haus in lbl["h"]:
+                bgf, wbw, afa, mo, bil = lbl["h"][h.haus]
+                bgf.text, wbw.text, afa.text = f"{h.bgf:,.0f}".replace(",", "."), zk.eur(h.wbw), zk.eur(h.afa_kalk)
+                mo.text = f"{zk.eur(h.moebel)} · {zk.eur(h.afa_moebel)}/J."
+                bil.text = (zk.eur(h.afa_bil) + f" · {h.bil_text}") if h.afa_bil is not None else "AHK/Baujahr eintragen"
+
+    @ui.refreshable
+    def kurz() -> None:
+        e = st["e"]
         with ui.element("section").classes("m-block m-rb-kurz"):
             ui.label("Kurz gesagt").classes("m-rb-mk")
             ui.label(zk.kurz_gesagt(e)).classes("m-rb-satz")
-            ui.label(f"{e.zimmer} Zimmer · {e.betten} Betten · {e.bgf:,.0f} m² BGF (geschätzt) · Auslastung "
-                     f"{e.auslastung * 100:.1f} % · {quelle}".replace(",", ".")).classes("m-zweite")
+            bgf, ausl = f"{e.bgf:,.0f}".replace(",", "."), f"{e.auslastung * 100:.1f}".replace(".", ",")
+            ui.label(f"{e.zimmer} Zimmer · {e.betten} Betten · {bgf} m² BGF (geschätzt) · Auslastung {ausl} % · {quelle}"
+                     ).classes("m-zweite")
+            if e.amortisation is not None:
+                jahre = f"{e.amortisation:.1f}".replace(".", ",")
+                ui.label(f"Amortisation: Investition {zk.eur(e.investition)} ÷ Überschuss vor Abschreibung "
+                         f"{zk.eur(e.rueckfluss)} je Jahr = {jahre} Jahre").classes("m-ptext")
+            elif any(g.naechte and g.erloes is None for g in e.gruppen):
+                ui.label("Amortisation: erst wenn jede Gruppe einen Erlös hat.").classes("m-zweite")
             if not e.p["personal_jahr"]:
                 ui.label("Personalkosten sind noch 0 € – bitte unten eintragen, sonst ist die Übernachtung zu billig "
                          "gerechnet.").classes("m-zweite m-warn")
 
-        ui.label("Erlös und Ergebnis je Gruppe (je belegter Nacht)").classes("m-abschnitt")
-        sp = "minmax(120px,1.2fr) 110px 130px 110px 120px 130px 120px"
-        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp};position:static"):
-            for t in ("Gruppe", "Nächte/Jahr", "Erlös €/Nacht", "Kosten", "Ergebnis", "Ergebnis/Jahr", "Break-even"):
-                ui.label(t)
-        for g in e.gruppen:
-            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
-                ui.label(g.name).classes("m-name")
-                ui.label(f"{g.naechte:,.0f}".replace(",", ".")).classes("m-mono")
-                eingaben["erloese"][g.name] = zahl("", g.erloes, 0.5, "120px", "Erlös je Übernachtung (Internat)")
-                ui.label(zk.eur(g.kosten, 2)).classes("m-mono")
-                ui.label(zk.eur(g.ergebnis, 2) if g.ergebnis is not None else "–").classes(
-                    "m-mono " + ("m-ok" if (g.ergebnis or 0) >= 0 else "m-warn"))
-                ui.label(zk.eur(g.jahr) if g.jahr is not None else "–").classes("m-mono")
-                ui.label(f"{g.break_even * 100:.0f} %" if g.break_even is not None else "–").classes("m-mono")
-        neu_g = ui.input("Weitere Gruppe (z. B. Gäste)").classes("m-feld").props("dense outlined dark").style(
-            "max-width:260px")
-        if not e.gruppen:
-            leer("Keine Belegungsdaten – Auslastung unten fest eintragen und Erlöse je Gruppe ergänzen.")
-
-        ui.label("Kosten im Jahr (kalkulatorisch)").classes("m-abschnitt")
-        sp2 = "minmax(200px,1.5fr) 140px 120px 130px"
-        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp2};position:static"):
-            for t in ("Posten", "gesamt", "je Zimmer", "je belegte Nacht"):
-                ui.label(t)
+    @ui.refreshable
+    def kosten() -> None:
+        e = st["e"]
+        _kopf(SP_K, ("Posten", "gesamt", "je Zimmer", "je belegte Nacht"))
         n = e.naechte or 1
         for name, w in e.posten + [("Variable Kosten", e.naechte * e.p["variabel_nacht"])]:
-            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp2}"):
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{SP_K}"):
                 ui.label(name)
                 ui.label(zk.eur(w)).classes("m-mono")
                 ui.label(zk.eur(w / e.zimmer) if e.zimmer else "–").classes("m-mono")
                 ui.label(zk.eur(w / n, 2)).classes("m-mono")
-        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp2};font-weight:700"):
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{SP_K};font-weight:700"):
             ui.label("Summe")
             ui.label(zk.eur(e.jahr_gesamt)).classes("m-mono")
             ui.label(zk.eur(e.jahr_gesamt / e.zimmer) if e.zimmer else "–").classes("m-mono")
@@ -130,46 +165,81 @@ async def panel(a) -> None:
             ui.label(f"Mit bilanzieller statt kalkulatorischer Abschreibung und ohne kalkulatorische Zinsen: "
                      f"{zk.eur(e.kosten_nacht_bil, 2)} je belegter Nacht.").classes("m-ptext")
 
-        ui.label("Gebäude je Haus – Abschreibung").classes("m-abschnitt")
-        ui.label("Kalkulatorisch aus dem Wiederbeschaffungswert (geschätzt aus Zimmerzahl und Fläche). Bilanziell nur mit "
-                 "AHK und Baujahr aus der Anlagenbuchhaltung – ein voll abgeschriebenes Haus hat bilanziell 0 €, "
-                 "kalkulatorisch kostet es weiter.").classes("m-zweite")
-        sp3 = "70px 90px 60px 100px 130px 120px 150px 100px minmax(150px,1fr)"
-        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp3};position:static"):
-            for t in ("Haus", "EZ / DZ", "Betten", "BGF m²", "Wiederbeschaff.", "AfA kalk.", "AHK (bilanziell)",
-                      "Baujahr", "AfA bilanziell"):
-                ui.label(t)
+    async def speichern(neu_gruppe: str = "") -> bool:
+        p, h_, e_ = werte()
+        if neu_gruppe:
+            e_[neu_gruppe] = 0.0
+        ok = await a.aendern(zk.speichern, p, h_, e_)
+        if ok:
+            st["geaendert"] = False
+        return bool(ok)
+
+    def bauen():
+        from .prognose_berechnung_ui import _mathml
+
+        e = st["e"]
+        kurz()
+        ui.label("Erlös und Ergebnis je Gruppe (je belegter Nacht) – rechnet sofort beim Tippen").classes("m-abschnitt")
+        _kopf(SP_G, ("Gruppe", "Nächte/Jahr", "Erlös €/Nacht", "Kosten", "Ergebnis", "Ergebnis/Jahr", "Break-even"))
+        for g in e.gruppen:
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{SP_G}"):
+                ui.label(g.name).classes("m-name")
+                ui.label(f"{g.naechte:,.0f}".replace(",", ".")).classes("m-mono")
+                ein["erloese"][g.name] = zahl("", g.erloes, 0.5, "120px", "Erlös je Übernachtung (Internat)")
+                lbl["g"][g.name] = (ui.label(zk.eur(g.kosten, 2)).classes("m-mono"),
+                                    ui.label(zk.eur(g.ergebnis, 2) if g.ergebnis is not None else "–").classes(
+                                        "m-mono " + ("m-ok" if (g.ergebnis or 0) >= 0 else "m-warn")),
+                                    ui.label(zk.eur(g.jahr) if g.jahr is not None else "–").classes("m-mono"),
+                                    ui.label(f"{g.break_even * 100:.0f} %" if g.break_even is not None else "–")
+                                    .classes("m-mono"))
+        if not e.gruppen:
+            leer("Keine Belegungsdaten – Auslastung unten fest eintragen und Erlöse je Gruppe ergänzen.")
+        with ui.element("div").classes("m-paktionen").style("align-items:center"):
+            neu_g = ui.input("Weitere Gruppe (z. B. Gäste)").classes("m-feld").props("dense outlined dark").style(
+                "max-width:260px")
+
+            async def gruppe_dazu():
+                name = (neu_g.value or "").strip()
+                if name and await speichern(name):
+                    halter["dlg"].close()
+                    await panel(a)
+            knopf("Hinzufügen", gruppe_dazu, "leise", "add")
+
+        ui.label("Kosten im Jahr (kalkulatorisch)").classes("m-abschnitt")
+        kosten()
+
+        ui.label("Gebäude und Möbel je Haus – Abschreibung").classes("m-abschnitt")
+        ui.label("Gebäude kalkulatorisch aus dem Wiederbeschaffungswert (geschätzt aus Zimmerzahl und Fläche), Möbel über "
+                 "ihre eigene Nutzungsdauer. Bilanziell nur mit AHK und Baujahr aus der Anlagenbuchhaltung – ein voll "
+                 "abgeschriebenes Haus hat bilanziell 0 €, kalkulatorisch kostet es weiter.").classes("m-zweite")
+        _kopf(SP_H, ("Haus", "EZ / DZ", "Betten", "BGF m²", "Wiederbeschaff.", "AfA Gebäude", "Möbel · AfA",
+                     "AHK (bilanziell)", "Baujahr", "AfA bilanziell"))
         for h in e.haeuser:
-            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp3}"):
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{SP_H}"):
                 ui.label(h.haus).classes("m-name")
                 ui.label(f"{h.ez} / {h.dz}").classes("m-mono")
                 ui.label(str(h.betten)).classes("m-mono")
-                ui.label(f"{h.bgf:,.0f}".replace(",", ".")).classes("m-mono")
-                ui.label(zk.eur(h.wbw)).classes("m-mono")
-                ui.label(zk.eur(h.afa_kalk)).classes("m-mono")
-                f_ahk = zahl("", h.ahk, 1000, "140px")
-                f_bj = zahl("", h.baujahr, 1, "90px")
-                eingaben["haeuser"][h.haus] = (f_ahk, f_bj)
-                ui.label((zk.eur(h.afa_bil) + f" · {h.bil_text}") if h.afa_bil is not None else "AHK/Baujahr eintragen") \
-                    .classes("m-zweite").style("white-space:normal")
+                l_bgf = ui.label(f"{h.bgf:,.0f}".replace(",", ".")).classes("m-mono")
+                l_wbw = ui.label(zk.eur(h.wbw)).classes("m-mono")
+                l_afa = ui.label(zk.eur(h.afa_kalk)).classes("m-mono")
+                l_mo = ui.label(f"{zk.eur(h.moebel)} · {zk.eur(h.afa_moebel)}/J.").classes("m-zweite").style(
+                    "white-space:normal")
+                ein["haeuser"][h.haus] = (zahl("", h.ahk, 1000, "130px"), zahl("", h.baujahr, 1, "85px"))
+                l_bil = ui.label((zk.eur(h.afa_bil) + f" · {h.bil_text}") if h.afa_bil is not None
+                                 else "AHK/Baujahr eintragen").classes("m-zweite").style("white-space:normal")
+                lbl["h"][h.haus] = (l_bgf, l_wbw, l_afa, l_mo, l_bil)
 
         ui.label("Annahmen (Richtwerte – bitte mit eigenen Zahlen ersetzen)").classes("m-abschnitt")
         with ui.element("div").style("display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px"):
             for k, (titel, einheit, hilfe) in zk.TEXTE.items():
-                eingaben["p"][k] = zahl(f"{titel} ({einheit})", e.p[k], 0.1 if "prozent" in k else 1, "100%", hilfe)
+                ein["p"][k] = zahl(f"{titel} ({einheit})", e.p[k], 0.1 if "prozent" in k else 1, "100%", hilfe)
 
-        async def speichern():
-            pw = {k: f.value for k, f in eingaben["p"].items()}
-            ew = {g: f.value for g, f in eingaben["erloese"].items()}
-            if (neu_g.value or "").strip():
-                ew[neu_g.value.strip()] = 0.0
-            hw = {h: {"ahk": fa.value, "baujahr": fb.value} for h, (fa, fb) in eingaben["haeuser"].items()}
-            if await a.aendern(zk.speichern, pw, hw, ew):
-                halter["dlg"].close()
-                await panel(a)
+        async def jetzt_speichern():
+            if await speichern():
+                a.toast("Gespeichert", rueck=False)
 
         with ui.element("div").classes("m-paktionen"):
-            knopf("Speichern und neu rechnen", speichern, "primaer", "calculate")
+            knopf("Speichern", jetzt_speichern, "primaer", "save", "Wird beim Schließen auch automatisch gespeichert")
             knopf("Schließen", lambda: halter["dlg"].close(), "leise")
 
         ui.label("So wird gerechnet").classes("m-abschnitt")
@@ -181,17 +251,31 @@ async def panel(a) -> None:
                 ui.label(t).classes("m-rb-leg-t")
         ui.label("Richtwert Baukosten: BKI „Wohnheime und Internate“ (Bauwerk KG 300+400, Mittelwert je m² BGF), mit dem "
                  "Baupreisindex für Wohngebäude (Statistisches Bundesamt) auf heute hochgerechnet. Bilanzielle Nutzungsdauer "
-                 "Wohngebäude: 2 % linear (§ 7 Abs. 4 EStG). Erlöse und Ergebnis nur für das Internat (ohne Maßnahmekosten).")\
-            .classes("m-zweite").style("white-space:normal")
-
-    from .hilfe_ui import _rahmen                       # großes Fenster: die Tabellen brauchen Breite
+                 "Wohngebäude: 2 % linear (§ 7 Abs. 4 EStG). Amortisation statisch (ohne Zinseszins). Erlöse und Ergebnis "
+                 "nur für das Internat (ohne Maßnahmekosten).").classes("m-zweite").style("white-space:normal")
 
     halter: dict = {}
-    dlg, koerper = _rahmen(a, "Kosten je Zimmer und Übernachtung",
-                           "Abschreibung, laufende Kosten und Ergebnis je Übernachtung – nur das Internat")
+    ablage = getattr(a, "dialog_ablage", None)          # wie hilfe_ui._rahmen – aber erst speichern, dann aufräumen
+    with ablage if ablage is not None else ui.element("div"):
+        dlg = ui.dialog()
+    with dlg, ui.element("div").classes("m-opt m-hilfe").style("width:min(1360px,97vw);height:min(920px,94vh)"):
+        with ui.element("div").classes("m-opt-kopf"):
+            ui.label("Kosten je Zimmer und Übernachtung").classes("m-opt-titel")
+            ui.label("Abschreibung, laufende Kosten und Ergebnis je Übernachtung – nur das Internat").classes("m-opt-unter")
+            ui.element("div").style("flex:1")
+            knopf("", dlg.close, "leise", "close", "Schließen (Esc) – Eingaben werden gespeichert")
+        koerper = ui.element("div").classes("m-opt-koerper m-zk").style(
+            "display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding:16px 22px")
     halter["dlg"] = dlg
-    koerper.parent_slot.parent.style("width:min(1360px,97vw);height:min(920px,94vh)")
-    koerper.classes("m-zk").style("display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding:16px 22px")
     with koerper:
         bauen()
+
+    async def beim_schliessen():
+        try:
+            if st["geaendert"]:
+                await speichern()                       # Eingaben gehen beim Schließen nicht verloren
+        finally:
+            if not dlg.is_deleted:
+                dlg.delete()
+    dlg.on("hide", beim_schliessen)
     dlg.open()

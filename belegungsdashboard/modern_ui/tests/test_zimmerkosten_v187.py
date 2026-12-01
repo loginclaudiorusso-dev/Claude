@@ -10,7 +10,7 @@ from modern import zimmerkosten_kern as zk
 
 P = {**zk.STANDARD, "baukosten_m2": 2000.0, "nebenkosten_prozent": 0.0, "m2_ez": 30.0, "m2_dz": 40.0, "nd_kalk": 50.0,
      "zins_prozent": 0.0, "instandhaltung_prozent": 0.0, "betriebskosten_m2": 0.0, "personal_jahr": 0.0,
-     "gemeinkosten_prozent": 0.0, "variabel_nacht": 5.0}
+     "gemeinkosten_prozent": 0.0, "variabel_nacht": 5.0, "moebel_ez": 0.0, "moebel_dz": 0.0}
 
 
 def test_haeuser_aus_stammdaten():
@@ -71,3 +71,19 @@ def test_speichern_und_laden(monkeypatch, tmp_path):
         zk.speichern({"baukosten_m2": -1})
     assert rechte_kern.recht_fuer(zk.speichern) == "planung"
     aenderungen.verlauf_leeren()
+
+
+def test_moebel_8_jahre_und_amortisation():
+    # 10 EZ: Gebäude 600.000 €, Möbel 10 × 3.000 = 30.000 € über 8 Jahre = 3.750 €/Jahr
+    p = {**P, "moebel_ez": 3000.0, "nd_moebel": 8.0}
+    e = zk.rechnen({"A": (10, 0, 10)}, p, naechte_je_gruppe={"UWT": 1825}, erloese={"UWT": 51.0})
+    assert e.moebel == 30_000 and dict(e.posten)["Abschreibung Möbel/Ausstattung"] == pytest.approx(3_750)
+    assert e.fix == pytest.approx(12_000 + 3_750) and e.investition == 630_000
+    # Rückfluss = Erlöse 1.825 × 51 − variable 1.825 × 5 = 83.950 € → 630.000 / 83.950 ≈ 7,5 Jahre
+    assert e.erloes_jahr == pytest.approx(93_075) and e.rueckfluss == pytest.approx(83_950)
+    assert e.amortisation == pytest.approx(630_000 / 83_950) and "zurückverdient" in zk.kurz_gesagt(e)
+    # eine Gruppe ohne Erlös → keine Amortisation; Erlös zu klein → nie
+    assert zk.rechnen({"A": (10, 0, 10)}, p, naechte_je_gruppe={"UWT": 1825, "Reha": 100},
+                      erloese={"UWT": 51.0}).amortisation is None
+    nie = zk.rechnen({"A": (10, 0, 10)}, p, naechte_je_gruppe={"UWT": 1825}, erloese={"UWT": 4.0})
+    assert nie.amortisation is None and "nie zurückverdient" in zk.kurz_gesagt(nie)
