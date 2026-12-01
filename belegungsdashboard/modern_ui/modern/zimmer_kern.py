@@ -524,8 +524,10 @@ def notiz_loeschen(nid: str) -> str:
 @_unter_sperre
 def zimmer_setzen(person: str, zimmer: str) -> str:
     stand = zp.laden()
+    z = next((x for x in stand.zuweisungen if x["person"] == person), None)
     _schritt("Zimmer geändert", lambda: zp.zuweisung_setzen(stand, person, zimmer, "Zimmerkarte"))
-    return f"Zimmer {kurz(zimmer)} gespeichert" if zimmer else "Planung entfernt"
+    rios = " – bitte auch in RIOS ändern" if zimmer and z is not None and z.get("status") == "belegt" else ""   # 1.83
+    return (f"Zimmer {kurz(zimmer)} gespeichert" + rios) if zimmer else "Planung entfernt"
 
 
 # ---- Zimmer wechseln per Ziehen im Zeitstrahl (wie im Hauptprogramm: nur geplante Personen; wer eingezogen ist,
@@ -742,7 +744,7 @@ def umzug_speichern(zid: str, person: str, name: str, nach: str, ab: date, grund
     if fehler:
         raise ValueError(fehler)
     _schritt(f"Umzug {name}", lambda: um.speichern(stand, b, nach, ab, grund, quelle="Neue Oberfläche"))
-    return f"Umzug {kurz(zid)} → {kurz(nach)} ab {ab:%d.%m.%Y} gespeichert"
+    return f"Umzug {kurz(zid)} → {kurz(nach)} ab {ab:%d.%m.%Y} gespeichert – bitte auch in RIOS eintragen"   # 1.83
 
 
 def umzug_entfernen(uid: str) -> str:

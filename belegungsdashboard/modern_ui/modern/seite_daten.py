@@ -237,7 +237,7 @@ def _gebaeudeplan_block(a, d, q) -> None:
             if d["plan"] is not None:
                 plan, kennung, unterschiede = d["plan"]
                 knopf(f"Neu im Ordner: {plan.datei} prüfen …", lambda: seiten._plan_panel(a, plan, kennung, unterschiede)
-                      if unterschiede else a.aendern(seiten.sk.plan_uebernehmen, plan, [], kennung), "gruen")
+                      if unterschiede else seiten.plan_uebernehmen(a, plan, [], kennung), "gruen")
 
 
 def _standort_hinweis() -> None:
@@ -539,7 +539,7 @@ async def _plan_lesen(a, dateien) -> None:
         a.toast(f"Der Gebäudeplan konnte nicht gelesen werden: {exc}", fehler=True)
         return
     if not unterschiede:
-        await a.aendern(seiten.sk.plan_uebernehmen, plan, [], kennung)
+        await seiten.plan_uebernehmen(a, plan, [], kennung)
         return
     seiten._plan_panel(a, plan, kennung, unterschiede)
 
@@ -576,7 +576,7 @@ async def _plan_eingefuegt(a, kennung) -> None:
         return
     a.panel_zu()
     if not unterschiede:
-        await a.aendern(seiten.sk.plan_uebernehmen, plan, [], quelle)
+        await seiten.plan_uebernehmen(a, plan, [], quelle)
         return
     seiten._plan_panel(a, plan, quelle, unterschiede)
 

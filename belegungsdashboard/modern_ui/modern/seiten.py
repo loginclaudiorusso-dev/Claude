@@ -1597,8 +1597,41 @@ def _engpass_panel(a, w, art: str) -> None:
 # Gebäudeplan prüfen (Panel) – genutzt von „Daten & Import“
 # =======================================================================================
 
+async def plan_uebernehmen(a, plan, unterschiede, kennung) -> bool:
+    """1.83: Gebäudeplan übernehmen und danach sofort den RIOS-Abgleich zeigen (anderes Zimmer als in INNternat)."""
+    ok = await a.aendern(sk.plan_uebernehmen, plan, unterschiede, kennung)
+    if ok:
+        from . import rios_abgleich_ui
+
+        await rios_abgleich_ui.nach_import(a)
+    return ok
+
+
+def _rios_vorab(a, plan) -> list:
+    """1.83: Personen, die im neuen Gebäudeplan in einem anderen Zimmer stehen als in INNternat (Namen mit Toleranz)."""
+    from . import rios_abgleich_kern as rak
+
+    try:
+        return rak.vergleichen(a.stand, a.heute, rios=plan.belegungen) if a.stand is not None else []
+    except Exception:                                  # noqa: BLE001 – Zusatz
+        return []
+
+
 def _plan_panel(a, plan, kennung, unterschiede) -> None:
+    vorab = _rios_vorab(a, plan)
+
     def bauen():
+        if vorab:                                      # 1.83: das Wichtigste zuerst – anderes Zimmer
+            with ui.element("div").classes("m-strittig"):
+                ui.label(f"{len(vorab)} Person{'en stehen' if len(vorab) > 1 else ' steht'} im neuen RIOS-Export in "
+                         "einem anderen Zimmer als in INNternat").classes("m-name")
+                for x in vorab[:12]:
+                    ui.label(f"{x.name}: RIOS {zkurz(x.rios_zimmer)} · INNternat {zkurz(x.inn_zimmer)} – {x.grund_text}"
+                             ).classes("m-zweite").style("white-space:normal")
+                if len(vorab) > 12:
+                    ui.label(f"… und {len(vorab) - 12} weitere").classes("m-zweite")
+                ui.label("Nach dem Übernehmen öffnet sich der RIOS-Abgleich, dort klären Sie jeden Fall.").classes(
+                    "m-zweite")
         ui.label("Was im neuen Gebäudeplan anders ist als jetzt im Zimmerplan. Bei eigenen Einträgen wählen Sie, was "
                  "gelten soll. Alles andere kommt aus dem neuen Gebäudeplan. Rückgängig ist möglich.").classes("m-ptext")
         boxen = []
@@ -1628,8 +1661,8 @@ def _plan_panel(a, plan, kennung, unterschiede) -> None:
                         ui.label(u.info or "wird übernommen").classes("m-zweite").style("color: var(--text3)")
 
         async def los():
-            if await a.aendern(sk.plan_uebernehmen, plan, unterschiede, kennung):
-                a.panel_zu()
+            a.panel_zu()
+            await plan_uebernehmen(a, plan, unterschiede, kennung)
 
         with ui.element("div").classes("m-paktionen"):
             knopf("Übernehmen", los, "primaer", "check")

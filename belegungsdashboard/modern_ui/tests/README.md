@@ -61,6 +61,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_qr_dringlichkeit_checkliste_v181.py` – 1.81 – Formular-Kategorie und Dringlichkeit (Excel, Mail), dringend-Regel, Checkliste „nicht nötig“/optional/gespeichert, Teilnehmer-Akte (Ablage, Kennung, Papierkorb, Recht)
 - `test_serie_hauswahl_v182.py` – 1.82 – Wiederkehrende Anreisen (Termine, Namen/Plätze, Anlegen ohne Doppelte, Entfernen, Rückgängig, Recht, Menü), Hauswahl der Zimmerübersicht
 - `test_formeln_latex_v182.py` – 1.82 – LaTeX → MathML (wohlgeformt, nie ein Absturz), jeder Rechenschritt mit Formel/Zahlen/Legende (Belegung und Teilnehmer), Maßnahmen-Ansichten im Band
+- `test_rios_abgleich_v183.py` – 1.83 – RIOS-Abgleich: eingezogen/still überschrieben, ähnlicher Name, Umzug, „Planung stimmt“, RIOS gilt, Namensvetter, Vermerk und Kopierliste, Cockpit-Karte, Klären mit Rückgängig, Recht
 
 ## austausch – Austauschdatei altes ⇄ neues Programm
 

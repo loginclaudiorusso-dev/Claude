@@ -860,6 +860,15 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
                             "; ".join(f"{x.name}: Planung {kurz(x.geplant)}, Gebäudeplan {kurz(x.gebucht)}" for x in sts[:2])
                             + (" …" if len(sts) > 2 else "") + " – bis zur Klärung wird das geplante Zimmer niemandem angeboten",
                             Aktion("strittig", "Klären")))
+    if stand is not None and "rios" not in weg:                                  # 1.83: RIOS-Abgleich
+        from . import rios_abgleich_kern as rak
+
+        if rios := rak.offen(stand, heute):
+            erg.insert(0, Karte("rios", "dringend",
+                                f"{len(rios)} Person{'en' if len(rios) > 1 else ''} in RIOS in anderem Zimmer als in INNternat",
+                                "; ".join(x.text(kurz) for x in rios[:2]) + (" …" if len(rios) > 2 else "")
+                                + " – bitte klären, sonst stimmen Schlüssel, Reinigung und Notfallliste nicht",
+                                Aktion("rios", "Klären")))
     if stand is not None and "gleich" not in weg and (gvs := _gleich_liste(stand, heute)):   # 1.67
         erg.insert(len([x for x in erg if x.stufe == "dringend"]) if all(v.von > heute + timedelta(days=2) for v in gvs)
                    else 0,
@@ -1113,7 +1122,7 @@ def nach_planung(stand: zp.Planstand, heute: date | None = None, wochen: int = 1
     return NachPlanung(zeilen, (t.text, t.gesamt, t.stufe("gesamt")) if t else None, np_.offen, np_.ohne_platz)
 
 
-SYMBOL = {"fm": "key_off", "anreise": "flight_land", "konflikte": "warning", "unbewohnbar": "report", "strittig": "sync_problem", "eintragen": "edit_note",
+SYMBOL = {"fm": "key_off", "anreise": "flight_land", "konflikte": "warning", "unbewohnbar": "report", "strittig": "sync_problem", "rios": "compare_arrows", "eintragen": "edit_note",
           "reinigung": "cleaning_services", "abreisen": "flight_takeoff", "facility": "electrical_services",
           "maengel": "build", "engpass": "trending_down", "termin": "event", "mail": "mail", "posteingang": "mail",
           "mieterende": "key", "gebaeudeplan": "description", "umzug": "swap_horiz", "n": "campaign"}
@@ -1130,6 +1139,8 @@ ANLEITUNG = {
     "fm": "Für diese Zimmer braucht es das Facility-Management (Schlüssel, Schloss, Reparatur). Auftrag an FM geben "
           "und nach Erledigung abhaken.",
     "strittig": "Gebäudeplan und Planung sagen Verschiedenes. Je Person entscheiden, welche Angabe stimmt.",
+    "rios": "Laut RIOS wohnt die Person in einem anderen Zimmer als in INNternat. Klären, was stimmt – im Zweifel, wo "
+            "der Schlüssel ausgegeben wurde. Stimmt INNternat, kommt der Fall auf die Liste „in RIOS ändern“.",
     "allergie": "Allergiker gehören auf die Allergiker-Etage. Zimmer dort zuteilen – oder, wenn es schon stimmt bzw. "
                 "bewusst anders ist, „Passt so“ wählen. Dann verschwindet die Meldung für alle.",
     "qr": "Gäste haben per QR-Code etwas gemeldet. Prüfen und als Mangel übernehmen oder verwerfen.",
