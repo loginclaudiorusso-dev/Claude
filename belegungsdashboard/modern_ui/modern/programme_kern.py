@@ -12,7 +12,9 @@ import os
 import sys
 from pathlib import Path
 
-EXTERN = {"gebaeudereinigung": ("Gebäudereinigung", "Reinigung für das ganze Unternehmen – eigenes Programm")}
+# 1.95: Die Gebäudereinigung ist jetzt eingebaut (Programme → Gebäudereinigung) – hier stehen nur noch externe
+# Programme, die jemand zusätzlich einträgt. Leer: kein externer Eintrag im Menü.
+EXTERN: dict[str, tuple[str, str]] = {}
 ENDUNGEN = (".exe", ".bat", ".cmd", ".lnk")
 DATEI = "importe/modern_programme.json"
 LOKAL_KEY = "programm_pfade"

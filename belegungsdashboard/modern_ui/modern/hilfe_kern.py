@@ -40,6 +40,16 @@ SEITEN = {
         "verfügbar.",
         "Zurück zum Internat: „Programme“ → INNternat.",
     ]),
+    "gebaeudereinigung": ("Gebäudereinigung", "Eigenes Programm für alle Standorte (über „Programme“ oben rechts): "
+                          "Raumbuch, Tickets, Reklamationen, Abrechnung.", [
+        "Erst unter „Raumbuch“ die Kalkulationsmappe einlesen – Blätter „<Gebäude> R“ und „Raumgruppen_Bezeichnungen“. "
+        "Gebäude werden über den Namensanfang einem Standort zugeordnet (Einstellungen).",
+        "Reklamation: Frist 24/48 h. Ist sie abgelaufen, wird beim nächsten Öffnen verwarnt (Nachfrist), danach greift "
+        "der Malus – mit festgehaltener Berechnung (Fläche ÷ LKZ × Stundensatz).",
+        "„Unterhaltsreinigung nicht erbracht“ und „Ticket nicht erbracht“ ziehen den Betrag in der Abrechnung ab, solange "
+        "die Reklamation weder erfüllt noch storniert ist.",
+        "Zurück zum Internat: „Programme“ → INNternat.",
+    ]),
     "termine": ("Kalender", "Termine und Wiedervorlagen – mit Erinnerung als Windows-Meldung.", [
         "Neue Termine über „Neuer Termin“; fällige erscheinen auch im Cockpit. Liste oder Monat: Registerkarte „Kalender“.",
     ]),

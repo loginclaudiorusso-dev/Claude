@@ -8,7 +8,7 @@ from modern import menueband as mb
 def test_arbeitsbereiche_als_reiter():
     rs = {r.key: r for r in mb.reiter({"anreisen": {"zuteilen": "Zuteilen", "abreisen": "Abreisen"}})}
     assert [k for k, r in rs.items() if not r.kontext] == ["uebersicht", "anreisen", "zimmer", "belegung", "reinigung",
-                                                         "hilfsmittel", "auswertung", "ki", "verwaltung"]   # 1.90
+                                                         "hilfsmittel", "gebaeudereinigung", "auswertung", "ki", "verwaltung"]   # 1.95
     planung = [q.text for g in rs["zimmer"].gruppen for p in g.punkte for q in [p] + p.menue]   # 1.89: Kalender operativ
     assert "Kalender" in planung and "Termine" not in planung             # 1.39: ein Name je Funktion
     anreisen = [p.ziel for g in rs["anreisen"].gruppen for p in g.punkte]

@@ -13,7 +13,7 @@ LAYOUT = "office"
 
 
 def _ansichten() -> dict:
-    from . import (hilfsmittel_ui, seite_anreisen, seite_assistenz, seite_auswertung, seite_einstellungen, seite_inventar,
+    from . import (gebaeudereinigung_ui, hilfsmittel_ui, seite_anreisen, seite_assistenz, seite_auswertung, seite_einstellungen, seite_inventar,
                    seite_steuerung, seite_termine, seite_zimmer, seiten)
 
     return {"anreisen": seite_anreisen.ANSICHTEN, "zimmer": seite_zimmer.ANSICHTEN, "termine": seite_termine.ANSICHTEN,
@@ -21,12 +21,13 @@ def _ansichten() -> dict:
             "assistenz": seite_assistenz.ANSICHTEN, "auswertung": seite_auswertung.ANSICHTEN,
             "steuerung": seite_steuerung.ANSICHTEN, "inventar": seite_inventar.ANSICHTEN,
             "einstellungen": seite_einstellungen.ANSICHTEN, "mieter": seiten.MT_ANSICHTEN,
-            "hilfsmittel": hilfsmittel_ui.ANSICHTEN}
+            "hilfsmittel": hilfsmittel_ui.ANSICHTEN, "gebaeudereinigung": gebaeudereinigung_ui.ANSICHTEN}
 
 
 STANDARD_ANSICHT = {"mieter": "mieter", "anreisen": "zuteilen", "zimmer": "uebersicht", "reinigung": "liste", "termine": "liste",
                     "assistenz": "auftraege", "auswertung": "belegung", "steuerung": "cockpit", "inventar": "gegenstaende",
-                    "einstellungen": "allgemein", "hilfsmittel": "uebersicht"}
+                    "einstellungen": "allgemein", "hilfsmittel": "uebersicht",
+                    "gebaeudereinigung": "start"}
 
 
 def seitentitel(a, titel: str) -> str:
@@ -91,6 +92,15 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
             await haus_ui.schluessel_liste_panel(a)
     elif name in ("kontingent", "kurs_abwesend") and a.stand is None:      # 1.75
         a.toast("Erst Daten laden.", fehler=True)
+    elif name in ("gr_ticket_neu", "gr_reklamation_neu"):        # 1.95: Programm Gebäudereinigung
+        from . import gebaeudereinigung_ui as gu
+
+        if a.seite != "gebaeudereinigung" or "rb" not in (a.daten or {}):
+            await a.oeffnen("gebaeudereinigung", "start")
+        if name == "gr_ticket_neu":
+            gu.ticket_neu(a)
+        else:
+            gu.reklamation_neu(a)
     elif name in ("hm_ausgeben", "hm_geraet_neu", "hm_reservieren"):     # 1.92: Programm Hilfsmittel
         from . import hilfsmittel_ui as hu
 
@@ -271,6 +281,8 @@ def _programme(a, modul: str, bereich) -> None:
     progs = programme_sichtbar(bereich)
     b = ui.element("button").classes("m-ob-tk breit m-ob-programme" + (" an" if modul else ""))
     attr(b, title="Programme: INNternat, Hilfsmittel, Gebäudereinigung", aria_label="Programme")
+    if len(progs) < 2 and not pk.EXTERN:
+        b.set_visibility(False)
     with b:
         ui.icon("apps")
         ui.label("Programme")
@@ -285,16 +297,18 @@ def _programme(a, modul: str, bereich) -> None:
                     with ui.element("div"):
                         ui.label(titel).classes("m-ob-prog-titel")
                         ui.label(text).classes("m-ob-prog-text")
-            ui.separator()                                  # 1.94: eigenständige Programme außerhalb von INNternat
+            if pk.EXTERN:
+                ui.separator()                              # 1.94: eigenständige Programme außerhalb von INNternat
             for key, (titel, text) in pk.EXTERN.items():
                 with ui.menu_item(on_click=lambda k=key: programm_starten(a, k)).classes("m-ob-mpunkt m-ob-prog"):
                     ui.icon("open_in_new").classes("m-ob-prog-icon")
                     with ui.element("div"):
                         ui.label(titel).classes("m-ob-prog-titel")
                         ui.label(text).classes("m-ob-prog-text")
-            with ui.menu_item(on_click=lambda: programm_pfade(a)).classes("m-ob-mpunkt"):
-                ui.icon("settings")
-                ui.label("Programmpfade einstellen …")
+            if pk.EXTERN:
+                with ui.menu_item(on_click=lambda: programm_pfade(a)).classes("m-ob-mpunkt"):
+                    ui.icon("settings")
+                    ui.label("Programmpfade einstellen …")
 
 
 async def programm_starten(a, key: str) -> None:

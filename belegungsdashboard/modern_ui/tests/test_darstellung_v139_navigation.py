@@ -13,7 +13,7 @@ from modern import piktogramme as pk
 from modern import register
 from modern import seite_heute as sh
 
-BEREICHE = ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung", "Hilfsmittel", "Steuerung",
+BEREICHE = ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung", "Hilfsmittel", "Gebäudereinigung", "Steuerung",
             "KI-Assistent", "Verwaltung"]                                                   # 1.90
 
 

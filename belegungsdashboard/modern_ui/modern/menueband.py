@@ -45,8 +45,10 @@ class Reiter:
 # 1.92: eigenständige Programme – über „Programme“ oben rechts. (Schlüssel, Titel, Symbol, Startseite, -ansicht, Text)
 PROGRAMME = [("", "INNternat", "p:uebersicht", "heute", None, "Internat: Anreisen, Zimmer, Belegung, Steuerung"),
              ("hilfsmittel", "Hilfsmittel", "p:reiter_hilfsmittel", "hilfsmittel", "uebersicht",
-              "Geräte, Ausgabe und Rückgabe, Aufbereitung, Prüfungen, Reservierungen")]
-MODUL_SEITEN = {"hilfsmittel": "hilfsmittel"}       # 1.93: Reinigung des Internats wieder Registerkarte im INNternat
+              "Geräte, Ausgabe und Rückgabe, Aufbereitung, Prüfungen, Reservierungen"),
+             ("gebaeudereinigung", "Gebäudereinigung", "p:reiter_gebaeudereinigung", "gebaeudereinigung", "start",
+              "Raumbuch, Tickets, Reklamationen, Malus, Abrechnung – alle Standorte")]
+MODUL_SEITEN = {"hilfsmittel": "hilfsmittel", "gebaeudereinigung": "gebaeudereinigung"}   # 1.95       # 1.93: Reinigung des Internats wieder Registerkarte im INNternat
 
 
 def modul_von(seite: str) -> str:
@@ -380,6 +382,22 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                            p("Reservieren", "a_monat", A("hm_reservieren"),
                              "Hilfsmittel für einen Termin vormerken (z. B. Pendler ab Montag)")]),
         ], symbol="p:reiter_hilfsmittel", bereich="operativ", modul="hilfsmittel"),
+        Reiter("gebaeudereinigung", "Gebäudereinigung", [                                      # 1.95: eigenes Programm
+            Gruppe("Überblick", [p("Start", "a_tacho", S("gebaeudereinigung", "start"),
+                                   "Offene Tickets, Reklamationen und nächste Fristen")]),
+            Gruppe("Aufträge", [p("Tickets", "a_offen", S("gebaeudereinigung", "tickets"),
+                                  "Sonderaufträge an die Reinigungsfirma"),
+                                p("Reklama­tionen", "a_mangel", S("gebaeudereinigung", "reklamationen"),
+                                  "Mängel und nicht erbrachte Leistungen – Frist, Verwarnung, Malus")]),
+            Gruppe("Objekt", [p("Raumbuch", "a_gebaeude", S("gebaeudereinigung", "raumbuch"),
+                                "Alle Räume aus der Kalkulationsmappe mit Turnus, Fläche und Kosten"),
+                              p("Abrechnung", "a_export", S("gebaeudereinigung", "abrechnung"),
+                                "Monatsabrechnung je Standort: Turnus, Tickets, Abzüge, Malus"),
+                              p("Einstel­lungen", "a_lineal", S("gebaeudereinigung", "einstellungen"),
+                                "Stundensatz, Malus, Fristen, Reinigungsfirma, Gebäude-Zuordnung")]),
+            Gruppe("Neu", [p("Neues Ticket", "a_neu", A("gr_ticket_neu"), "Sonderauftrag anlegen"),
+                           p("Neue Reklamation", "a_dringend", A("gr_reklamation_neu"), "Reklamation mit Frist anlegen")]),
+        ], symbol="p:reiter_gebaeudereinigung", bereich="operativ", modul="gebaeudereinigung"),
         # 1.90: „Steuerung“ (strategisch) – Prognose und Controlling; Belegung und Engpässe stehen im Reiter „Belegung“
         Reiter("auswertung", "Steuerung", [
             Gruppe("Prognose", [p("Belegungs­prognose", "prognose", S("auswertung", "prognose"),

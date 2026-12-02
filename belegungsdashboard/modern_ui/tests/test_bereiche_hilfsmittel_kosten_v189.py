@@ -23,8 +23,8 @@ def test_bereiche_ueber_rechte():
     op = [r.titel for r in rs if mb.im_bereich(r, {"operativ"})]
     st = [r.titel for r in rs if mb.im_bereich(r, {"strategisch"})]
     beide = [r.titel for r in rs if mb.im_bereich(r, {"operativ", "strategisch"})]
-    assert op == ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung", "Hilfsmittel", "KI-Assistent",
-                  "Verwaltung"]
+    assert op == ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung", "Hilfsmittel", "Gebäudereinigung",
+                  "KI-Assistent", "Verwaltung"]
     assert st == ["Belegung", "Steuerung", "KI-Assistent", "Verwaltung"]
     assert beide == [r.titel for r in rs]
     konto = lambda rechte, admin=False: NS(admin=admin, rechte=rechte)          # noqa: E731

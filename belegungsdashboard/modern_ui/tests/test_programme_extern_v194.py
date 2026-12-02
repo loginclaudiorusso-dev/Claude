@@ -1,4 +1,4 @@
-"""1.94: Externe Programme (Gebäudereinigung) über „Programme“ starten – Pfad als Einstellung, nie im Code."""
+"""1.94: Externe Programme (Beispiel Gebäudereinigung) über „Programme“ starten – Pfad als Einstellung, nie im Code."""
 
 import pytest
 
@@ -7,6 +7,8 @@ from modern import programme_kern as pk
 
 @pytest.fixture
 def ordner(monkeypatch, tmp_path):
+    # 1.95: Gebäudereinigung ist eingebaut – der Mechanismus für externe Programme bleibt (hier mit Beispiel-Eintrag)
+    monkeypatch.setattr(pk, "EXTERN", {"gebaeudereinigung": ("Gebäudereinigung", "extern")})
     monkeypatch.setenv("BELEGUNG_DATEN", str(tmp_path / "daten"))
     monkeypatch.setenv("INNTERNAT_LOKAL", str(tmp_path / "lokal"))
     return tmp_path
