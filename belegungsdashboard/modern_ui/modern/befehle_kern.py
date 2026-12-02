@@ -82,7 +82,7 @@ WORTE = {
 # Aktionen, die nicht im Band stehen: (Titel, Symbol, Ziel, Suchwörter, Bereich)
 EXTRA = [
     ("Neuer Termin", "event", ("panel", "termine", "liste", "termin_neu"), ("termin anlegen", "wiedervorlage anlegen",
-                                                                          "erinnerung"), "Planung → Kalender"),
+                                                                          "erinnerung"), "Zimmer & Haus → Kalender"),
     ("Neuer Mieter / Mietvertrag", "person_add", ("panel", "mieter", "mieter", "mieter_neu"), ("mieter anlegen", "vertrag anlegen",
                                                                                            "mietvertrag neu"), "Anreisen → Gäste & Mieter"),
     ("Neuer Gast (auch Doppelzimmer)", "person_add", ("panel", "mieter", "gaeste", "gast_neu"),

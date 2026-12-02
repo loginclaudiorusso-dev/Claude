@@ -24,6 +24,11 @@ class Recht:
 
 
 RECHTE: list[Recht] = [
+    # 1.90: Bereiche – bestimmen, welche Registerkarten jemand sieht (statt eines Umschalters)
+    Recht("operativ", "Bereich Operativ – Tagesgeschäft", "Bereiche",
+          "Übersicht, Anreisen, Zimmer & Haus, Belegung, Reinigung, Hilfsmittel"),
+    Recht("strategisch", "Bereich Strategisch – Steuerung", "Bereiche",
+          "Registerkarte „Steuerung“: Belegungs- und Teilnehmer-Prognose, Neuanmeldungen, Kosten je Zimmer, Renovierung"),
     Recht("zuteilen", "Zimmer zuteilen, umziehen, Belegung ändern", "Belegung",
           "Zuteilen, Zimmerwechsel, Umzüge, Vorschläge übernehmen, gleiche Person verbinden"),
     Recht("anreisen", "Anreisen und Abreisen bearbeiten", "Belegung",
@@ -53,12 +58,13 @@ KEYS = [r.key for r in RECHTE]
 NAMEN = {r.key: r.text for r in RECHTE}
 
 VORLAGEN: dict[str, tuple[str, list[str]]] = {
-    "mitarbeiter": ("Mitarbeiter/in (alles außer Verwaltung)", [k for k in KEYS]),
-    "leitung": ("Leitung (sehen und planen, keine Tagesarbeit)", ["auswertung", "planung", "mieter_akte", "nachrichten",
-                                                                  "blocken", "teilnehmer_akte"]),
-    "empfang": ("Empfang / Pforte (Tagesbetrieb)", ["anreisen", "haus", "teilnehmer_akte", "reinigung", "maengel", "nachrichten"]),
-    "haustechnik": ("Haustechnik (Reinigung, Mängel, Inventar)", ["reinigung", "maengel", "inventar"]),
-    "lesen": ("Nur lesen", []),
+    "mitarbeiter": ("Mitarbeiter/in (Tagesgeschäft, ohne Steuerung)", [k for k in KEYS if k != "strategisch"]),
+    "leitung": ("Leitung / GF (Steuerung und Überblick über das Tagesgeschäft)",
+                ["operativ", "strategisch", "auswertung", "planung", "mieter_akte", "nachrichten", "blocken",
+                 "teilnehmer_akte"]),
+    "empfang": ("Empfang / Pforte (Tagesbetrieb)", ["operativ", "anreisen", "haus", "teilnehmer_akte", "reinigung", "maengel", "nachrichten"]),
+    "haustechnik": ("Haustechnik (Reinigung, Mängel, Inventar)", ["operativ", "reinigung", "maengel", "inventar"]),
+    "lesen": ("Nur lesen", ["operativ"]),
 }
 STANDARD = "mitarbeiter"
 
@@ -100,7 +106,12 @@ def von_konto(k) -> set[str]:
     if k is None or getattr(k, "admin", False):
         return set(KEYS)
     r = getattr(k, "rechte", None)
-    return set(vorlage(STANDARD) if r is None else bereinigt(r))
+    s = set(vorlage(STANDARD) if r is None else bereinigt(r))
+    if r is not None and not {"operativ", "strategisch"} & set(r):      # Konten bis 1.89: Bereiche ableiten
+        s.add("operativ")
+        if "auswertung" in s:
+            s.add("strategisch")
+    return s
 
 
 def passende_vorlage(rechte) -> str:
@@ -148,6 +159,18 @@ def recht_fuer(aktion, *args) -> str | None:
     return MODUL_RECHT.get(modul)
 
 
+# 1.90: Belegung und Zimmer-Engpässe sind Tagesgeschäft (Registerkarte „Belegung“) – ohne „sehen“-Recht erlaubt
+SEITEN_FREI = {("auswertung", "belegung"), ("auswertung", "zimmer")}
+
+
+def bereiche(konto=None) -> set[str]:
+    """Welche Bereiche (operativ, strategisch) jemand sieht. Ohne Konten/Administrator: beide."""
+    erg = {b for b in ("operativ", "strategisch") if darf(b, konto)}
+    return erg or {"operativ"}
+
+
 def seite_erlaubt(seite: str, ansicht: str | None = None, konto=None) -> bool:
+    if (seite, ansicht) in SEITEN_FREI:
+        return True
     r = SEITEN_RECHT.get((seite, ansicht)) or SEITEN_RECHT.get((seite, None))
     return darf(r, konto)

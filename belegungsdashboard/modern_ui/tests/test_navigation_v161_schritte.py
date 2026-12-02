@@ -29,7 +29,7 @@ def test_reinigung_an_einer_stelle():
     assert all(sum(len(g.punkte) for g in r.gruppen) <= 8 for r in rs.values())
     # ohne Leitung bleibt in „Planung“ keine leere Gruppe stehen
     ohne = {r.key: r for r in mb.reiter({}, leitung=False)}
-    assert all(g.punkte for g in ohne["planung"].gruppen)
+    assert all(g.punkte for g in ohne["auswertung"].gruppen)
 
 
 def test_mehr_nach_haeufigkeit():

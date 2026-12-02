@@ -7,8 +7,8 @@ from modern import menueband as mb
 
 def test_arbeitsbereiche_als_reiter():
     rs = {r.key: r for r in mb.reiter({"anreisen": {"zuteilen": "Zuteilen", "abreisen": "Abreisen"}})}
-    assert [k for k, r in rs.items() if not r.kontext] == ["uebersicht", "anreisen", "zimmer", "reinigung", "hilfsmittel",
-                                                         "planung", "auswertung", "ki", "verwaltung"]   # 1.89
+    assert [k for k, r in rs.items() if not r.kontext] == ["uebersicht", "anreisen", "zimmer", "belegung", "reinigung",
+                                                         "hilfsmittel", "auswertung", "ki", "verwaltung"]   # 1.90
     planung = [q.text for g in rs["zimmer"].gruppen for p in g.punkte for q in [p] + p.menue]   # 1.89: Kalender operativ
     assert "Kalender" in planung and "Termine" not in planung             # 1.39: ein Name je Funktion
     anreisen = [p.ziel for g in rs["anreisen"].gruppen for p in g.punkte]
@@ -18,8 +18,8 @@ def test_arbeitsbereiche_als_reiter():
 
 def test_leitung_abschaltbar():
     def haus(leitung):
-        r = {r.key: r for r in mb.reiter({}, leitung=leitung)}["planung"]
-        return [p.text for g in r.gruppen if g.titel == "Haus" for p in g.punkte]
+        r = {r.key: r for r in mb.reiter({}, leitung=leitung)}["auswertung"]          # 1.90: Steuerung › Controlling
+        return [p.text for g in r.gruppen if g.titel == "Controlling" for p in g.punkte]
     assert "Renovierung & Budget" in haus(True) and "Renovierung & Budget" not in haus(False)   # 1.39
     assert dk.bereinigen({"leitung": False})["leitung"] is False and dk.STANDARD["leitung"] is True
 

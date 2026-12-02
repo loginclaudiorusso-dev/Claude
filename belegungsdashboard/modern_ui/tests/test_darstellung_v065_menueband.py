@@ -25,8 +25,8 @@ def _alle(reiter):
 
 def test_reiter_wie_office():
     r = mb.reiter(ANS)
-    assert [x.titel for x in r if not x.kontext] == ["Übersicht", "Anreisen", "Zimmer & Haus", "Reinigung", "Hilfsmittel", "Planung",
-                                                    "Auswertung", "KI-Assistent", "Verwaltung"]   # 1.89: + Reinigung, Hilfsmittel
+    assert [x.titel for x in r if not x.kontext] == ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung",
+                                                    "Hilfsmittel", "Steuerung", "KI-Assistent", "Verwaltung"]   # 1.90
     zimmer = next(x for x in r if x.key == "zimmer")
     sichtbar = [p.text.replace("\u00ad", "") for g in zimmer.gruppen for p in g.punkte]
     assert {"Zimmerübersicht", "Zimmerliste"} <= set(sichtbar)            # 0.69: Ansichten sichtbar im Band
@@ -37,17 +37,18 @@ def test_reiter_wie_office():
 
 def test_aktiv_und_reiter_von():
     r = mb.reiter(ANS)
-    zeit = next(p for x, p in _alle(r) if x.key == "zimmer" and p.text.replace("\u00ad", "") == "Belegungsplan")   # 1.89
+    zeit = next(p for x, p in _alle(r) if x.key == "belegung" and p.text.replace("\u00ad", "") == "Belegungsplan")   # 1.90
     assert mb.aktiv(zeit, "zimmer", lambda s: "zeitstrahl")
     assert not mb.aktiv(zeit, "zimmer", lambda s: "liste")
     pf = next(p for _r, p in _alle(r[:1]) if p.text == "Cockpit")              # 1.39: Startseite = Cockpit
     assert mb.aktiv(pf, "heute", lambda s: "", "postfach")
     nachr = next(p for _r, p in _alle(r[:1]) if p.text == "Nachrichten")       # Sprung ins Cockpit, kein eigener Ort
     assert not mb.aktiv(nachr, "heute", lambda s: "", "postfach")
-    assert mb.reiter_von("auswertung", ANS) == "auswertung"
+    assert mb.reiter_von("auswertung", ANS, "prognose") == "auswertung"      # 1.90: Steuerung
+    assert mb.reiter_von("auswertung", ANS, "belegung") == "belegung"
     assert mb.reiter_von("einstellungen", ANS, "stammdaten") == "verwaltung"
     assert mb.reiter_von("zimmer", ANS, "aenderungen") == "verwaltung"
-    assert mb.reiter_von("zimmer", ANS, "zeitstrahl") == "zimmer"            # 1.89: Belegungsplan operativ
+    assert mb.reiter_von("zimmer", ANS, "zeitstrahl") == "belegung"          # 1.90: Reiter „Belegung“
     assert mb.reiter_von("zimmer", ANS, "liste") == "zimmer"
     assert mb.reiter_von("heute", ANS) == "uebersicht"
 

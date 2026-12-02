@@ -41,13 +41,13 @@ class Reiter:
     bereich: str = "beide"                                   # 1.89: operativ | strategisch | beide (Oberreiter)
 
 
-BEREICHE = {"operativ": "Operativ", "strategisch": "Strategisch"}     # 1.89: zwei Oberreiter
-BEREICH_TIPP = {"operativ": "Tagesgeschäft: Anreisen, Zimmer, Reinigung, Hilfsmittel – für alle",
-                "strategisch": "Langfristig: Prognosen, Auswertung, Kosten, Renovierung – für die Leitung"}
+BEREICHE = {"operativ": "Operativ", "strategisch": "Strategisch"}     # 1.89; 1.90: über Rollen und Rechte
 
 
-def im_bereich(r: "Reiter", bereich: str) -> bool:
-    return r.bereich == "beide" or not bereich or r.bereich == bereich
+def im_bereich(r: "Reiter", bereich) -> bool:
+    """``bereich``: ein Bereich oder eine Menge erlaubter Bereiche (aus den Rechten des Kontos)."""
+    erlaubt = {bereich} if isinstance(bereich, str) else set(bereich or ())
+    return r.bereich == "beide" or not erlaubt or r.bereich in erlaubt
 
 
 NACHRICHTEN = "nachrichten"                                  # 1.39: Cockpit mit der ersten Nachricht offen
@@ -328,17 +328,25 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Zimmer", [p("Zimmer­übersicht", "zimmeruebersicht", S("zimmer", "uebersicht"),
                                 "Alle Zimmer je Etage – Darstellung Raster oder Karten in der Registerkarte „Zimmer“"),
                               p("Zimmer­liste", "zimmerliste", S("zimmer", "liste"), "Alle Zimmer als Tabelle")]),
-            Gruppe("Belegung", [p("Belegungs­plan", "belegungsplan", S("zimmer", "zeitstrahl"),     # 1.89: operativ
-                                  "Zeitstrahl: wer wann in welchem Zimmer wohnt"),
-                                p("Gruppe blockieren", "kontingent", A("kontingent"),               # 1.75
-                                  "Zimmer für eine Gruppe reservieren, auch ohne Namen (Kontingent)")]),
             Gruppe("Schäden", [p("Defekte Zimmer", "defekt", S("zimmer", "maengel"), "Gemeldete Mängel, Sperren, FM-Aufträge"),
                                p("QR-Meldungen", "qr", S("zimmer", "qr"), "Per QR-Code am Zimmer gemeldete Mängel")]),
             Gruppe("Ausstattung", [p("Inventar", "inventar", S("inventar", "gegenstaende"),
                                      "Gegenstände – je Zimmer und je Haus in der Registerkarte „Inventar“")]),
             Gruppe("Termine", [p("Kalender", "kalender", S("termine", "liste"),               # 1.89: operativ
-                                 "Termine und Wiedervorlagen – Liste oder Monat in der Registerkarte „Kalender“")]),
+                                 "Termine und Wiedervorlagen – Liste oder Monat in der Registerkarte „Kalender“"),
+                               p("Feiertage", "feiertage", A("feiertage"),                          # 1.75, 1.90 operativ
+                                 "Feiertage des Bundeslands und eigene Schließzeiten")]),
         ], symbol="p:zimmer", bereich="operativ"),
+        Reiter("belegung", "Belegung", [                                                       # 1.90: für beide Rollen
+            Gruppe("Plan", [p("Belegungs­plan", "belegungsplan", S("zimmer", "zeitstrahl"),
+                              "Zeitstrahl: wer wann in welchem Zimmer wohnt"),
+                            p("Gruppe blockieren", "kontingent", A("kontingent"),
+                              "Zimmer für eine Gruppe reservieren, auch ohne Namen (Kontingent)")]),
+            Gruppe("Kennzahlen", [p("Belegung", "belegung", S("auswertung", "belegung"),
+                                    "Belegung im Zeitraum: Kennzahlen, Verlauf, Häuser, Personentage"),
+                                  p("Zimmer-Engpässe", "engpaesse", S("auswertung", "zimmer"),
+                                    "Wo Betten in den nächsten Wochen knapp werden")]),
+        ], symbol="p:reiter_belegung", bereich="beide"),
         Reiter("reinigung", "Reinigung", [                                                     # 1.89: eigener Reiter
             Gruppe("Reinigung", [p("Reinigung", "reinigung", S("reinigung", "liste"), "Reinigungsliste"),
                                  p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
@@ -352,16 +360,10 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                      "Ausgegebene Hilfsmittel – zurücknehmen, überfällige sehen, von Hand ausgeben"),
                                    p("Bestand", "a_ebenen", A("hm_bestand"), "Wie viele im Lager, wie viele frei")]),
         ], symbol="p:reiter_hilfsmittel", bereich="operativ"),
-        Reiter("planung", "Planung", [
-            Gruppe("Termine", [p("Feiertage", "feiertage", A("feiertage"),                          # 1.75
-                                 "Feiertage des Bundeslands und eigene Schließzeiten")]),
-        ] + ([Gruppe("Haus", planung_haus)] if planung_haus else []), symbol="p:planung", bereich="strategisch"),
-        Reiter("auswertung", "Auswertung", [
-            Gruppe("Berichte", [p("Belegung", "belegung", S("auswertung", "belegung"),   # 1.41: mit den Kennzahlen
-                                  "Belegung im Zeitraum: Kennzahlen, Verlauf, Häuser, Personentage"),
-                                p("Belegungs­prognose", "prognose", S("auswertung", "prognose"),
-                                  "Vorhersage der Belegung mit Sicherheitsband"),
-                                p("Zimmer-Engpässe", "engpaesse", S("auswertung", "zimmer"), "Wo Betten knapp werden")]),
+        # 1.90: „Steuerung“ (strategisch) – Prognose und Controlling; Belegung und Engpässe stehen im Reiter „Belegung“
+        Reiter("auswertung", "Steuerung", [
+            Gruppe("Prognose", [p("Belegungs­prognose", "prognose", S("auswertung", "prognose"),
+                                  "Vorhersage der Belegung mit Sicherheitsband")]),
             # 1.82: Maßnahmen-Ansichten direkt im Band (vorher: „Maßnahmen“ → Registerkarte → Ansicht)
             Gruppe("Teilnehmende je Maßnahme", [
                 p("Neu­anmeldungen", "massnahmen", S("auswertung", "massnahmen", mn_ansicht="neu"),
@@ -372,9 +374,10 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                   "So entsteht die Teilnehmer-Prognose – Schritt für Schritt in einfachen Worten"),
                 p("Prüf­bericht", "a_pruefbericht", S("auswertung", "massnahmen", mn_ansicht="bestand"),
                   "Prüfbericht des Bestandsmodells")]),
-            Gruppe("Wirtschaftlichkeit", [                                                     # 1.87
+            Gruppe("Controlling", [                                                            # 1.87, 1.90
                 p("Kosten je Zimmer", "zimmerkosten", A("zimmerkosten"),
-                  "Abschreibung (kalkulatorisch/bilanziell), Kosten je Übernachtung und Ergebnis je Gruppe")]),
+                  "Abschreibung (kalkulatorisch/bilanziell), Kosten je Übernachtung und Ergebnis je Gruppe")]
+                + planung_haus),
         ], symbol="p:auswertung", bereich="strategisch"),
         Reiter("ki", "KI-Assistent", [
             Gruppe("Assistent", [p("Aufträge", "auftraege", S("assistenz", "auftraege"),

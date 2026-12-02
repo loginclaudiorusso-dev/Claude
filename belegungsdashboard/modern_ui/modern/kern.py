@@ -1149,7 +1149,7 @@ ANLEITUNG = {
     "abreisen": "Heute bzw. bald reisen Personen ab. Schlüssel zurücknehmen, Zimmer zur Reinigung geben.",
     "facility": "Nach einem langen Aufenthalt Elektrik prüfen und Fenster warten lassen. Auftrag geben und abhaken.",
     "maengel": "Offene Mängel in Zimmern. Behebung beauftragen (z. B. Mail an FM) und erledigte Mängel abhaken.",
-    "engpass": "In diesen Wochen wird es knapp. Unter Auswertung → Engpässe sehen, welche Gruppen betroffen sind, "
+    "engpass": "In diesen Wochen wird es knapp. Unter Belegung → Zimmer-Engpässe sehen, welche Gruppen betroffen sind, "
                "und früh umplanen.",
     "termin": "Ein Termin oder eine Wiedervorlage ist fällig. Erledigen oder verschieben.",
     "mail": "Eine Mail im Postfach betrifft eine Anreise oder Abreise. Lesen und übernehmen.",

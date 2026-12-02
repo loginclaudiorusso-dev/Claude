@@ -771,7 +771,7 @@ def _prognose_seite(a) -> None:
                 _chart(a, li, "340px")
                 ui.label("Gepunktet: derselbe Monat ein Jahr früher (Ist). Rote Stufenlinie: Kapazität minus Betten in "
                          "Renovierung (vorgemerkt und Vorschläge). Ab Monat 13 ist die Prognose nur fortgeschrieben. Dieselbe "
-                         "Berechnung wie unter Auswertung → Prognose.").classes("m-zweite").style("white-space:normal")
+                         "Berechnung wie unter Steuerung → Belegungsprognose.").classes("m-zweite").style("white-space:normal")
             with ui.element("div").classes("m-zwei"):
                 with ui.element("section").classes("m-block"):
                     ui.label("Wie gut war die Prognose?").classes("m-btitel")
@@ -892,7 +892,7 @@ def _kennzahlen(a) -> None:
                             ui.label(titel).classes("m-name")
                             ui.label(f"braucht: {bedarf}").classes("m-zweite")
             ui.label("Zum Ausprobieren gehen auch erfundene Zahlen – Rückgängig wie immer. Engpässe je Haus und Zimmertyp: "
-                     "Auswertung → Zimmer & Engpässe.").classes("m-xk-hinweis")
+                     "Belegung → Zimmer-Engpässe.").classes("m-xk-hinweis")
             knopf("Zu den Engpässen", lambda: a.oeffnen("auswertung", ansicht="zimmer"), "leise", "insights")
 
 

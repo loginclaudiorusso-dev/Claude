@@ -195,7 +195,7 @@ def _massnahmen_block(a) -> None:
                     Path(pfad).unlink(missing_ok=True)
                 if await a.aendern(mk.pivot_schritt, erg, name):
                     ok.append((name, erg.text + f" · {len(erg.bestand.get('aufenthalte', []))} Aufenthalte (nur Nummern, "
-                                                "keine Namen) – Prüfbericht unter Auswertung → Maßnahmen"))
+                                                "keine Namen) – Prüfbericht unter Steuerung → Prüfbericht"))
             fertig("Maßnahmen-Pivot", ok, fehler)
 
         async def listen(dateien):

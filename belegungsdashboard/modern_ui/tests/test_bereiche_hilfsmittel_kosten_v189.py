@@ -15,27 +15,30 @@ P = {**zk.STANDARD, "baukosten_m2": 2000.0, "nebenkosten_prozent": 0.0, "m2_ez":
      "moebel_ez": 0.0, "moebel_dz": 0.0}
 
 
-def test_oberreiter_operativ_strategisch():
+def test_bereiche_ueber_rechte():
+    """1.90: kein Umschalter – die Rechte „Bereich Operativ/Strategisch“ bestimmen die Registerkarten."""
+    from modern import rechte_kern as rk
+
     rs = [r for r in mb.reiter({}) if not r.kontext]
-    op = [r.titel for r in rs if mb.im_bereich(r, "operativ")]
-    st = [r.titel for r in rs if mb.im_bereich(r, "strategisch")]
-    assert op == ["Übersicht", "Anreisen", "Zimmer & Haus", "Reinigung", "Hilfsmittel", "KI-Assistent", "Verwaltung"]
-    assert st == ["Planung", "Auswertung", "KI-Assistent", "Verwaltung"]
-    assert set(mb.BEREICHE) == {"operativ", "strategisch"}
-    # jede Seite bleibt erreichbar: die Registerkarte der Seite liegt in genau einem Bereich (oder in beiden)
-    assert {r.bereich for r in rs} <= {"operativ", "strategisch", "beide"}
-
-
-def test_bereich_merken_und_rechte(monkeypatch):
-    from modern import menueband_ui as mu
-    from modern import rechte_kern
-
-    a = NS(bereich=None, design={})
-    monkeypatch.setattr(rechte_kern, "darf", lambda r, k=None: r not in ("auswertung", "planung"))
-    a.bereich = "strategisch"
-    assert mu.bereich_von(a) == "operativ"                       # ohne Recht kein strategischer Bereich
-    monkeypatch.setattr(rechte_kern, "darf", lambda r, k=None: True)
-    assert mu.bereich_von(a) == "strategisch"
+    op = [r.titel for r in rs if mb.im_bereich(r, {"operativ"})]
+    st = [r.titel for r in rs if mb.im_bereich(r, {"strategisch"})]
+    beide = [r.titel for r in rs if mb.im_bereich(r, {"operativ", "strategisch"})]
+    assert op == ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung", "Hilfsmittel", "KI-Assistent",
+                  "Verwaltung"]
+    assert st == ["Belegung", "Steuerung", "KI-Assistent", "Verwaltung"]
+    assert beide == [r.titel for r in rs]
+    konto = lambda rechte, admin=False: NS(admin=admin, rechte=rechte)          # noqa: E731
+    assert rk.bereiche(konto(rk.vorlage("mitarbeiter"))) == {"operativ"}
+    assert rk.bereiche(konto(rk.vorlage("leitung"))) == {"operativ", "strategisch"}
+    assert rk.bereiche(konto(None)) == {"operativ"}                               # ohne gespeicherte Rechte: Mitarbeiter
+    assert rk.bereiche(konto([], admin=True)) == {"operativ", "strategisch"}
+    # Konten bis 1.89 (ohne Bereich-Häkchen): operativ, mit „Auswertung“ auch strategisch
+    assert rk.bereiche(konto(["auswertung", "planung"])) == {"operativ", "strategisch"}
+    assert rk.bereiche(konto(["reinigung"])) == {"operativ"}
+    # Belegung und Engpässe ohne „sehen“-Recht erreichbar, Prognose nicht
+    nur = konto(["operativ", "reinigung"])
+    assert rk.seite_erlaubt("auswertung", "belegung", nur) and rk.seite_erlaubt("auswertung", "zimmer", nur)
+    assert not rk.seite_erlaubt("auswertung", "prognose", nur)
 
 
 def test_kostenbloecke_internat_und_gesamt():

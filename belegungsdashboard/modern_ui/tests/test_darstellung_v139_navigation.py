@@ -13,8 +13,8 @@ from modern import piktogramme as pk
 from modern import register
 from modern import seite_heute as sh
 
-BEREICHE = ["Übersicht", "Anreisen", "Zimmer & Haus", "Reinigung", "Hilfsmittel", "Planung", "Auswertung",
-            "KI-Assistent", "Verwaltung"]                                                   # 1.89
+BEREICHE = ["Übersicht", "Anreisen", "Zimmer & Haus", "Belegung", "Reinigung", "Hilfsmittel", "Steuerung",
+            "KI-Assistent", "Verwaltung"]                                                   # 1.90
 
 
 def _reiter(leitung=True):
@@ -99,14 +99,15 @@ def test_planung_und_haus_sauber_getrennt():
     rs = {r.key: r for r in _feste()}
     def ziele(key):
         return {(p.ziel[1], p.ziel[2]) for g in rs[key].gruppen for p in g.punkte if p.ziel[0] == "seite"}
-    # 1.89: Belegungsplan und Kalender sind Tagesgeschäft (Zimmer & Haus), Reinigung hat einen eigenen Reiter
-    assert ("zimmer", "zeitstrahl") in ziele("zimmer") and ("termine", "liste") in ziele("zimmer")
+    # 1.90: Belegungsplan, Belegung und Engpässe im Reiter „Belegung“ (für beide Rollen); Kalender und Feiertage im
+    # Tagesgeschäft; „Steuerung“ (strategisch): Prognose und Controlling
+    assert ("zimmer", "zeitstrahl") in ziele("belegung") and ("auswertung", "belegung") in ziele("belegung")
+    assert ("termine", "liste") in ziele("zimmer") and ("inventar", "gegenstaende") in ziele("zimmer")
     assert {("reinigung", "liste"), ("reinigung", "last"), ("reinigung", "facility")} <= ziele("reinigung")
-    assert ("steuerung", "cockpit") in ziele("planung") and ("inventar", "gegenstaende") in ziele("zimmer")
-    assert ("auswertung", "prognose") in ziele("auswertung")             # Prognose wird gelesen, nicht geplant
-    assert rs["planung"].bereich == rs["auswertung"].bereich == "strategisch"
+    assert ("steuerung", "cockpit") in ziele("auswertung") and ("auswertung", "prognose") in ziele("auswertung")
+    assert rs["auswertung"].bereich == "strategisch" and rs["belegung"].bereich == "beide"
     assert all(rs[k].bereich == "operativ" for k in ("uebersicht", "anreisen", "zimmer", "reinigung", "hilfsmittel"))
-    assert "Renovierung & Budget" not in [p.text for g in {r.key: r for r in _reiter(False)}["planung"].gruppen
+    assert "Renovierung & Budget" not in [p.text for g in {r.key: r for r in _reiter(False)}["auswertung"].gruppen
                                           for p in g.punkte]
 
 

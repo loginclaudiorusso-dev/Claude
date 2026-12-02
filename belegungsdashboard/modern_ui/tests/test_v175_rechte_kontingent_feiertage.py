@@ -33,7 +33,7 @@ def _konto(rolle="mitarbeiter", rechte=None):
 def test_rechte_vorlagen_und_konten():
     assert rk.von_konto(_konto("admin", [])) == set(rk.KEYS)                  # Administrator darf immer alles
     assert rk.von_konto(_konto()) == set(rk.vorlage("mitarbeiter"))           # Konten bis 1.74: wie bisher
-    assert rk.von_konto(_konto(rechte=rk.vorlage("haustechnik"))) == {"reinigung", "maengel", "inventar"}
+    assert rk.von_konto(_konto(rechte=rk.vorlage("haustechnik"))) == {"operativ", "reinigung", "maengel", "inventar"}
     assert rk.passende_vorlage(rk.vorlage("empfang")) == "empfang"
     assert rk.passende_vorlage(["reinigung"]) == ""
     lesen = _konto(rechte=[])

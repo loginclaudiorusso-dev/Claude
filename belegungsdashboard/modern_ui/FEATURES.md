@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 1.89)
+# INNternat – Feature-Liste (neue Oberfläche, Version 1.90)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -318,3 +318,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Kosten je Zimmer und Übernachtung: kalkulatorische und bilanzielle Abschreibung je Haus, laufende Kosten, Auslastung aus den Daten, Ergebnis und Break-even je Gruppe (1.87)
 - Kosten je Zimmer: rechnet sofort beim Tippen, speichert beim Schließen; Möbel/Ausstattung über 8 Jahre; Amortisationsdauer (1.88)
 - Oberreiter Operativ/Strategisch; eigene Reiter Reinigung und Hilfsmittel (Bedarf aus der Anreiseliste, Ausgabe/Rücknahme, Bestand); Kalkulation Internat/Gesamt mit zuschaltbaren Kostenblöcken (1.89)
+- Bereiche über Rollen & Rechte statt Umschalter (Häkchen Operativ/Strategisch); neuer Reiter „Belegung“ für beide; „Auswertung“ heißt „Steuerung“ (Prognose, Controlling); Feiertage und Mieter im Tagesgeschäft; Reiter „Planung“ entfällt (1.90)
