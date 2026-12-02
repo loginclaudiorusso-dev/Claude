@@ -58,7 +58,9 @@ KEYS = [r.key for r in RECHTE]
 NAMEN = {r.key: r.text for r in RECHTE}
 
 VORLAGEN: dict[str, tuple[str, list[str]]] = {
-    "mitarbeiter": ("Mitarbeiter/in (Tagesgeschäft, ohne Steuerung)", [k for k in KEYS if k != "strategisch"]),
+    # 1.91: ohne Verwaltung (Daten einlesen, Einstellungen) – die Registerkarte „Verwaltung“ ist dann ausgeblendet
+    "mitarbeiter": ("Mitarbeiter/in (Tagesgeschäft, ohne Steuerung und Verwaltung)",
+                    [k for k in KEYS if k not in ("strategisch", "daten", "einstellungen")]),
     "leitung": ("Leitung / GF (Steuerung und Überblick über das Tagesgeschäft)",
                 ["operativ", "strategisch", "auswertung", "planung", "mieter_akte", "nachrichten", "blocken",
                  "teilnehmer_akte"]),
@@ -167,6 +169,14 @@ def bereiche(konto=None) -> set[str]:
     """Welche Bereiche (operativ, strategisch) jemand sieht. Ohne Konten/Administrator: beide."""
     erg = {b for b in ("operativ", "strategisch") if darf(b, konto)}
     return erg or {"operativ"}
+
+
+def verwaltung_sichtbar(konto=None) -> bool:
+    """1.91: Registerkarte „Verwaltung“ nur für Administratoren und wer Daten einlesen oder Einstellungen ändern darf."""
+    k = konto if konto is not None else _aktuell()
+    if k is None or getattr(k, "admin", False):
+        return True
+    return bool({"daten", "einstellungen"} & von_konto(k))
 
 
 def seite_erlaubt(seite: str, ansicht: str | None = None, konto=None) -> bool:

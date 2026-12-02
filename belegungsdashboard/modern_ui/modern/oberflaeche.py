@@ -170,6 +170,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
                 and self.heute == date.today() and time.monotonic() - getattr(self, "_voll_um", 0.0) < WIEDER_S):
             self._seite_laden()
             return
+        self._voll_start = time.monotonic()
         self._voll_laden()
         self._voll_um = time.monotonic()
         self._seite_laden()
@@ -236,6 +237,21 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             register.SEITEN[self.seite][0](self)
 
     async def laden(self, zeichnen: bool = True, voll: bool = True) -> None:
+        """1.91: Ladevorgänge laufen nacheinander (vorher liefen beim Start und bei schnellen Klicks zwei bis drei volle
+        Ladevorgänge gleichzeitig und bremsten sich gegenseitig aus). Hat ein voller Ladevorgang erst *nach* dieser
+        Anfrage begonnen, enthält er schon alles – dann nur noch die Seitendaten."""
+        import asyncio
+        import time
+
+        if getattr(self, "_lade_sperre", None) is None:
+            self._lade_sperre = asyncio.Lock()
+        angefragt = time.monotonic()
+        async with self._lade_sperre:
+            if voll and self.stand is not None and getattr(self, "_voll_start", -1.0) >= angefragt:
+                voll = False
+            await self._laden_ohne_sperre(zeichnen, voll)
+
+    async def _laden_ohne_sperre(self, zeichnen: bool, voll: bool) -> None:
         try:
             await run.io_bound(self._laden, voll)
             self.fehler = ""
@@ -245,7 +261,10 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
 
                 from . import auswertung_kern
 
-                threading.Thread(target=auswertung_kern.vorwaermen, name="vorwaermen", daemon=True).start()
+                # 1.91: erst nach 20 s – sonst bremst das Einlesen die ersten Klicks nach dem Start
+                t = threading.Timer(20.0, auswertung_kern.vorwaermen)
+                t.name, t.daemon = "vorwaermen", True
+                t.start()
         except Exception as exc:              # noqa: BLE001 – Fehler sichtbar machen statt leerer Seite
             log.exception("Laden fehlgeschlagen")
             self.fehler = f"Die Daten konnten nicht geladen werden: {exc}"
@@ -285,6 +304,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         except OSError:
             return
         if neu == self.stempel:
+            return
+        sperre = getattr(self, "_lade_sperre", None)
+        if self.stand is None or (sperre is not None and sperre.locked()):    # 1.91: Start lädt selbst          # 1.91: es wird gerade geladen – der nächste Blick reicht
             return
         if self.panel_def is not None:                     # offenes Formular nicht unter den Händen neu bauen
             self._datenstand(wartet=True)

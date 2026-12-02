@@ -420,6 +420,11 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
     except Exception:                                       # noqa: BLE001
         bereich = {"operativ", "strategisch"}
     alle = [r for r in alle if r.kontext or mb.im_bereich(r, bereich)]
+    try:                                                    # 1.91: Verwaltung nur für Administration/Datenpflege
+        if not rechte_kern.verwaltung_sichtbar():
+            alle = [r for r in alle if r.key != "verwaltung"]
+    except Exception:                                       # noqa: BLE001
+        pass
     oben = werkzeuge_oben(a)
     ort = (a.seite, a.ansicht_von(a.seite, STANDARD_ANSICHT.get(a.seite, "")))
     if getattr(a, "_ob_ort", None) not in (None, ort) and oben:
