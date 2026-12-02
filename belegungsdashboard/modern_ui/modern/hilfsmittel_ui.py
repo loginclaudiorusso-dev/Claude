@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from nicegui import run, ui
 
 from . import hilfsmittel_kern as hk
-from .ui_bausteine import attr, kennzahlen, knopf, leer, segmente
+from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 ANSICHTEN = {"uebersicht": "Start", "geraete": "Geräte", "ausgaben": "Ausgaben", "bedarf": "Bedarf & Reservierungen"}
 PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
@@ -54,8 +54,8 @@ def daten(a) -> None:
 
 def zeichnen(a) -> None:
     ansicht = a.ansicht_von("hilfsmittel", "uebersicht")
-    with a.werkzeuge:
-        segmente(ANSICHTEN, ansicht, lambda v: a.oeffnen("hilfsmittel", ansicht=v), ansicht=True)
+    # 1.96: Knöpfe direkt über dem Inhalt (keine zusätzliche Registerkarte) – wie ein eigenes Programm
+    with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:10px 16px 0;align-items:center"):
         if ansicht == "geraete":
             knopf("Neues Gerät", lambda: geraet_panel(a, None), "primaer", "add")
             knopf("Als CSV speichern", lambda: csv_speichern(a), "", "download")

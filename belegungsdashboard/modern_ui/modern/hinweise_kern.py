@@ -27,7 +27,7 @@ class Hinweis:
 _MUSTER = [
     ("allergie", r"allerg\w*|hausstaub\w*|milben\w*|pollen\w*|tierhaar\w*", "spa", "Allergiker"),
     ("hilfsmittel", r"duschhocker|duschstuhl|rollator|rollstuhl|gehhilfe|unterarmgehst\w*|krücken|toilettensitzerh\w*|"
-                    r"pflegebett|barrierefrei\w*|ebenerdig", "accessible", None),
+                    r"pflegebett|barrierefrei\w*|ebenerdig", "medical_services", None),
     ("begleitung", r"(ehe)?(mann|frau|partner\w*)\b[^.;]{0,40}mitbring\w*|mitbring\w*[^.;]{0,40}(ehe)?(mann|frau|partner\w*)|"
                    r"begleitperson|begleitung", "group", "Begleitung"),
     ("vortag", r"\b(ev|evtl|eventuell)\.?\s*anr(eise)?\b\.?|anreise am vortag|vorabend", "event", "evtl. Vortag"),

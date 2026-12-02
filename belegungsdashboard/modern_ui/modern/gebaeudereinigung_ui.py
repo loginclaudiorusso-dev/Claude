@@ -8,7 +8,7 @@ from datetime import date
 from nicegui import ui
 
 from . import gebaeudereinigung_kern as gr
-from .ui_bausteine import attr, kennzahlen, knopf, leer, segmente
+from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 ANSICHTEN = {"start": "Start", "raumbuch": "Raumbuch", "tickets": "Tickets", "reklamationen": "Reklamationen",
              "abrechnung": "Abrechnung", "einstellungen": "Einstellungen"}
@@ -71,12 +71,12 @@ def daten(a) -> None:
 def zeichnen(a) -> None:
     ansicht = a.ansicht_von("gebaeudereinigung", "start")
     erlaubt = _erlaubt()
-    with a.werkzeuge:
-        segmente(ANSICHTEN, ansicht, lambda v: a.oeffnen("gebaeudereinigung", ansicht=v), ansicht=True)
+    # 1.96: Knöpfe direkt über dem Inhalt (keine zusätzliche Registerkarte) – wie ein eigenes Programm
+    with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:10px 16px 0;align-items:center"):
         if len(erlaubt) > 1 and ansicht != "einstellungen":
             st = ui.select({"": "alle Standorte", **{s: gr.STANDORTE[s] for s in erlaubt}},
                            value=getattr(a, "gr_standort", "") or "", label="Standort").classes("m-feld").props(
-                PROP).style("min-width:170px")
+                PROP).style("flex:0 0 220px;max-width:220px")
 
             async def stw(e):
                 a.gr_standort = e.value or ""
@@ -86,10 +86,11 @@ def zeichnen(a) -> None:
             knopf("Neues Ticket", lambda: ticket_neu(a), "primaer", "add")
         elif ansicht == "reklamationen":
             knopf("Neue Reklamation", lambda: reklamation_neu(a), "primaer", "report")
-        elif ansicht == "raumbuch":
+        elif ansicht == "raumbuch" or (ansicht == "start" and not a.daten["rb"]["raeume"]):
             from .seite_daten import _hochladen
 
-            _hochladen(a, "Kalkulationsmappe einlesen", ".xlsx,.xlsm", lambda f: _import(a, f), False, "")
+            _hochladen(a, "Raumbuch einlesen (Kalkulationsmappe)", ".xlsx,.xlsm", lambda f: _import(a, f), False,
+                       "primaer")
     with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
         {"start": _start, "raumbuch": _raumbuch, "tickets": _tickets, "reklamationen": _reklamationen,
          "abrechnung": _abrechnung, "einstellungen": _einstellungen}.get(ansicht, _start)(a)
@@ -116,10 +117,9 @@ def _start(a) -> None:
     if not a.daten["rb"]["raeume"]:
         with ui.element("div").classes("m-plan-u"):
             ui.label("Noch kein Raumbuch").classes("m-name")
-            ui.label("Unter „Raumbuch“ → „Kalkulationsmappe einlesen“ die Excel-Kalkulationsmappe wählen (Blätter "
-                     "„<Gebäude> R“ und „Raumgruppen_Bezeichnungen“). Danach lassen sich Tickets und Reklamationen je "
-                     "Raum anlegen und die Kosten rechnen.").classes("m-zweite").style("white-space:normal")
-            knopf("Zum Raumbuch", lambda: a.oeffnen("gebaeudereinigung", ansicht="raumbuch"), "primaer", "")
+            ui.label("Oben „Raumbuch einlesen (Kalkulationsmappe)“ anklicken und die Excel-Kalkulationsmappe wählen "
+                     "(Blätter „<Gebäude> R“ und „Raumgruppen_Bezeichnungen“). Danach lassen sich Tickets und "
+                     "Reklamationen je Raum anlegen und die Kosten rechnen.").classes("m-zweite").style("white-space:normal")
     with ui.element("div").classes("m-zweispaltig").style("align-items:start;gap:24px"):
         with ui.element("div"):
             ui.label("Reklamationen – nächste Fristen").classes("m-abschnitt")
@@ -174,7 +174,7 @@ def _raumbuch(a) -> None:
     alle = [r for r in rb["raeume"] if r["standort"] in sts]
     f = getattr(a, "gr_rfilter", {"rg": "", "geb": "", "status": "", "text": "", "seite": 1})
     if not rb["raeume"]:
-        leer("Noch kein Raumbuch eingelesen – oben „Kalkulationsmappe einlesen“.")
+        leer("Noch kein Raumbuch eingelesen – oben „Raumbuch einlesen (Kalkulationsmappe)“ anklicken.")
         return
     if rb.get("importiert"):
         ui.label(f"Eingelesen am {_tag(rb['importiert'])} · {len(rb['raeume'])} Räume insgesamt").classes("m-zweite")

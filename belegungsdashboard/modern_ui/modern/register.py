@@ -19,7 +19,7 @@ NAV = [
     ("daten", "Daten einlesen", "upload_file", "Verwaltung"),
     ("inventar", "Inventar", "inventory_2", "Zimmer & Haus"),
     ("einstellungen", "Verwaltung", "settings", "Verwaltung"),
-    ("hilfsmittel", "Hilfsmittel", "accessible", "Hilfsmittel"),                  # 1.92: eigenes Programm
+    ("hilfsmittel", "Hilfsmittel", "medical_services", "Hilfsmittel"),                  # 1.92: eigenes Programm
     ("gebaeudereinigung", "Gebäudereinigung", "apartment", "Gebäudereinigung"),  # 1.95: eigenes Programm
     ("steuerung", "Renovierung & Budget", "query_stats", "Planung"),     # selten genutzt – ganz unten, abgesetzt
 ]

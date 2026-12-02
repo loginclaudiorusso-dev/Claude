@@ -270,6 +270,23 @@ def _menue(a, punkte: list[mb.Punkt]) -> None:
                 ui.label(q.text)
 
 
+def _app_rahmen(a, modul: str, name: str) -> None:
+    """1.96: Programmfarbe (Klasse am body) und Fenstertitel – wie beim Wechsel von Word zu Excel."""
+    import json
+
+    body = getattr(a, "body", None)
+    if body is not None and getattr(a, "_app_klasse", None) != f"app-{modul or 'innternat'}":
+        if getattr(a, "_app_klasse", None):
+            body.classes(remove=a._app_klasse)
+        a._app_klasse = f"app-{modul or 'innternat'}"
+        body.classes(add=a._app_klasse)
+        titel = name if modul else f"INNternat – {standort_kern.aktiv().name}"
+        try:
+            ui.run_javascript(f"document.title = {json.dumps(titel)}")
+        except Exception:                                   # noqa: BLE001 – Titel ist Zusatz
+            pass
+
+
 def programme_sichtbar(bereich) -> list[tuple]:
     """1.92: Welche Programme jemand öffnen kann – INNternat immer, Hilfsmittel mit dem Bereich Operativ."""
     return [p for p in mb.PROGRAMME if not p[0] or "operativ" in bereich]
@@ -596,11 +613,17 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                     k.on("click", lambda z=ziel: ausfuehren(a, z))
             from . import icon_kern
 
-            if uri := icon_kern.data_uri():           # 1.51.1: eigenes Logo vor dem Namen
-                ui.html(f'<img class="m-ob-logo" src="{uri}" alt="">')
-            ui.label("INNternat").classes("m-ob-app")
-            if modul:                                     # 1.92: welches Programm gerade offen ist
-                ui.label("› " + next(t for k, t, *_r in mb.PROGRAMME if k == modul)).classes("m-ob-app m-ob-modul")
+            prog = next((p for p in mb.PROGRAMME if p[0] == modul), mb.PROGRAMME[0])
+            if modul:                                     # 1.96: eigenes Programm wie Word/Excel – eigener Name, Symbol
+                from . import symbole
+
+                ui.html(symbole.html(prog[2], gross=False, klasse="m-ob-appsym"), sanitize=False)
+                ui.label(prog[1]).classes("m-ob-app")
+            else:
+                if uri := icon_kern.data_uri():           # 1.51.1: eigenes Logo vor dem Namen
+                    ui.html(f'<img class="m-ob-logo" src="{uri}" alt="">')
+                ui.label("INNternat").classes("m-ob-app")
+            _app_rahmen(a, modul, prog[1])
             st = ui.element("button").classes("m-ob-tk breit m-ob-standort")    # Standort nur hier (Regel 2)
             attr(st, title="Standort wechseln")
             with st:
@@ -608,6 +631,8 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                 ui.label(s.name)
                 ui.icon("expand_more").classes("m-ob-pfeil-hell")
             st.on("click", lambda: ausfuehren(a, mb.A("standort")))
+            if modul == "gebaeudereinigung":              # gilt für alle Standorte – kein Standortwechsel
+                st.set_visibility(False)
             such = ui.element("button").classes("m-ob-suche")
             attr(such, title="Suchen (Strg+K)")
             with such:
@@ -615,6 +640,8 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                 ui.label("Suchen oder Befehl: Name, Zimmer, „drucken“ …")
                 ui.label("Strg+K").classes("m-ob-taste")
             such.on("click", a.suchen)
+            if modul:                                     # Suche, Chat, Glocke gehören zu INNternat
+                such.set_visibility(False)
             ui.element("div").style("flex:1")
             _programme(a, modul, bereich)                 # 1.92: Programme (Reinigung, Hilfsmittel)
             chat = getattr(a, "chat", None) or {}        # 1.43: Chat – immer erreichbar, mit Zahl ungelesener Beiträge
@@ -628,6 +655,8 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                 if n_chat:
                     ui.label(str(n_chat)).classes("m-ob-zahl rot")
             cb.on("click", lambda: ausfuehren(a, mb.A("chat")))
+            if modul:
+                cb.set_visibility(False)
             # 0.68: Glocke (Neuigkeiten) und Hilfe in der Titelleiste – wie in Office
             glocke = ui.element("button").classes("m-ob-tk m-ob-glocke")
             attr(glocke, title=f"Neuigkeiten – {a.ungelesen} ungelesen (Meldungen, keine Aufgaben)" if a.ungelesen
@@ -637,6 +666,8 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                 if a.ungelesen:
                     ui.label(str(a.ungelesen)).classes("m-ob-zahl rot")
             glocke.on("click", lambda: ausfuehren(a, mb.A("neuigkeiten")))
+            if modul:
+                glocke.set_visibility(False)
             hilfe = ui.element("button").classes("m-ob-tk")
             attr(hilfe, title="Hilfe zu dieser Seite (F1)", aria_label="Hilfe")
             with hilfe:
@@ -646,7 +677,7 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
             datei = ui.element("button").classes("m-ob-datei")
             with datei:
                 ui.label("Datei")
-                _menue(a, mb.DATEI)
+                _menue(a, [q for q in mb.DATEI if q.ziel == mb.A("konto")] if modul else mb.DATEI)
             for r in alle:
                 if not mb.sichtbar(r, a.seite, _ansicht(a)):
                     continue
@@ -793,7 +824,16 @@ body.lay-office .m-inhalt { padding-bottom: 26px; }
 .m-ob-glocke { position: relative; }
 .m-ob-glocke .m-ob-zahl { top: 1px; right: -2px; }
 .m-ob-app { font-weight: 600; letter-spacing: .1px; white-space: nowrap; }
-.m-ob-modul { font-weight: 500; opacity: .85; margin-left: -4px; }                         /* 1.92 */
+/* 1.96: eigene Programme mit eigener Farbe (wie Word blau, Excel grün) */
+body.lay-office.app-hilfsmittel { --ob-titel: #4F3A7D; --ob-akzent: #6B4FA6; }
+body.lay-office.app-gebaeudereinigung { --ob-titel: #174A75; --ob-akzent: #2A6FB0; }
+body.lay-office.mod-dunkel.app-hilfsmittel { --ob-titel: #33264F; --ob-akzent: #B9A3E8; }
+body.lay-office.mod-dunkel.app-gebaeudereinigung { --ob-titel: #11324F; --ob-akzent: #8CC2F0; }
+body.app-hilfsmittel .m-inhalt, body.app-hilfsmittel .m-center { --akzent: #6B4FA6; }
+body.app-gebaeudereinigung .m-inhalt, body.app-gebaeudereinigung .m-center { --akzent: #2A6FB0; }
+body.mod-dunkel.app-hilfsmittel .m-inhalt, body.mod-dunkel.app-hilfsmittel .m-center { --akzent: #B9A3E8; }
+body.mod-dunkel.app-gebaeudereinigung .m-inhalt, body.mod-dunkel.app-gebaeudereinigung .m-center { --akzent: #8CC2F0; }
+.m-ob-appsym .m-sym, .m-ob-appsym { width: 22px; height: 22px; filter: brightness(0) invert(1); }
 .m-ob-prog { min-width: 300px; align-items: center; gap: 12px; padding: 8px 14px; }
 .m-ob-prog .m-sym { width: 28px; height: 28px; flex: none; }
 .m-ob-prog-titel { font-weight: 600; }
