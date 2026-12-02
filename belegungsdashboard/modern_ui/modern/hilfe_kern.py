@@ -29,7 +29,6 @@ SEITEN = {
     ]),
     "reinigung": ("Reinigung", "Was vor dem nächsten Einzug gereinigt werden muss.", [
         "Erledigtes abhaken – die Liste ist auf allen PCs gleich.",
-        "Eigenes Programm (über „Programme“ oben rechts) – zurück zum Internat: „Programme“ → INNternat.",
         "„Reinigungsvorschau“ zeigt die Last je Woche, „Facility-Checks“ die wiederkehrenden Prüfungen.",
     ]),
     "hilfsmittel": ("Hilfsmittel", "Eigenes Programm (über „Programme“ oben rechts): Geräte, Ausgabe, Rückgabe.", [

@@ -1,4 +1,4 @@
-"""1.92: Reinigung und Hilfsmittel als eigene Programme (über „Programme“); Hilfsmittelverwaltung mit Einzelgeräten.
+"""1.92/1.93: Hilfsmittel als eigenes Programm (Reinigung des Internats bleibt Registerkarte) (über „Programme“); Hilfsmittelverwaltung mit Einzelgeräten.
 Nur erfundene Namen."""
 
 import json
@@ -24,16 +24,17 @@ def ordner(monkeypatch, tmp_path):
 
 
 def test_programme_und_module():
-    assert [k for k, *_r in mb.PROGRAMME] == ["", "reinigung", "hilfsmittel"]
-    assert mb.modul_von("hilfsmittel") == "hilfsmittel" and mb.modul_von("reinigung") == "reinigung"
+    assert [k for k, *_r in mb.PROGRAMME] == ["", "hilfsmittel"]
+    assert mb.modul_von("hilfsmittel") == "hilfsmittel" and mb.modul_von("reinigung") == ""
     assert mb.modul_von("zimmer") == "" and mb.modul_von("heute") == ""
     rs = {r.key: r for r in mb.reiter(mbu._ansichten())}
-    assert rs["reinigung"].modul == "reinigung" and rs["hilfsmittel"].modul == "hilfsmittel"
-    assert all(not r.modul for k, r in rs.items() if k not in ("reinigung", "hilfsmittel"))
+    assert rs["reinigung"].modul == "" and rs["reinigung"].bereich == "operativ"      # 1.93: bleibt im INNternat
+    assert rs["hilfsmittel"].modul == "hilfsmittel"
+    assert all(not r.modul for k, r in rs.items() if k != "hilfsmittel")
     ziele = {z[1:3] for g in rs["hilfsmittel"].gruppen for p in g.punkte for z in [p.ziel] if z[0] == "seite"}
     assert ziele == {("hilfsmittel", "uebersicht"), ("hilfsmittel", "geraete"), ("hilfsmittel", "ausgaben"),
                      ("hilfsmittel", "bedarf")}
-    assert [p[0] for p in mbu.programme_sichtbar({"operativ"})] == ["", "reinigung", "hilfsmittel"]
+    assert [p[0] for p in mbu.programme_sichtbar({"operativ"})] == ["", "hilfsmittel"]
     assert [p[0] for p in mbu.programme_sichtbar({"strategisch"})] == [""]          # nur Steuerung: kein Knopf
 
 

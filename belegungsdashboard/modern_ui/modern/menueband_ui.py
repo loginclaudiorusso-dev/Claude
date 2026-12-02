@@ -261,7 +261,7 @@ def _menue(a, punkte: list[mb.Punkt]) -> None:
 
 
 def programme_sichtbar(bereich) -> list[tuple]:
-    """1.92: Welche Programme jemand öffnen kann – INNternat immer, Reinigung/Hilfsmittel mit dem Bereich Operativ."""
+    """1.92: Welche Programme jemand öffnen kann – INNternat immer, Hilfsmittel mit dem Bereich Operativ."""
     return [p for p in mb.PROGRAMME if not p[0] or "operativ" in bereich]
 
 
@@ -270,7 +270,7 @@ def _programme(a, modul: str, bereich) -> None:
     if len(progs) < 2:
         return
     b = ui.element("button").classes("m-ob-tk breit m-ob-programme" + (" an" if modul else ""))
-    attr(b, title="Programme: INNternat, Reinigung, Hilfsmittel", aria_label="Programme")
+    attr(b, title="Programme: INNternat, Hilfsmittel", aria_label="Programme")
     with b:
         ui.icon("apps")
         ui.label("Programme")

@@ -44,11 +44,9 @@ class Reiter:
 
 # 1.92: eigenständige Programme – über „Programme“ oben rechts. (Schlüssel, Titel, Symbol, Startseite, -ansicht, Text)
 PROGRAMME = [("", "INNternat", "p:uebersicht", "heute", None, "Internat: Anreisen, Zimmer, Belegung, Steuerung"),
-             ("reinigung", "Reinigung", "p:reiter_reinigung", "reinigung", "liste",
-              "Reinigungsliste, Vorschau, Facility-Checks"),
              ("hilfsmittel", "Hilfsmittel", "p:reiter_hilfsmittel", "hilfsmittel", "uebersicht",
               "Geräte, Ausgabe und Rückgabe, Aufbereitung, Prüfungen, Reservierungen")]
-MODUL_SEITEN = {"reinigung": "reinigung", "hilfsmittel": "hilfsmittel"}
+MODUL_SEITEN = {"hilfsmittel": "hilfsmittel"}       # 1.93: Reinigung des Internats wieder Registerkarte im INNternat
 
 
 def modul_von(seite: str) -> str:
@@ -367,7 +365,7 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                  p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
                                    "Wie viel in den nächsten 6 Wochen zu reinigen ist")]),
             Gruppe("Prüfgänge", [p("Facility-Checks", "facility", S("reinigung", "facility"), "Prüfgänge im Haus")]),
-        ], symbol="p:reiter_reinigung", bereich="operativ", modul="reinigung"),
+        ], symbol="p:reiter_reinigung", bereich="operativ"),          # 1.93: Internats-Reinigung bleibt im INNternat
         Reiter("hilfsmittel", "Hilfsmittel", [                                                 # 1.92: eigenes Programm
             Gruppe("Hilfsmittel", [p("Start", "hilfsmittel", S("hilfsmittel", "uebersicht"),
                                      "Was zu tun ist: überfällig, Bedarf, Aufbereitung, Prüfungen – verfügbar je Art"),
