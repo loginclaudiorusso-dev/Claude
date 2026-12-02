@@ -66,6 +66,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_abwesend_auswahl_v185.py` – 1.85 – Namensauswahl für Abwesenheit (eine Zeile je Person), Abwesenheit ohne neue Belegung, „Person hinzufügen“ warnt bei gleichem/ähnlichem Namen, „trotzdem“ möglich
 - `test_qr_nummer_rueckmeldung_v186.py` – 1.86 – Laufende Nummer (fest, nachnummeriert), Kontakt aus Mail und Excel, Stand und offene Rückmeldung, Rückmelde-Text ohne Namen, Aushang/Zettel ohne Freitext, Vermerk
 - `test_zimmerkosten_v187.py` – 1.87 – Häuser aus Stammdaten, kalkulatorische Rechnung von Hand nachgerechnet, Zinsen/Gemeinkosten/feste Auslastung/Unterdeckung, bilanziell (voll abgeschrieben, unbekannt), Speichern und Prüfung; 1.88 Möbel über 8 Jahre und Amortisation
+- `test_programme_extern_v194.py` – 1.94 – Pfad zur Gebäudereinigung je PC/für alle, Prüfung der Endung, Start im Ordner der Datei
 - `test_programme_hilfsmittel_v192.py` – 1.92/1.93 – Reinigung bleibt Registerkarte, Programme/Module im Menüband, Geräte mit Inventarnummer, Ausgabe (automatisch/bestimmt), Rückgabe mit Aufbereitung, Zustände, Prüfung, Reservierung, Beleg, CSV, Umwandlung des alten Bestands
 - `test_verwaltung_laden_v191.py` – 1.91 – Verwaltung nur für Administration/Datenpflege, Vorlage Mitarbeiter ohne Daten/Einstellungen, Laden nacheinander
 - `test_rollen_bereiche_v190.py` – 1.90 – Bereiche über Rechte (kein Umschalter), Vorlagen, Reiter „Belegung“ und „Steuerung“, Feiertage/Mieter operativ, Planung entfällt

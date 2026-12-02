@@ -7,7 +7,7 @@ from __future__ import annotations
 from nicegui import ui
 
 from . import __version__, menueband as mb, standort_kern
-from .ui_bausteine import attr
+from .ui_bausteine import attr, knopf
 
 LAYOUT = "office"
 
@@ -266,11 +266,11 @@ def programme_sichtbar(bereich) -> list[tuple]:
 
 
 def _programme(a, modul: str, bereich) -> None:
+    from . import programme_kern as pk
+
     progs = programme_sichtbar(bereich)
-    if len(progs) < 2:
-        return
     b = ui.element("button").classes("m-ob-tk breit m-ob-programme" + (" an" if modul else ""))
-    attr(b, title="Programme: INNternat, Hilfsmittel", aria_label="Programme")
+    attr(b, title="Programme: INNternat, Hilfsmittel, Gebäudereinigung", aria_label="Programme")
     with b:
         ui.icon("apps")
         ui.label("Programme")
@@ -285,6 +285,76 @@ def _programme(a, modul: str, bereich) -> None:
                     with ui.element("div"):
                         ui.label(titel).classes("m-ob-prog-titel")
                         ui.label(text).classes("m-ob-prog-text")
+            ui.separator()                                  # 1.94: eigenständige Programme außerhalb von INNternat
+            for key, (titel, text) in pk.EXTERN.items():
+                with ui.menu_item(on_click=lambda k=key: programm_starten(a, k)).classes("m-ob-mpunkt m-ob-prog"):
+                    ui.icon("open_in_new").classes("m-ob-prog-icon")
+                    with ui.element("div"):
+                        ui.label(titel).classes("m-ob-prog-titel")
+                        ui.label(text).classes("m-ob-prog-text")
+            with ui.menu_item(on_click=lambda: programm_pfade(a)).classes("m-ob-mpunkt"):
+                ui.icon("settings")
+                ui.label("Programmpfade einstellen …")
+
+
+async def programm_starten(a, key: str) -> None:
+    """1.94: externes Programm starten – ohne hinterlegten Pfad erst den Pfad erfragen."""
+    from nicegui import run
+
+    from . import programme_kern as pk
+
+    if not (await run.io_bound(pk.pfad, key))[0]:
+        await programm_pfade(a, key)
+        return
+    try:
+        a.toast(await run.io_bound(pk.starten, key), rueck=False)
+    except ValueError as exc:
+        a.toast(str(exc), fehler=True)
+
+
+async def programm_pfade(a, nur: str = "") -> None:
+    from nicegui import run
+
+    from . import programme_kern as pk
+    from . import rechte_kern
+
+    jetzt = {k: await run.io_bound(pk.pfad, k) for k in pk.EXTERN}
+    alle_erlaubt = rechte_kern.verwaltung_sichtbar()
+
+    def bauen():
+        ui.label("Eigenständige Programme, die über „Programme“ gestartet werden. Pfad zur Programmdatei (.exe, .bat, "
+                 ".cmd oder Verknüpfung) eintragen – im Explorer: Datei mit Umschalt + Rechtsklick → „Als Pfad "
+                 "kopieren“. Gestartet wird im Ordner der Datei.").classes("m-ptext")
+        felder = {}
+        for key, (titel, _t) in pk.EXTERN.items():
+            if nur and key != nur:
+                continue
+            p, her = jetzt[key]
+            felder[key] = ui.input(f"{titel} – Programmdatei", value=p).classes("m-feld").props(
+                "dense outlined dark clearable")
+            if her:
+                ui.label("gilt für " + ("diesen PC" if her == "PC" else "alle PCs")).classes("m-zweite")
+        alle = ui.checkbox("Für alle PCs speichern (Netzwerkpfad, z. B. I:\\…)", value=False)
+        if not alle_erlaubt:
+            alle.set_visibility(False)
+        ui.label("Liegt das Programm im eigenen Ordner (z. B. Dokumente), nur für diesen PC speichern – die anderen PCs "
+                 "brauchen einen Pfad, den sie auch erreichen.").classes("m-zweite").style("white-space:normal")
+
+        async def speichern(starten: bool = False):
+            try:
+                for key, f in felder.items():
+                    a.toast(await run.io_bound(pk.setzen, key, f.value or "", bool(alle.value)), rueck=False)
+            except ValueError as exc:
+                a.toast(str(exc), fehler=True)
+                return
+            a.panel_zu()
+            if starten and nur:
+                await programm_starten(a, nur)
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Speichern und starten" if nur else "Speichern", lambda: speichern(True), "primaer", "save")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Programmpfade", bauen)
 
 
 def _menue_an(a, q: mb.Punkt) -> bool:
@@ -714,6 +784,7 @@ body.lay-office .m-inhalt { padding-bottom: 26px; }
 .m-ob-prog .m-sym { width: 28px; height: 28px; flex: none; }
 .m-ob-prog-titel { font-weight: 600; }
 .m-ob-prog-text { font-size: 12px; opacity: .75; white-space: normal; }
+.m-ob-prog-icon { width: 28px; font-size: 22px; flex: none; text-align: center; }
 .m-ob-logo { height: 24px; width: 24px; object-fit: contain; background: #fff; border-radius: 5px; padding: 1px;
   margin-left: 4px; flex: none; }
 .m-ob-suche { display: inline-flex; align-items: center; gap: 8px; height: 28px; width: min(460px, 40vw); margin-left: 14px;

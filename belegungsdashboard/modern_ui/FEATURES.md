@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 1.93)
+# INNternat – Feature-Liste (neue Oberfläche, Version 1.94)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -322,3 +322,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Verwaltung nur für Administration/Datenpflege; Ladevorgänge nacheinander statt gleichzeitig, Prognose-Vorladen verzögert (1.91)
 - „Programme“ oben rechts: Reinigung und Hilfsmittel als eigenständige Programme; Hilfsmittelverwaltung mit Inventarnummern, Ausgabe/Rückgabe, Aufbereitung, Prüfungen, Reservierungen, Ausgabebeleg, CSV (1.92)
 - Reinigung des Internats wieder als Registerkarte im INNternat; „Programme“: INNternat und Hilfsmittel (1.93)
+- Gebäudereinigung (gesamt) als externes Programm unter „Programme“ starten; Pfad je PC oder für alle PCs einstellbar (1.94)
