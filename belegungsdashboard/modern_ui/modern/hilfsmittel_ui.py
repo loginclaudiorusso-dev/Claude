@@ -1,125 +1,521 @@
-"""1.89: Registerkarte „Hilfsmittel“ – Bedarf, Ausgegeben, Bestand (Seitenfenster)."""
+"""1.92: Programm „Hilfsmittel“ (über *Programme* oben rechts) – Übersicht, Geräte, Ausgaben, Bedarf & Reservierungen.
+Daten und Regeln: ``hilfsmittel_kern``."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from nicegui import run, ui
 
 from . import hilfsmittel_kern as hk
-from .ui_bausteine import knopf, leer
+from .ui_bausteine import attr, kennzahlen, knopf, leer, segmente
+
+ANSICHTEN = {"uebersicht": "Start", "geraete": "Geräte", "ausgaben": "Ausgaben", "bedarf": "Bedarf & Reservierungen"}
+PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
+FARBE = {"verfuegbar": "ok", "ausgegeben": "blau", "aufbereitung": "warn", "defekt": "krit", "ausgesondert": ""}
+
+
+def _datum(wert) -> date | None:
+    try:
+        return date.fromisoformat(str(wert)) if wert else None
+    except ValueError:
+        return None
+
+
+def _d(s: str) -> str:
+    x = _datum(s)
+    return f"{x:%d.%m.%Y}" if x else "–"
 
 
 def _kurz(z: str) -> str:
     from .kern import kurz
 
-    return kurz(z) if z else "ohne Zimmer"
+    return kurz(z) if z else ""
 
 
-async def bedarf_panel(a, tage: int = 14) -> None:
-    liste = await run.io_bound(hk.bedarf, a.stand, a.heute, tage)
-    frei = await run.io_bound(hk.verfuegbar)
+def _namen() -> list[str]:
+    """Namen aus der Anreiseliste (alle – auch Pendler) als Vorschläge; freie Eingabe bleibt möglich."""
+    try:
+        from belegung import anreiseliste
 
-    def bauen():
-        ui.label(f"Wer im Haus ist oder in den nächsten {tage} Tagen anreist und laut Anreiseliste ein Hilfsmittel "
-                 "braucht. „Ausgeben“ trägt es auf die Person ein (zurück bis zur Abreise).").classes("m-ptext")
-        if not liste:
-            leer("Kein Hilfsmittel-Bedarf in der Anreiseliste.")
-        for b in liste:
-            with ui.element("div").classes("m-strittig" if b.fehlt else "m-plan-u"):
-                ui.label(f"{b.name} · {_kurz(b.zimmer)}").classes("m-name")
-                ui.label(("im Haus" if b.im_haus else f"Anreise {b.anreise:%d.%m.%Y}")
-                         + (f" · Abreise {b.abreise:%d.%m.%Y}" if b.abreise else "") + f" · „{b.text}“").classes(
-                    "m-zweite").style("white-space:normal")
-                with ui.element("div").classes("m-paktionen"):
-                    for art in b.arten:
-                        if art in b.ausgegeben:
-                            ui.label(f"✓ {art} ausgegeben").classes("m-pille ok")
-                            continue
-                        f = frei.get(art, (0, 0, 0))[2]
-
-                        async def los(art=art, b=b):
-                            if await a.aendern(hk.ausgeben, art, b.name, b.zimmer, a.heute, b.abreise):
-                                await bedarf_panel(a, tage)
-                        knopf(f"{art} ausgeben ({f} frei)", los, "primaer" if f > 0 else "", "volunteer_activism",
-                              "Auf die Person eintragen" + ("" if f > 0 else " – laut Bestand keins frei"))
-        with ui.element("div").classes("m-paktionen"):
-            knopf("Ausgegeben", lambda: ausgaben_panel(a), "leise", "list")
-            knopf("Bestand", lambda: bestand_panel(a), "leise", "inventory_2")
-
-    a.panel(f"Hilfsmittel – Bedarf ({sum(1 for b in liste if b.fehlt)} offen)", bauen, breit=True)
+        personen, _ = anreiseliste.laden()
+        return sorted({p.name for p in personen if p.name}, key=str.lower)
+    except Exception:                                     # noqa: BLE001 – Vorschläge sind Komfort
+        return []
 
 
-async def ausgaben_panel(a, nur_offen: bool = True) -> None:
-    alle = await run.io_bound(hk.ausgaben)
+# ---- Seite ----------------------------------------------------------------------------------------------------------
 
-    def bauen():
-        sw = ui.switch("nur noch nicht zurück", value=nur_offen).props("dense color=primary")
-        sw.on_value_change(lambda e: ausgaben_panel(a, bool(e.value)))
-        zeigen = [x for x in alle if x.offen or not nur_offen]
+def daten(a) -> None:
+    d = hk.laden()
+    a.daten = {"d": d, "kz": hk.kennzahlen(a.heute, d), "verf": hk.verfuegbar(d),
+               "bedarf": hk.bedarf(a.stand, a.heute, 14, d=d) if a.stand is not None else []}
+
+
+def zeichnen(a) -> None:
+    ansicht = a.ansicht_von("hilfsmittel", "uebersicht")
+    with a.werkzeuge:
+        segmente(ANSICHTEN, ansicht, lambda v: a.oeffnen("hilfsmittel", ansicht=v), ansicht=True)
+        if ansicht == "geraete":
+            knopf("Neues Gerät", lambda: geraet_panel(a, None), "primaer", "add")
+            knopf("Als CSV speichern", lambda: csv_speichern(a), "", "download")
+        elif ansicht == "ausgaben":
+            knopf("Ausgeben", lambda: ausgabe_panel(a), "primaer", "volunteer_activism")
+        elif ansicht == "bedarf":
+            knopf("Neue Reservierung", lambda: anfrage_panel(a), "primaer", "event_available")
+    with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
+        {"uebersicht": _uebersicht, "geraete": _geraete, "ausgaben": _ausgaben, "bedarf": _bedarf}.get(
+            ansicht, _uebersicht)(a)
+
+
+def _uebersicht(a) -> None:
+    kz, d = a.daten["kz"], a.daten["d"]
+    kennzahlen([("verfuegbar", kz["verfuegbar"], "verfügbar", "ok"), ("ausgegeben", kz["ausgegeben"], "ausgegeben", "blau"),
+                ("aufbereitung", kz["aufbereitung"], "in Aufbereitung", "warn" if kz["aufbereitung"] else "neutral"),
+                ("ueberfaellig", kz["ueberfaellig"], "überfällig", "krit" if kz["ueberfaellig"] else "neutral"),
+                ("pruefung", kz["pruefung"], "Prüfung fällig", "warn" if kz["pruefung"] else "neutral"),
+                ("reservierungen", kz["reservierungen"], "Reservierungen", "akzent")],
+               bei_klick=lambda k: a.oeffnen("hilfsmittel", ansicht={"verfuegbar": "geraete", "aufbereitung": "geraete",
+                                                                        "pruefung": "geraete", "reservierungen": "bedarf"
+                                                                        }.get(k, "ausgaben")))
+    with ui.element("div").classes("m-zweispaltig").style("align-items:start;gap:24px"):
+        with ui.element("div"):
+            ui.label("Zu tun").classes("m-abschnitt")
+            leer_ = True
+            for x in hk.ueberfaellig(a.heute, d):
+                leer_ = False
+                _zeile(a, f"Überfällig: {x.art} bei {x.name}", f"zurück bis {_d(x.bis)}" + (
+                    f" · {_kurz(x.zimmer)}" if x.zimmer else ""), "krit", "Zurück erhalten",
+                    lambda x=x: rueckgabe_panel(a, x))
+            for b in a.daten["bedarf"]:
+                if b.fehlt and b.anreise <= a.heute + timedelta(days=7):
+                    leer_ = False
+                    _zeile(a, f"{', '.join(b.fehlt)} für {b.name}",
+                           ("im Haus" if b.im_haus else f"Anreise {b.anreise:%d.%m.}") + (
+                               f" · {_kurz(b.zimmer)}" if b.zimmer else "") + " · laut Anreiseliste", "warn", "Ausgeben",
+                           lambda b=b: ausgabe_panel(a, b.fehlt[0], b.name, b.zimmer, b.abreise, "Internat"))
+            for f in hk.anfragen(d):
+                if f.offen and (_datum(f.ab) or a.heute) <= a.heute + timedelta(days=7):
+                    leer_ = False
+                    _zeile(a, f"Reserviert: {f.art} für {f.name}", f"ab {_d(f.ab)} · {f.gruppe}", "akzent", "Ausgeben",
+                           lambda f=f: ausgabe_panel(a, f.art, f.name, f.zimmer, _datum(f.bis), f.gruppe, f.id))
+            o = hk.offen_je_geraet(d)
+            for g in hk.geraete(d):
+                if hk.status(g, o) == "aufbereitung":
+                    leer_ = False
+                    _zeile(a, f"{g.nr} {g.art} aufbereiten", "nach der Rückgabe reinigen/desinfizieren", "warn",
+                           "Aufbereitet", lambda g=g: _zustand(a, g.id, "verfuegbar"))
+            for g in hk.pruefung_faellig(a.heute, d):
+                leer_ = False
+                _zeile(a, f"Prüfung {g.nr} {g.art}", f"fällig {_d(g.pruef_bis)}", "warn", "Geprüft",
+                       lambda g=g: pruefung_panel(a, g))
+            if leer_:
+                leer("Nichts zu tun – alles ausgegeben, zurück und geprüft.")
+        with ui.element("div"):
+            ui.label("Verfügbar je Art").classes("m-abschnitt")
+            sp = "minmax(150px,1fr) 70px 80px 80px"
+            with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+                for t in ("Hilfsmittel", "Bestand", "ausgegeben", "verfügbar"):
+                    ui.label(t)
+            for art, (bestand, aus, verf) in a.daten["verf"].items():
+                if not bestand and not aus:
+                    continue
+                with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+                    ui.label(art).classes("m-name")
+                    ui.label(str(bestand)).classes("m-mono")
+                    ui.label(str(aus)).classes("m-mono")
+                    ui.label(str(verf)).classes("m-mono" + (" m-warn" if verf <= 0 else ""))
+            if not any(b or x for b, x, _v in a.daten["verf"].values()):
+                leer("Noch keine Geräte – unter „Geräte“ → „Neues Gerät“ anlegen.")
+
+
+def _zeile(a, titel: str, zweite: str, farbe: str, knopf_text: str, aktion) -> None:
+    with ui.element("div").classes("m-mzeile").style("grid-template-columns:1fr auto"):
+        with ui.element("div"):
+            ui.label(titel).classes("m-name" + (" m-warn" if farbe == "krit" else ""))
+            ui.label(zweite).classes("m-zweite")
+        knopf(knopf_text, aktion, "primaer" if farbe in ("krit", "warn") else "", "")
+
+
+async def _zustand(a, gid: str, zustand: str) -> None:
+    await a.aendern_leicht(hk.zustand_setzen, gid, zustand)
+
+
+def _geraete(a) -> None:
+    d = a.daten["d"]
+    o = hk.offen_je_geraet(d)
+    filt = getattr(a, "hm_filter", {"art": "", "zustand": "", "text": ""})
+    gs = hk.geraete(d)
+    arten = sorted({g.art for g in gs})
+    with ui.element("div").style("display:grid;grid-template-columns:220px 240px minmax(200px,320px);gap:10px;"
+                                 "margin-bottom:8px"):
+        art = ui.select({"": "alle Arten", **{x: x for x in arten}}, value=filt["art"] if filt["art"] in arten else "",
+                        label="Art").classes("m-feld").props(PROP)
+        zst = ui.select({"": "alle (ohne ausgesondert)", **hk.ZUSTAENDE, "pruefung": "Prüfung fällig"},
+                        value=filt["zustand"], label="Zustand").classes("m-feld").props(PROP)
+        such = ui.input("Nr., Bezeichnung, Ort, Name", value=filt["text"]).classes("m-feld").props(
+            "dense outlined dark clearable debounce=300")
+
+    def neu():
+        a.hm_filter = {"art": art.value or "", "zustand": zst.value or "", "text": such.value or ""}
+        liste.refresh()
+    for el in (art, zst, such):
+        el.on_value_change(lambda _e: neu())
+
+    @ui.refreshable
+    def liste():
+        f = getattr(a, "hm_filter", filt)
+        t = (f["text"] or "").lower()
+        zeigen = []
+        for g in sorted(gs, key=lambda g: g.nr):
+            s = hk.status(g, o)
+            if f["art"] and g.art != f["art"]:
+                continue
+            if f["zustand"] == "pruefung":
+                if not g.pruefung_faellig(a.heute):
+                    continue
+            elif f["zustand"] and s != f["zustand"]:
+                continue
+            elif not f["zustand"] and s == "ausgesondert":
+                continue
+            wer = o[g.id].name if g.id in o else ""
+            if t and t not in " ".join((g.nr, g.art, g.bezeichnung, g.ort, wer)).lower():
+                continue
+            zeigen.append((g, s, wer))
+        if not gs:
+            leer("Noch keine Geräte – „Neues Gerät“ legt eins (oder gleich mehrere) an.")
+            return
         if not zeigen:
-            leer("Keine Hilfsmittel ausgegeben.")
-        for x in sorted(zeigen, key=lambda x: (not x.ueberfaellig(a.heute), x.aus), reverse=False):
-            with ui.element("div").classes("m-mzeile").style("grid-template-columns:1fr auto"):
-                with ui.element("div"):
-                    ui.label(f"{x.art} · {x.name} · {_kurz(x.zimmer)}").classes("m-name")
-                    t = f"seit {date.fromisoformat(x.aus):%d.%m.%Y}" if x.aus else ""
-                    if x.bis:
-                        t += f" · zurück bis {date.fromisoformat(x.bis):%d.%m.%Y}"
-                    if x.zurueck:
-                        t += f" · zurück am {date.fromisoformat(x.zurueck):%d.%m.%Y}"
-                    ui.label(t + (" · überfällig" if x.ueberfaellig(a.heute) else "")).classes(
-                        "m-zweite" + (" m-warn" if x.ueberfaellig(a.heute) else ""))
+            leer("Kein Gerät passt zum Filter.")
+            return
+        sp = "90px minmax(130px,1fr) minmax(130px,1fr) 120px 130px minmax(140px,1fr) 110px"
+        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+            for x in ("Nr.", "Art", "Bezeichnung", "Lagerort", "Zustand", "bei", "Prüfung"):
+                ui.label(x)
+        for g, s, wer in zeigen:
+            with ui.element("div").classes("m-raster m-zeile m-klickbar").style(f"grid-template-columns:{sp}") as z:
+                ui.label(g.nr).classes("m-mono m-link")
+                ui.label(g.art).classes("m-name")
+                ui.label(g.bezeichnung or "–").classes("m-zweite")
+                ui.label(g.ort or "–").classes("m-zweite")
+                ui.label(hk.ZUSTAENDE.get(s, s)).classes(f"m-pille {FARBE.get(s, '')}")
+                ui.label(wer or "–").classes("m-zweite")
+                ui.label(_d(g.pruef_bis)).classes("m-mono" + (" m-warn" if g.pruefung_faellig(a.heute) else ""))
+            attr(z, title="Gerät öffnen: ändern, ausgeben, Zustand, Verlauf")
+            z.on("click", lambda g=g: geraet_panel(a, g))
+        ui.label(f"{len(zeigen)} von {len(gs)} Geräten").classes("m-zweite").style("margin-top:6px")
+    liste()
+
+
+def _ausgaben(a) -> None:
+    d = a.daten["d"]
+    nur = getattr(a, "hm_nur_offen", True)
+    sw = ui.switch("nur noch nicht zurück", value=nur).props("dense color=primary")
+
+    async def umschalten(e):
+        a.hm_nur_offen = bool(e.value)
+        await a.laden(voll=False)
+    sw.on_value_change(umschalten)
+    nrs = {g.id: g.nr for g in hk.geraete(d)}
+    zeigen = [x for x in hk.ausgaben(d) if x.offen or not nur]
+    if not zeigen:
+        leer("Keine Hilfsmittel ausgegeben." if nur else "Noch keine Ausgaben.")
+        return
+    sp = "minmax(160px,1.2fr) 90px minmax(160px,1.3fr) 110px 100px 110px auto"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+        for t in ("Hilfsmittel", "Nr.", "an", "Gruppe", "seit", "zurück bis", ""):
+            ui.label(t)
+    for x in sorted(zeigen, key=lambda x: (not x.ueberfaellig(a.heute), not x.offen, x.bis or "9999", x.aus)):
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+            ui.label(x.art).classes("m-name")
+            ui.label(nrs.get(x.geraet, "–")).classes("m-mono")
+            ui.label(x.name + (f" · {_kurz(x.zimmer)}" if x.zimmer else "")).classes("m-zweite")
+            ui.label(x.gruppe).classes("m-zweite")
+            ui.label(_d(x.aus)).classes("m-mono")
+            if x.offen:
+                ui.label(_d(x.bis) + (" · überfällig" if x.ueberfaellig(a.heute) else "")).classes(
+                    "m-mono" + (" m-warn" if x.ueberfaellig(a.heute) else ""))
+            else:
+                ui.label(f"zurück {_d(x.zurueck)}").classes("m-zweite")
+            with ui.element("div").classes("m-paktionen").style("margin:0;flex-wrap:nowrap"):
                 if x.offen:
-                    async def zurueck(x=x):
-                        if await a.aendern(hk.zuruecknehmen, x.id, a.heute):
-                            await ausgaben_panel(a, nur_offen)
-                    knopf("Zurück erhalten", zurueck, "primaer", "keyboard_return")
-        ui.label("Von Hand ausgeben").classes("m-abschnitt")
-        art = ui.select(hk.ARTEN, value=hk.ARTEN[0], label="Hilfsmittel", new_value_mode="add-unique", with_input=True) \
-            .classes("m-feld").props('dense outlined dark options-dense popup-content-class="m-popup"')
-        from .haus_ui import _NameFeld, _zimmer_optionen
-
-        n = _NameFeld(a, "", "", None)
-        zim = ui.select(_zimmer_optionen(a), value="", label="Zimmer", with_input=True).classes("m-feld").props(
-            'dense outlined dark options-dense popup-content-class="m-popup"')
-        n.zim = zim
-
-        async def ausgeben():
-            if await a.aendern(hk.ausgeben, art.value or "", n.value or "", zim.value or "", a.heute):
-                await ausgaben_panel(a, nur_offen)
-        with ui.element("div").classes("m-paktionen"):
-            knopf("Ausgeben", ausgeben, "primaer", "volunteer_activism")
-            knopf("Bedarf", lambda: bedarf_panel(a), "leise", "assignment")
-
-    a.panel("Hilfsmittel – ausgegeben", bauen, breit=True)
+                    knopf("Zurück erhalten", lambda x=x: rueckgabe_panel(a, x), "primaer", "keyboard_return")
+                knopf("", lambda x=x: beleg(a, x.id), "leise", "print", "Ausgabebeleg zum Unterschreiben drucken")
 
 
-async def bestand_panel(a) -> None:
-    frei = await run.io_bound(hk.verfuegbar)
+def _bedarf(a) -> None:
+    d = a.daten["d"]
+    ui.label("Laut Anreiseliste (im Haus und nächste 14 Tage)").classes("m-abschnitt")
+    liste = a.daten["bedarf"]
+    if a.stand is None:
+        leer("Ohne geladenen Belegungsplan kein Bedarf aus der Anreiseliste.")
+    elif not liste:
+        leer("Kein Hilfsmittel-Bedarf in der Anreiseliste.")
+    for b in liste:
+        with ui.element("div").classes("m-strittig" if b.fehlt else "m-plan-u"):
+            ui.label(f"{b.name}" + (f" · {_kurz(b.zimmer)}" if b.zimmer else " · ohne Zimmer")).classes("m-name")
+            ui.label(("im Haus" if b.im_haus else f"Anreise {b.anreise:%d.%m.%Y}")
+                     + (f" · Abreise {b.abreise:%d.%m.%Y}" if b.abreise else "") + f" · „{b.text}“").classes(
+                "m-zweite").style("white-space:normal")
+            with ui.element("div").classes("m-paktionen"):
+                for art in b.arten:
+                    if art in b.ausgegeben:
+                        ui.label(f"✓ {art} ausgegeben").classes("m-pille ok")
+                    else:
+                        knopf(f"{art} ausgeben", lambda art=art, b=b: ausgabe_panel(a, art, b.name, b.zimmer, b.abreise,
+                                                                                     "Internat"), "primaer",
+                              "volunteer_activism")
+    ui.label("Reservierungen").classes("m-abschnitt")
+    offen = sorted((f for f in hk.anfragen(d) if f.offen), key=lambda f: f.ab)
+    if not offen:
+        leer("Keine offenen Reservierungen – „Neue Reservierung“ für Pendler, Mitarbeitende oder Gäste.")
+    for f in offen:
+        frei = a.daten["verf"].get(f.art, (0, 0, 0))[2]
+        with ui.element("div").classes("m-mzeile").style("grid-template-columns:1fr auto"):
+            with ui.element("div"):
+                ui.label(f"{f.art} für {f.name}").classes("m-name")
+                ui.label(f"ab {_d(f.ab)}" + (f" bis {_d(f.bis)}" if f.bis else "") + f" · {f.gruppe}"
+                         + (f" · {f.notiz}" if f.notiz else "") + f" · {frei} frei").classes(
+                    "m-zweite" + (" m-warn" if frei <= 0 else ""))
+            with ui.element("div").classes("m-paktionen").style("margin:0;flex-wrap:nowrap"):
+                knopf("Ausgeben", lambda f=f: ausgabe_panel(a, f.art, f.name, f.zimmer, _datum(f.bis), f.gruppe, f.id),
+                      "primaer", "volunteer_activism")
+
+                async def erledigt(f=f):
+                    await a.aendern_leicht(hk.anfrage_erledigen, f.id, a.heute)
+                knopf("Erledigt", erledigt, "leise", "check")
+
+
+# ---- Formulare ------------------------------------------------------------------------------------------------------
+
+async def ausgabe_panel(a, art: str = "", name: str = "", zimmer: str = "", bis: date | None = None,
+                        gruppe: str = "Internat", anfrage: str = "", geraet: str = "") -> None:
+    d = await run.io_bound(hk.laden)
+    namen = await run.io_bound(_namen)
+    gs = hk.geraete(d)
+    o = hk.offen_je_geraet(d)
+    arten = list(dict.fromkeys(hk.ARTEN + [g.art for g in gs]))
+    if geraet:
+        art = next((g.art for g in gs if g.id == geraet), art)
+    if not art:                                       # ohne Vorgabe: die erste Art, von der etwas frei ist
+        art = next((x for x in arten if any(g.art == x and hk.status(g, o) == "verfuegbar" for g in gs)), "")
 
     def bauen():
-        ui.label("Wie viele es von jedem Hilfsmittel im Lager gibt. Verfügbar = Bestand − ausgegeben.").classes("m-ptext")
-        sp = "minmax(180px,1fr) 120px 100px 100px"
-        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
-            for t in ("Hilfsmittel", "Bestand", "ausgegeben", "verfügbar"):
-                ui.label(t)
-        for art, (bestand, aus, verf) in frei.items():
-            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
-                ui.label(art).classes("m-name")
-                f = ui.number(value=bestand, min=0, step=1, format="%d").classes("m-feld").props(
-                    "dense outlined dark debounce=900").style("max-width:100px")
-                f.on_value_change(lambda e, art=art, alt=bestand: a.aendern(hk.bestand_setzen, art, int(e.value))
-                                  if e.value is not None and int(e.value) != alt else None)
-                ui.label(str(aus)).classes("m-mono")
-                ui.label(str(verf)).classes("m-mono" + (" m-warn" if verf <= 0 and bestand else ""))
-        neu_art = ui.input("Weitere Art (z. B. Badewannenlifter)").classes("m-feld").props("dense outlined dark")
+        ui.label("Gerät wählen oder „automatisch“ (das freie Gerät mit der niedrigsten Nummer). Ist keins frei, wird "
+                 "die Ausgabe trotzdem eingetragen – z. B. für ein Leihgerät.").classes("m-ptext")
+        a_ = ui.select(arten, value=art or arten[0], label="Hilfsmittel", new_value_mode="add-unique",
+                       with_input=True).classes("m-feld").props(PROP)
+        g_ = ui.select({"": "automatisch"}, label="Gerät", value="").classes("m-feld").props(PROP)
 
-        async def dazu():
-            if (neu_art.value or "").strip() and await a.aendern(hk.bestand_setzen, neu_art.value, 1):
-                await bestand_panel(a)
+        def geraete_zeigen():
+            fs = [g for g in gs if g.art == a_.value and hk.status(g, o) == "verfuegbar"]
+            opt = {"": f"automatisch ({len(fs)} frei)"}
+            opt.update({g.id: f"{g.nr}" + (f" · {g.bezeichnung}" if g.bezeichnung else "") + (f" · {g.ort}" if g.ort else "")
+                        for g in sorted(fs, key=lambda g: g.nr)})
+            g_.set_options(opt, value=geraet if geraet in opt else "")
+        a_.on_value_change(lambda _e: geraete_zeigen())
+        geraete_zeigen()
+        n_ = ui.select(namen, value=name or None, label="An (Name)", new_value_mode="add-unique", with_input=True,
+                       clearable=True).classes("m-feld").props(PROP)
+        if name and name not in namen:
+            n_.set_options([name] + namen, value=name)
+        with ui.element("div").classes("m-zweispaltig"):
+            gr = ui.select(hk.GRUPPEN, value=gruppe if gruppe in hk.GRUPPEN else "Internat", label="Gruppe").classes(
+                "m-feld").props(PROP)
+            zopt = {"": "– ohne Zimmer –"}
+            if a.stand is not None:
+                from .haus_ui import _zimmer_optionen
+
+                zopt = _zimmer_optionen(a)
+            zi = ui.select(zopt, value=zimmer if zimmer in zopt else "", label="Zimmer", with_input=True).classes(
+                "m-feld").props(PROP)
+        with ui.element("div").classes("m-zweispaltig"):
+            am = ui.input("Ausgegeben am", value=a.heute.isoformat()).classes("m-feld").props("dense outlined dark type=date")
+            bi = ui.input("Zurück bis (z. B. Abreise)", value=bis.isoformat() if bis else "").classes("m-feld").props(
+                "dense outlined dark type=date")
+        no = ui.input("Bemerkung").classes("m-feld").props("dense outlined dark")
+        drucken = ui.checkbox("Ausgabebeleg zum Unterschreiben drucken", value=False)
+
+        async def los():
+            if await a.aendern_leicht(hk.ausgeben, a_.value or "", n_.value or "", zi.value or "", _datum(am.value) or a.heute,
+                               _datum(bi.value), no.value or "", g_.value or "", gr.value or "Internat", anfrage):
+                if drucken.value:
+                    neu = await run.io_bound(hk.ausgaben)
+                    if neu:
+                        beleg(a, neu[-1].id)
+                a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
-            knopf("Art hinzufügen", dazu, "", "add")
-            knopf("Ausgegeben", lambda: ausgaben_panel(a), "leise", "list")
+            knopf("Ausgeben", los, "primaer", "volunteer_activism")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
 
-    a.panel("Hilfsmittel – Bestand", bauen, breit=True)
+    a.panel("Hilfsmittel ausgeben", bauen)
+
+
+def rueckgabe_panel(a, x: hk.Ausgabe) -> None:
+    def bauen():
+        ui.label(f"{x.art} von {x.name}" + (f" · {_kurz(x.zimmer)}" if x.zimmer else "")).classes("m-name")
+        ui.label(f"ausgegeben {_d(x.aus)}" + (f" · zurück bis {_d(x.bis)}" if x.bis else "")).classes("m-zweite")
+        am = ui.input("Zurück am", value=a.heute.isoformat()).classes("m-feld").props("dense outlined dark type=date")
+        z = ui.radio({"aufbereitung": "zur Aufbereitung (reinigen/desinfizieren)", "verfuegbar": "sofort wieder verfügbar",
+                      "defekt": "defekt"}, value="aufbereitung").props("dense")
+
+        async def los():
+            if await a.aendern_leicht(hk.zuruecknehmen, x.id, _datum(am.value) or a.heute, z.value):
+                a.panel_zu()
+        ui.label("Rückgabedatum ändern statt zurücknehmen:").classes("m-zweite").style("margin-top:12px")
+        bi = ui.input("Zurück bis", value=x.bis).classes("m-feld").props("dense outlined dark type=date")
+
+        async def verlaengern():
+            if await a.aendern_leicht(hk.verlaengern, x.id, _datum(bi.value)):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Zurück erhalten", los, "primaer", "keyboard_return")
+            knopf("Datum ändern", verlaengern, "", "event")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Rückgabe", bauen)
+
+
+async def geraet_panel(a, g: hk.Geraet | None) -> None:
+    d = await run.io_bound(hk.laden)
+    o = hk.offen_je_geraet(d)
+    arten = list(dict.fromkeys(hk.ARTEN + [x.art for x in hk.geraete(d)]))
+    orte = sorted({x.ort for x in hk.geraete(d) if x.ort})
+
+    def bauen():
+        s = hk.status(g, o) if g else ""
+        if g:
+            with ui.element("div").classes("m-paktionen").style("align-items:center"):
+                ui.label(g.nr).classes("m-titel m-mono")
+                ui.label(hk.ZUSTAENDE.get(s, s)).classes(f"m-pille {FARBE.get(s, '')}")
+            if g.id in o:
+                x = o[g.id]
+                ui.label(f"bei {x.name} seit {_d(x.aus)}" + (f", zurück bis {_d(x.bis)}" if x.bis else "")).classes(
+                    "m-zweite")
+        else:
+            ui.label("Die Inventarnummer (HM-…) wird vergeben. Bei mehreren gleichen Geräten die Anzahl angeben – jedes "
+                     "bekommt eine eigene Nummer.").classes("m-ptext")
+        art = ui.select(arten, value=g.art if g else arten[0], label="Art", new_value_mode="add-unique",
+                        with_input=True).classes("m-feld").props(PROP)
+        bez = ui.input("Bezeichnung / Modell", value=g.bezeichnung if g else "").classes("m-feld").props(
+            "dense outlined dark")
+        with ui.element("div").classes("m-zweispaltig"):
+            ort = ui.select(orte, value=(g.ort or None) if g else None, label="Lagerort", new_value_mode="add-unique",
+                            with_input=True, clearable=True).classes("m-feld").props(PROP)
+            pr = ui.input("Nächste Prüfung", value=g.pruef_bis if g else "").classes("m-feld").props(
+                "dense outlined dark type=date")
+        no = ui.input("Notiz", value=g.notiz if g else "").classes("m-feld").props("dense outlined dark")
+        anz = None
+        if not g:
+            anz = ui.number("Anzahl", value=1, min=1, max=200, step=1, format="%d").classes("m-feld").props(
+                "dense outlined dark").style("max-width:140px")
+
+        async def speichern():
+            if g:
+                ok = await a.aendern_leicht(hk.geraet_aendern, g.id, art.value or "", bez.value or "", ort.value or "",
+                                     _datum(pr.value), no.value or "")
+            else:
+                ok = await a.aendern_leicht(hk.geraet_anlegen, art.value or "", bez.value or "", ort.value or "",
+                                     _datum(pr.value), no.value or "", int(anz.value or 1), a.heute)
+            if ok:
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Speichern" if g else "Anlegen", speichern, "primaer", "save")
+            if g and s == "verfuegbar":
+                knopf("Ausgeben", lambda: ausgabe_panel(a, g.art, geraet=g.id), "", "volunteer_activism")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+        if not g:
+            return
+        ui.label("Zustand").classes("m-abschnitt")
+        with ui.element("div").classes("m-paktionen"):
+            async def setzen(z: str):
+                if await a.aendern_leicht(hk.zustand_setzen, g.id, z):
+                    a.panel_zu()
+            if g.id not in o:
+                for z, t, ic in (("verfuegbar", "Verfügbar / aufbereitet", "check_circle"),
+                                 ("aufbereitung", "Zur Aufbereitung", "sanitizer"), ("defekt", "Defekt", "build"),
+                                 ("ausgesondert", "Aussondern", "delete")):
+                    if z != g.zustand:
+                        knopf(t, lambda z=z: setzen(z), "leise", ic)
+            else:
+                ui.label("Ausgegeben – Zustand nach der Rückgabe.").classes("m-zweite")
+            knopf("Geprüft …", lambda: pruefung_panel(a, g), "leise", "fact_check")
+        ui.label("Verlauf").classes("m-abschnitt")
+        h = hk.historie(g.id, d)
+        if not h:
+            leer("Noch nie ausgegeben.")
+        for x in h:
+            ui.label(f"{_d(x.aus)} – {_d(x.zurueck) if x.zurueck else 'heute'}: {x.name} ({x.gruppe})"
+                     + (f" · zurück: {hk.ZUSTAENDE.get(x.rueck_zustand, x.rueck_zustand)}" if x.rueck_zustand else "")
+                     ).classes("m-zweite")
+
+    a.panel(f"Gerät {g.nr}" if g else "Neues Gerät", bauen)
+
+
+def pruefung_panel(a, g: hk.Geraet) -> None:
+    def bauen():
+        ui.label(f"{g.nr} {g.art}" + (f" · {g.bezeichnung}" if g.bezeichnung else "")).classes("m-name")
+        ui.label("Geprüft – wann ist die nächste Prüfung fällig?").classes("m-ptext")
+        naechste = ui.input("Nächste Prüfung", value=(a.heute + timedelta(days=365)).isoformat()).classes(
+            "m-feld").props("dense outlined dark type=date")
+
+        async def los():
+            if await a.aendern_leicht(hk.geprueft, g.id, _datum(naechste.value) or a.heute + timedelta(days=365)):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Speichern", los, "primaer", "save")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Prüfung eintragen", bauen)
+
+
+async def anfrage_panel(a) -> None:
+    d = await run.io_bound(hk.laden)
+    namen = await run.io_bound(_namen)
+    arten = list(dict.fromkeys(hk.ARTEN + [g.art for g in hk.geraete(d)]))
+
+    def bauen():
+        ui.label("Hilfsmittel für einen Termin vormerken – z. B. Pendler ab Montag, Gast für eine Woche. Erscheint "
+                 "unter „Zu tun“, sobald es in 7 Tagen soweit ist.").classes("m-ptext")
+        art = ui.select(arten, value=arten[0], label="Hilfsmittel", new_value_mode="add-unique", with_input=True) \
+            .classes("m-feld").props(PROP)
+        n_ = ui.select(namen, label="Für (Name)", new_value_mode="add-unique", with_input=True, clearable=True).classes(
+            "m-feld").props(PROP)
+        gr = ui.select(hk.GRUPPEN, value="Pendler", label="Gruppe").classes("m-feld").props(PROP)
+        with ui.element("div").classes("m-zweispaltig"):
+            ab = ui.input("Ab", value=a.heute.isoformat()).classes("m-feld").props("dense outlined dark type=date")
+            bis = ui.input("Bis (freiwillig)").classes("m-feld").props("dense outlined dark type=date")
+        no = ui.input("Bemerkung").classes("m-feld").props("dense outlined dark")
+
+        async def los():
+            if await a.aendern_leicht(hk.anfrage_anlegen, art.value or "", n_.value or "", _datum(ab.value) or a.heute,
+                               _datum(bis.value), gr.value or "Pendler", "", no.value or ""):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Reservieren", los, "primaer", "event_available")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Neue Reservierung", bauen)
+
+
+def beleg(a, aid: str) -> None:
+    from . import seiten
+    from .standort_kern import aktiv
+
+    try:
+        seiten.html_drucken(a, hk.quittung_html(aid, f"Hilfsmittel · {aktiv().name}"), "Ausgabebeleg_Hilfsmittel")
+    except ValueError as exc:
+        a.toast(str(exc), fehler=True)
+
+
+async def csv_speichern(a) -> None:
+    from .seite_daten import _im_ordner_zeigen
+    from .seiten import druck_ordner
+
+    text = await run.io_bound(hk.geraete_csv)
+    roh, name = ("\ufeff" + text).encode("utf-8"), f"Hilfsmittel_Geraete_{a.heute:%Y-%m-%d}.csv"
+    pfad = druck_ordner() / name
+    await run.io_bound(pfad.write_bytes, roh)
+    if not _im_ordner_zeigen(pfad):
+        ui.download(roh, name)
+    a.toast(f"Geräteliste gespeichert (für Excel): {pfad}", rueck=False)

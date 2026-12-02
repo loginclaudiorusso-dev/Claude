@@ -39,6 +39,21 @@ class Reiter:
     ohne: tuple = ()                                         # 1.23: (Seite, Ansicht), auf denen er trotzdem fehlt
     symbol: str = ""                                         # 1.39: Piktogramm der Registerkarte („p:…“)
     bereich: str = "beide"                                   # 1.89: operativ | strategisch | beide (Oberreiter)
+    modul: str = ""                                          # 1.92: eigenes Programm (über „Programme“) statt INNternat
+
+
+# 1.92: eigenständige Programme – über „Programme“ oben rechts. (Schlüssel, Titel, Symbol, Startseite, -ansicht, Text)
+PROGRAMME = [("", "INNternat", "p:uebersicht", "heute", None, "Internat: Anreisen, Zimmer, Belegung, Steuerung"),
+             ("reinigung", "Reinigung", "p:reiter_reinigung", "reinigung", "liste",
+              "Reinigungsliste, Vorschau, Facility-Checks"),
+             ("hilfsmittel", "Hilfsmittel", "p:reiter_hilfsmittel", "hilfsmittel", "uebersicht",
+              "Geräte, Ausgabe und Rückgabe, Aufbereitung, Prüfungen, Reservierungen")]
+MODUL_SEITEN = {"reinigung": "reinigung", "hilfsmittel": "hilfsmittel"}
+
+
+def modul_von(seite: str) -> str:
+    """Zu welchem Programm eine Seite gehört ("" = INNternat)."""
+    return MODUL_SEITEN.get(seite, "")
 
 
 BEREICHE = {"operativ": "Operativ", "strategisch": "Strategisch"}     # 1.89; 1.90: über Rollen und Rechte
@@ -352,14 +367,21 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                  p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
                                    "Wie viel in den nächsten 6 Wochen zu reinigen ist")]),
             Gruppe("Prüfgänge", [p("Facility-Checks", "facility", S("reinigung", "facility"), "Prüfgänge im Haus")]),
-        ], symbol="p:reiter_reinigung", bereich="operativ"),
-        Reiter("hilfsmittel", "Hilfsmittel", [                                                 # 1.89: neu
-            Gruppe("Hilfsmittel", [p("Bedarf", "hilfsmittel", A("hm_bedarf"),
-                                     "Wer laut Anreiseliste ein Hilfsmittel braucht (im Haus und nächste 14 Tage)"),
-                                   p("Ausgegeben", "a_protokoll", A("hm_ausgaben"),
-                                     "Ausgegebene Hilfsmittel – zurücknehmen, überfällige sehen, von Hand ausgeben"),
-                                   p("Bestand", "a_ebenen", A("hm_bestand"), "Wie viele im Lager, wie viele frei")]),
-        ], symbol="p:reiter_hilfsmittel", bereich="operativ"),
+        ], symbol="p:reiter_reinigung", bereich="operativ", modul="reinigung"),
+        Reiter("hilfsmittel", "Hilfsmittel", [                                                 # 1.92: eigenes Programm
+            Gruppe("Hilfsmittel", [p("Start", "hilfsmittel", S("hilfsmittel", "uebersicht"),
+                                     "Was zu tun ist: überfällig, Bedarf, Aufbereitung, Prüfungen – verfügbar je Art"),
+                                   p("Geräte", "a_ebenen", S("hilfsmittel", "geraete"),
+                                     "Alle Geräte mit Inventarnummer, Zustand, Lagerort und Prüfung"),
+                                   p("Ausgaben", "a_protokoll", S("hilfsmittel", "ausgaben"),
+                                     "Was bei wem ist – zurücknehmen, Beleg drucken"),
+                                   p("Bedarf & Reser­vierungen", "a_personen", S("hilfsmittel", "bedarf"),
+                                     "Bedarf laut Anreiseliste und vorgemerkte Hilfsmittel")]),
+            Gruppe("Neu", [p("Ausgeben", "a_weiter", A("hm_ausgeben"), "Hilfsmittel an eine Person ausgeben"),
+                           p("Neues Gerät", "a_neu_plus", A("hm_geraet_neu"), "Gerät mit Inventarnummer anlegen"),
+                           p("Reservieren", "a_monat", A("hm_reservieren"),
+                             "Hilfsmittel für einen Termin vormerken (z. B. Pendler ab Montag)")]),
+        ], symbol="p:reiter_hilfsmittel", bereich="operativ", modul="hilfsmittel"),
         # 1.90: „Steuerung“ (strategisch) – Prognose und Controlling; Belegung und Engpässe stehen im Reiter „Belegung“
         Reiter("auswertung", "Steuerung", [
             Gruppe("Prognose", [p("Belegungs­prognose", "prognose", S("auswertung", "prognose"),

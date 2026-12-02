@@ -13,19 +13,20 @@ LAYOUT = "office"
 
 
 def _ansichten() -> dict:
-    from . import (seite_anreisen, seite_assistenz, seite_auswertung, seite_einstellungen, seite_inventar,
+    from . import (hilfsmittel_ui, seite_anreisen, seite_assistenz, seite_auswertung, seite_einstellungen, seite_inventar,
                    seite_steuerung, seite_termine, seite_zimmer, seiten)
 
     return {"anreisen": seite_anreisen.ANSICHTEN, "zimmer": seite_zimmer.ANSICHTEN, "termine": seite_termine.ANSICHTEN,
             "reinigung": {"liste": "Reinigungsliste", "last": "Reinigungsvorschau", "facility": "Facility-Checks"},
             "assistenz": seite_assistenz.ANSICHTEN, "auswertung": seite_auswertung.ANSICHTEN,
             "steuerung": seite_steuerung.ANSICHTEN, "inventar": seite_inventar.ANSICHTEN,
-            "einstellungen": seite_einstellungen.ANSICHTEN, "mieter": seiten.MT_ANSICHTEN}
+            "einstellungen": seite_einstellungen.ANSICHTEN, "mieter": seiten.MT_ANSICHTEN,
+            "hilfsmittel": hilfsmittel_ui.ANSICHTEN}
 
 
 STANDARD_ANSICHT = {"mieter": "mieter", "anreisen": "zuteilen", "zimmer": "uebersicht", "reinigung": "liste", "termine": "liste",
                     "assistenz": "auftraege", "auswertung": "belegung", "steuerung": "cockpit", "inventar": "gegenstaende",
-                    "einstellungen": "allgemein"}
+                    "einstellungen": "allgemein", "hilfsmittel": "uebersicht"}
 
 
 def seitentitel(a, titel: str) -> str:
@@ -90,14 +91,15 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
             await haus_ui.schluessel_liste_panel(a)
     elif name in ("kontingent", "kurs_abwesend") and a.stand is None:      # 1.75
         a.toast("Erst Daten laden.", fehler=True)
-    elif name in ("hm_bedarf", "hm_ausgaben", "hm_bestand"):     # 1.89: Hilfsmittel
-        if a.stand is None and name == "hm_bedarf":
-            a.toast("Erst Daten laden.", fehler=True)
-            return
-        from . import hilfsmittel_ui
+    elif name in ("hm_ausgeben", "hm_geraet_neu", "hm_reservieren"):     # 1.92: Programm Hilfsmittel
+        from . import hilfsmittel_ui as hu
 
-        await {"hm_bedarf": hilfsmittel_ui.bedarf_panel, "hm_ausgaben": hilfsmittel_ui.ausgaben_panel,
-               "hm_bestand": hilfsmittel_ui.bestand_panel}[name](a)
+        if name == "hm_ausgeben":
+            await hu.ausgabe_panel(a)
+        elif name == "hm_geraet_neu":
+            await hu.geraet_panel(a, None)
+        else:
+            await hu.anfrage_panel(a)
     elif name == "zimmerkosten":                            # 1.87: Kosten je Zimmer und Übernachtung
         from . import zimmerkosten_ui
 
@@ -256,6 +258,33 @@ def _menue(a, punkte: list[mb.Punkt]) -> None:
                 else:
                     ui.icon(icon)
                 ui.label(q.text)
+
+
+def programme_sichtbar(bereich) -> list[tuple]:
+    """1.92: Welche Programme jemand öffnen kann – INNternat immer, Reinigung/Hilfsmittel mit dem Bereich Operativ."""
+    return [p for p in mb.PROGRAMME if not p[0] or "operativ" in bereich]
+
+
+def _programme(a, modul: str, bereich) -> None:
+    progs = programme_sichtbar(bereich)
+    if len(progs) < 2:
+        return
+    b = ui.element("button").classes("m-ob-tk breit m-ob-programme" + (" an" if modul else ""))
+    attr(b, title="Programme: INNternat, Reinigung, Hilfsmittel", aria_label="Programme")
+    with b:
+        ui.icon("apps")
+        ui.label("Programme")
+        with ui.menu().props('class="m-ob-menue" anchor="bottom right" self="top right"'):
+            for key, titel, sym, seite, ansicht, text in progs:
+                ziel = mb.S(seite, ansicht, **({"heute_ansicht": "postfach"} if seite == "heute" else {}))
+                with ui.menu_item(on_click=lambda z=ziel: ausfuehren(a, z)).classes(
+                        "m-ob-mpunkt m-ob-prog" + (" an" if key == modul else "")):
+                    from . import symbole
+
+                    ui.html(symbole.html(sym, gross=False), sanitize=False)
+                    with ui.element("div"):
+                        ui.label(titel).classes("m-ob-prog-titel")
+                        ui.label(text).classes("m-ob-prog-text")
 
 
 def _menue_an(a, q: mb.Punkt) -> bool:
@@ -419,7 +448,11 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
         bereich = rechte_kern.bereiche()
     except Exception:                                       # noqa: BLE001
         bereich = {"operativ", "strategisch"}
-    alle = [r for r in alle if r.kontext or mb.im_bereich(r, bereich)]
+    modul = mb.modul_von(a.seite)                           # 1.92: Reinigung/Hilfsmittel als eigene Programme
+    if modul:
+        alle = [r for r in alle if r.modul == modul]
+    else:
+        alle = [r for r in alle if not r.modul and (r.kontext or mb.im_bereich(r, bereich))]
     try:                                                    # 1.91: Verwaltung nur für Administration/Datenpflege
         if not rechte_kern.verwaltung_sichtbar():
             alle = [r for r in alle if r.key != "verwaltung"]
@@ -482,6 +515,8 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
             if uri := icon_kern.data_uri():           # 1.51.1: eigenes Logo vor dem Namen
                 ui.html(f'<img class="m-ob-logo" src="{uri}" alt="">')
             ui.label("INNternat").classes("m-ob-app")
+            if modul:                                     # 1.92: welches Programm gerade offen ist
+                ui.label("› " + next(t for k, t, *_r in mb.PROGRAMME if k == modul)).classes("m-ob-app m-ob-modul")
             st = ui.element("button").classes("m-ob-tk breit m-ob-standort")    # Standort nur hier (Regel 2)
             attr(st, title="Standort wechseln")
             with st:
@@ -497,6 +532,7 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                 ui.label("Strg+K").classes("m-ob-taste")
             such.on("click", a.suchen)
             ui.element("div").style("flex:1")
+            _programme(a, modul, bereich)                 # 1.92: Programme (Reinigung, Hilfsmittel)
             chat = getattr(a, "chat", None) or {}        # 1.43: Chat – immer erreichbar, mit Zahl ungelesener Beiträge
             cb = ui.element("button").classes("m-ob-tk breit m-ob-chat")
             n_chat = chat.get("ungelesen", 0)
@@ -673,6 +709,11 @@ body.lay-office .m-inhalt { padding-bottom: 26px; }
 .m-ob-glocke { position: relative; }
 .m-ob-glocke .m-ob-zahl { top: 1px; right: -2px; }
 .m-ob-app { font-weight: 600; letter-spacing: .1px; white-space: nowrap; }
+.m-ob-modul { font-weight: 500; opacity: .85; margin-left: -4px; }                         /* 1.92 */
+.m-ob-prog { min-width: 300px; align-items: center; gap: 12px; padding: 8px 14px; }
+.m-ob-prog .m-sym { width: 28px; height: 28px; flex: none; }
+.m-ob-prog-titel { font-weight: 600; }
+.m-ob-prog-text { font-size: 12px; opacity: .75; white-space: normal; }
 .m-ob-logo { height: 24px; width: 24px; object-fit: contain; background: #fff; border-radius: 5px; padding: 1px;
   margin-left: 4px; flex: none; }
 .m-ob-suche { display: inline-flex; align-items: center; gap: 8px; height: 28px; width: min(460px, 40vw); margin-left: 14px;

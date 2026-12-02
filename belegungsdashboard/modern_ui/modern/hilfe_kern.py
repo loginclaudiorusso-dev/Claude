@@ -29,7 +29,17 @@ SEITEN = {
     ]),
     "reinigung": ("Reinigung", "Was vor dem nächsten Einzug gereinigt werden muss.", [
         "Erledigtes abhaken – die Liste ist auf allen PCs gleich.",
-        "„Reinigungsvorschau“ (Planung) zeigt die Last je Woche, „Facility-Checks“ die wiederkehrenden Prüfungen.",
+        "Eigenes Programm (über „Programme“ oben rechts) – zurück zum Internat: „Programme“ → INNternat.",
+        "„Reinigungsvorschau“ zeigt die Last je Woche, „Facility-Checks“ die wiederkehrenden Prüfungen.",
+    ]),
+    "hilfsmittel": ("Hilfsmittel", "Eigenes Programm (über „Programme“ oben rechts): Geräte, Ausgabe, Rückgabe.", [
+        "„Start“ zeigt, was zu tun ist: überfällige Rückgaben, Bedarf laut Anreiseliste, Reservierungen, Aufbereitung "
+        "nach der Rückgabe und fällige Prüfungen – mit dem passenden Knopf daneben.",
+        "Jedes Gerät hat eine Inventarnummer (HM-…). „Ausgeben“ nimmt automatisch das freie Gerät mit der niedrigsten "
+        "Nummer; der Ausgabebeleg lässt sich zum Unterschreiben drucken.",
+        "Nach der Rückgabe geht ein Gerät in die Aufbereitung (reinigen/desinfizieren) – „Aufbereitet“ macht es wieder "
+        "verfügbar.",
+        "Zurück zum Internat: „Programme“ → INNternat.",
     ]),
     "termine": ("Kalender", "Termine und Wiedervorlagen – mit Erinnerung als Windows-Meldung.", [
         "Neue Termine über „Neuer Termin“; fällige erscheinen auch im Cockpit. Liste oder Monat: Registerkarte „Kalender“.",
