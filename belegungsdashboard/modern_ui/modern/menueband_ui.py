@@ -36,7 +36,12 @@ def seitentitel(a, titel: str) -> str:
         return titel + " · Cockpit"
     views = _ansichten().get(a.seite) or {}
     k = a.ansicht_von(a.seite, STANDARD_ANSICHT.get(a.seite, ""))
+    if a.seite == "auswertung" and k == "massnahmen":    # 2.2: die Ansicht steht nur noch im Titel (kein Umschalter)
+        from .seite_massnahmen import ANSICHT_NAMEN
+
+        return "Steuerung · " + ANSICHT_NAMEN.get(getattr(a, "mn_ansicht", "neu"), ANSICHT_NAMEN["neu"])
     return f"{titel} · {views[k]}" if k in views else titel
+
 
 
 def _seite_im_reiter(r: mb.Reiter, seite: str) -> bool:

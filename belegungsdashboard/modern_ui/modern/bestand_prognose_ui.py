@@ -18,6 +18,8 @@ from .ui_bausteine import attr, badge, knopf, leer, segmente
 
 MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 SPALTEN = (0, 3, 6, 12)
+# 2.2: nach dem Inhalt benannt statt nach der Rolle („Planung | Leitung“ war nicht selbsterklärend)
+SICHTEN = {"planung": "Planwerte (Tabelle)", "leitung": "Verlauf mit Spanne"}
 
 
 def _m(d) -> str:
@@ -92,17 +94,18 @@ def zeichnen(a, d: dict) -> None:
 
             with band_ui.gruppe("Filter & Fokus", "m-bg-auto"):
                 _art_band(a, md, art)
-                segmente({"planung": "Planung", "leitung": "Leitung"}, sicht, lambda v: a.setzen(mn_sicht=v, laden=False))
+                segmente(SICHTEN, sicht, lambda v: a.setzen(mn_sicht=v, laden=False))
                 band_ui.trenner()
                 segmente({"bestand": "Teilnehmende", "zu": "nur Zugänge", "ab": "nur Abgänge"}, fluss,
                          lambda v: a.setzen(mn_fluss=v, laden=False))
         else:
-            segmente({"planung": "Planung", "leitung": "Leitung"}, sicht, lambda v: a.setzen(mn_sicht=v, laden=False))
-            segmente({"bestand": "Teilnehmende", "zu": "nur Zugänge", "ab": "nur Abgänge"}, fluss,     # 1.06
-                     lambda v: a.setzen(mn_fluss=v, laden=False))
+            # 2.2: eine Zeile, in Lesereihenfolge – erst WAS (Maßnahme), dann WIE (Tabelle oder Verlauf), dann WELCHE Zahl
             ui.select({"Alle": "Alle Maßnahmen", **{x: bp.kurzname(x) for x in md.arten}}, value=art,
                       on_change=lambda e: a.setzen(mn_art=e.value, laden=False)).props(
                 'dense outlined dark options-dense popup-content-class="m-popup"').style("width:230px")
+            segmente(SICHTEN, sicht, lambda v: a.setzen(mn_sicht=v, laden=False))
+            segmente({"bestand": "Teilnehmende", "zu": "nur Zugänge", "ab": "nur Abgänge"}, fluss,     # 1.06
+                     lambda v: a.setzen(mn_fluss=v, laden=False))
     with a.leiste:
         if band:
             from . import seite_massnahmen as sm
@@ -112,6 +115,7 @@ def zeichnen(a, d: dict) -> None:
         else:
             if sicht == "leitung":
                 knopf("Szenarien …", lambda: _szenarien_panel(a, d["szen"]), "", "tune")
+            ui.element("div").style("flex:1")
             knopf("Belegung des Internats", lambda: a.oeffnen("auswertung", ansicht="prognose"), "leise", "hotel",
                   "Belegungsprognose: Betten je Standort (Zeitreihe) – die zweite Sicht auf dieselbe Zukunft")
     a.status_info = (f"Stichtag {erg['letzter']:%d.%m.%Y} · {len(md.faelle)} Aufenthalte · {bp.DURCHLAEUFE} "
@@ -312,7 +316,7 @@ def _planung(a, d, art: str) -> None:
             ui.html(f"Plane mit <b>{plan}</b> Teilnehmenden – <b>{sicher}</b> davon sind schon da oder angemeldet, "
                     f"mit <b>{max(0, plan - sicher)}</b> weiteren rechnen wir.", sanitize=False)
         ui.label("„Bekannt“ = schon in der Maßnahme oder fest angemeldet – bis zum geplanten Ende, erwartete vorzeitige "
-                 "Abgänge sind schon abgezogen. Für Zimmer lieber mit dem oberen Wert der Spanne planen (Leitungssicht): "
+                 "Abgänge sind schon abgezogen. Für Zimmer lieber mit dem oberen Wert der Spanne planen („Verlauf mit Spanne“): "
                  "ein fehlendes Bett ist teurer als ein leeres.").classes("m-zweite").style("white-space:normal")
     with ui.element("section").classes("m-block"):
         ui.label("Planwerte je Maßnahmeart").classes("m-btitel")
@@ -342,8 +346,8 @@ def _planung(a, d, art: str) -> None:
                     n = round(d["erg"]["szenarien"]["basis"].ueber_kapazitaet[zeile_art])
                     hinweis = f"Kurse voll ({d['erg']['modell'].kappe[zeile_art]} Plätze) – ca. {n} Anfragen mehr als Plätze"
                 ui.label(hinweis).classes("m-zweite m-warn" if hinweis else "m-zweite")
-        ui.label("Planwert = der mittlere von 1000 durchgerechneten Verläufen (Szenario „normal“). Die Spanne sieht die "
-                 "Leitung.").classes("m-zweite").style("white-space:normal")
+        ui.label("Planwert = der mittlere von 1000 durchgerechneten Verläufen (Szenario „normal“). Die Spanne zeigt "
+                 "„Verlauf mit Spanne“.").classes("m-zweite").style("white-space:normal")
     from . import diagramm_ui
 
     diagramm_ui.fx_kasten([("planwert", {}, []), ("sicher", {}, []), _rechenweg(d, art, k)])

@@ -98,6 +98,9 @@ def daten(a) -> None:
                "takt": "monat" if getattr(a, "mn_takt", "welle") == "monat" else "welle", "gruende": {f: r.grund for f, r in reihen.items()}}
 
 
+# 0.86: Name nach der Frage; 2.2: steht im Seitentitel (die Knöpfe dazu im Menüband)
+ANSICHT_NAMEN = {"neu": "Neuanmeldungen", "prognose": "Teilnehmer-Prognose", "rechnung": "Teilnehmer-Prognose · Berechnung",
+                 "bestand": "Teilnehmer-Prognose · Prüfbericht"}
 ANSICHT_KNOEPFE = (("neu", "Neuanmeldungen", "person_arrow_right", "#10b981", "", ""),
                    ("prognose", "Teilnehmer-Prognose", "hat_graduation", "", "arrow_trending", "#0284c7"),
                    ("rechnung", "Berechnung", "p:a_berechnung", "#7c3aed", "", ""),            # 1.82
@@ -117,10 +120,8 @@ def _umschalter(a) -> None:
                     band_ui.gross(text, sym, farbe, lambda w=wert: ansicht_wechseln(a, w),
                                   an=wert == aktiv, overlay=ov, ofarbe=of)
             return
-        segmente({"neu": "Neuanmeldungen", "prognose": "Teilnehmer-Prognose", "rechnung": "Berechnung",
-                  "bestand": "Prüfbericht"},   # 0.86: Name nach der Frage
-                 getattr(a, "mn_ansicht", "neu"),
-                 lambda v: ansicht_wechseln(a, v))
+        # 2.2: keine zweite Ansichtswahl in der Seite – „Neuanmeldungen“, „Teilnehmer-Prognose“ und „Details“ stehen im
+        # Menüband (Steuerung); die Ansicht steht im Seitentitel. Vorher: Band → Umschalter → Umschalter (verschachtelt)
 
 
 async def ansicht_wechseln(a, wert: str) -> None:
@@ -321,20 +322,22 @@ def zeichnen(a) -> None:
         if band:                                          # 1.07: Gruppen wie im Vorschlag
             _band_neuanmeldungen(a, d, haupt)
         else:
-            ui.select(optionen, value=d["auswahl"], multiple=True, with_input=True, label="Maßnahmen (leer = alle)",
-                      on_change=lambda e: a.setzen(mn_auswahl=list(e.value or []), mn_darstellung=None,
-                                                   nur_seite=True)).classes(
+            # 2.2: EIN Suchfeld (vorher zwei: „Maßnahmen (leer = alle)“ oben und „Maßnahme ansehen“ über dem Diagramm)
+            ui.select(optionen, value=d["auswahl"], multiple=True, with_input=True,
+                      label="Maßnahme ansehen – tippen, z. B. KBM (leer = alle)",
+                      on_change=lambda e: auswahl_setzen(a, list(e.value or []), d["auswahl"])).classes(
                 "m-feld").props('dense outlined dark use-chips clearable options-dense popup-content-class="m-popup"').style(
-                "min-width:280px;max-width:420px")
-        if not band and haupt and d["auswahl"] != haupt:
-            knopf("Nur Hauptmaßnahmen", lambda: a.setzen(mn_auswahl=haupt, mn_darstellung=None, nur_seite=True), "leise",
-                  "checklist")
-        if not band:
+                "min-width:300px;max-width:420px")
             for fn in _filter_segmente(a, d):
                 fn()
-            knopf("Geplante Plätze …", lambda: _plaetze_panel(a), "", "event_seat").style("margin-left:auto")
-            knopf("Maßnahmen aufräumen …", lambda: aufraeumen_panel(a), "leise", "delete",
-                  "Veraltete Maßnahmen aus allen Prognosen nehmen (wiederherstellbar)")
+            ui.element("div").style("flex:1")
+            with knopf("Mehr", None, "leise m-kz-mehr", "more_horiz"):
+                with ui.menu().props('dark class="m-menue"'):
+                    if haupt and d["auswahl"] != haupt:
+                        ui.menu_item("Nur Hauptmaßnahmen zeigen",
+                                     lambda: a.setzen(mn_auswahl=haupt, mn_darstellung=None, nur_seite=True))
+                    ui.menu_item("Geplante Plätze …", lambda: _plaetze_panel(a))
+                    ui.menu_item("Maßnahmen aufräumen …", lambda: aufraeumen_panel(a))
         if d["darstellung"] == "je":
             from . import diagramm_karte
 
@@ -348,19 +351,15 @@ def zeichnen(a) -> None:
             leer("Für diese Auswahl gibt es keine Daten.")
             return
         with ui.element("div").classes("m-rv"):
-            _schnellwahl(a, d)                           # 1.58: eine Maßnahme suchen → sofort ihr Verlauf je Monat
+            _lage(a, d)                                  # 1.59: Annahme zur wirtschaftlichen Lage
             pv = d["stand"]["pivot"]
             monat = d["takt"] == "monat"
             reihen = mk.monatlich(None, a.heute, d["reihen"]) if monat else d["reihen"]
-            ui.label(("Neuanmeldungen je Monat (letzte 24 Monate und Prognose; künftige Monate: schon gebucht + Rest der "
-                      "Wellen-Erwartung nach dem Startmuster früherer Jahre)" if monat else
-                      "Neuanmeldungen je Startwelle – Winterstart (Nov–Apr) und Sommerstart (Mai–Okt)") + " – alle "
-                     f"Teilnehmenden (Pendler und Internat) · Maßnahmen-Pivot "
-                     f"{pv['von'][:10]} – {pv['bis'][:10]}").classes("m-zweite").style("white-space:normal")
-            _kpis(d)
+            # 2.2: erst das Diagramm im gewählten Takt, darunter die Jahreszahlen – jede Karte sagt, welchen Zeitraum sie
+            # zeigt (vorher standen Jahreswerte unter der Überschrift „je Monat“)
             with ui.element("section").classes("m-block m-breit"):
-                ui.label(f"{len(d['reihen'])} Maßnahme(n) – Neuanmeldungen " +
-                         ("je Monat" if monat else "je Startwelle (W = Winter, S = Sommer)")).classes("m-btitel")
+                ui.label(("Neuanmeldungen je Monat" if monat else "Neuanmeldungen je Startwelle (W = Winter, S = Sommer)")
+                         + f" · {_wahl_text(d)}").classes("m-btitel")
                 if d["darstellung"] == "ein":
                     _ein_diagramm(reihen)
                 else:
@@ -388,7 +387,13 @@ def zeichnen(a) -> None:
                          f"Buchungen: {mk.VERFAHREN[d['verfahren']]}) · hell hinterlegt = Prognose · Neuanmeldung = wer in "
                          f"den ersten {mk.NACHRUECK_TAGE // 7} Wochen eines Kurses dabei ist.").classes("m-zweite").style(
                     "white-space:normal")
-            _anteile(a, d)                                   # 0.96: welche Maßnahmen den größten Anteil haben – und wann
+                ui.label(("Je Monat: letzte 24 Monate und Prognose; künftige Monate = schon gebucht + Rest der "
+                          "Wellen-Erwartung nach dem Startmuster früherer Jahre" if monat else
+                          "Je Startwelle: Winterstart (Nov–Apr) und Sommerstart (Mai–Okt)") + " · alle Teilnehmenden "
+                         f"(Pendler und Internat) · Maßnahmen-Pivot {pv['von'][:10]} – {pv['bis'][:10]}").classes(
+                    "m-zweite").style("white-space:normal")
+            _kpis(d)
+            _anteile(a, d)                                   # 0.96; 2.2: Takt steht in der Überschrift
             _plan_tabelle(a, d)
             _test(a, d)
             _versteckt(a, d)
@@ -403,19 +408,25 @@ async def massnahme_zeigen(a, f: str | None) -> None:
                     **(SCHNELL if f else {"mn_darstellung": None}))
 
 
-def _schnellwahl(a, d: dict) -> None:
-    """1.58: Gut sichtbar über dem Diagramm: Maßnahme tippen (z. B. „KBM“) → genau diese Maßnahme je Monat."""
-    namen = {f: f for f, _g, _t in d["liste"]}
-    eine = d["auswahl"][0] if len(d["auswahl"]) == 1 else None
-    with ui.element("div").classes("m-mn-schnellwahl"):
-        ui.icon("search").classes("m-mn-sw-symbol")
-        ui.select(namen, value=eine, with_input=True, clearable=True, label="Maßnahme ansehen – tippen, z. B. KBM",
-                  on_change=lambda e: massnahme_zeigen(a, e.value)).classes("m-feld m-mn-sw-feld").props(
-            'dense outlined options-dense popup-content-class="m-popup" input-debounce="0"')
-        if eine:
-            ui.label("je Monat · 2 Jahre · angemeldet + erwartet").classes("m-zweite")
-            knopf("Alle Maßnahmen", lambda: massnahme_zeigen(a, None), "leise", "close")
-    # 1.59: Annahme zur wirtschaftlichen Lage – wie das Management-Szenario der Belegungsprognose
+async def auswahl_setzen(a, neu: list, alt: list) -> None:
+    """2.2: Suchfeld der Werkzeugleiste. Genau EINE Maßnahme neu gewählt → wie der Schnellzugang (1.58): je Monat, ein
+    Diagramm, 2 Jahre. Mehrere oder keine → nur die Auswahl."""
+    if len(neu) == 1 and neu != alt:
+        await a.setzen(mn_auswahl=neu, nur_seite=True, **SCHNELL)
+    else:
+        await a.setzen(mn_auswahl=neu, mn_darstellung=None, nur_seite=True)
+
+
+def _wahl_text(d: dict) -> str:
+    n = len(d["reihen"])
+    if not d["auswahl"]:
+        return f"alle {n} Maßnahmen"
+    return d["auswahl"][0] if n == 1 else f"{n} Maßnahmen"
+
+
+def _lage(a, d: dict) -> None:
+    """1.59: Annahme zur wirtschaftlichen Lage – wie das Management-Szenario der Belegungsprognose. 2.2: ohne das zweite
+    Suchfeld davor (die Suche steht nur noch in der Werkzeugleiste)."""
     with ui.element("div").classes("m-mn-schnellwahl"):
         ui.icon("science").classes("m-mn-sw-symbol")
         ui.label("Wirtschaftliche Lage:").classes("m-name")
@@ -446,7 +457,8 @@ def _anteile(a, d: dict) -> None:
         werte[fam] = [je.get(x) for x in achse]
     an = ank.berechnen(werte, achse, prog)
     fb = {fam: f for fam, f in zip(reihen, _farben() * 4)}
-    anteile_ui.zeigen(a, "Anteile der Maßnahmen an den Neuanmeldungen", an, fb,
+    # 2.2: immer je Startwelle (je Monat wären es über 50 meist einfarbige Säulen) – und das steht jetzt im Titel
+    anteile_ui.zeigen(a, "Anteile der Maßnahmen an den Neuanmeldungen – je Startwelle (Halbjahr)", an, fb,
                       "je Startwelle (W = Winter, S = Sommer, P = Prognose)")
 
 
@@ -685,27 +697,34 @@ def _raster_einfach(reihen: dict) -> None:
                  "Maßnahme zeigen“ oder Darstellung „Karte“ bzw. „Klassisch“.").classes("m-zweite")
 
 
+TREND = "· letzte 12 Monate ggü. den 12 davor"      # 2.2: klarer als der frühere Vorjahres-Kurztext
+
+
 def _kpis(d: dict) -> None:
     from .seite_steuerung import _kpi
 
     reihen = list(d["reihen"].values())
     mit_trend = [r for r in reihen if r.trend is not None]
     naechst = sum(r.naechstes_jahr for r in reihen)
+    # 2.2: Die Kacheln sind Jahreswerte – das steht jetzt darüber (auch wenn das Diagramm „je Monat“ zeigt)
+    ui.label(f"Aufs Jahr gesehen – {_wahl_text(d)}").classes("m-btitel").style("margin:18px 0 0")
     with ui.element("div").classes("m-kpis"):
         if reihen:
             alle = [z for r in reihen for z in r.zeilen if z.hj[0] == d["plan_jahr"]]
             a80, b80 = mk.summen_spanne(alle, 80)
             a95, b95 = mk.summen_spanne(alle, 95)
-            _kpi(f"Erwartet {d['plan_jahr']}", _z(naechst), f"80 %: {_z(a80)}–{_z(b80)} · 95 %: {_z(a95)}–{_z(b95)}")
+            je_monat = f" · Ø {_z(naechst / 12)} je Monat" if d.get("takt") == "monat" else ""
+            _kpi(f"Erwartet im ganzen Jahr {d['plan_jahr']}", _z(naechst),
+                 f"80 %: {_z(a80)}–{_z(b80)} · 95 %: {_z(a95)}–{_z(b95)}{je_monat}")
         if len(mit_trend) == 1:                          # 1.08: eine Maßnahme – eine Kachel statt zweimal derselben
             r = mit_trend[0]
-            _kpi("Entwicklung", r.familie, f"{_pfeil(r.trend)[0]} Neuanmeldungen (12 Mon. zum Vorjahr)",
+            _kpi("Entwicklung", r.familie, f"{_pfeil(r.trend)[0]} {TREND}",
                  "krit" if r.trend <= -.1 else "")
         elif mit_trend:
             hoch = max(mit_trend, key=lambda r: r.trend)
             tief = min(mit_trend, key=lambda r: r.trend)
-            _kpi("Am stärksten gewachsen", hoch.familie, f"{_pfeil(hoch.trend)[0]} Neuanmeldungen (12 Mon. zum Vorjahr)")
-            _kpi("Am stärksten geschrumpft", tief.familie, f"{_pfeil(tief.trend)[0]} Neuanmeldungen (12 Mon. zum Vorjahr)",
+            _kpi("Am stärksten gewachsen", hoch.familie, f"{_pfeil(hoch.trend)[0]} {TREND}")
+            _kpi("Am stärksten geschrumpft", tief.familie, f"{_pfeil(tief.trend)[0]} {TREND}",
                  "krit" if tief.trend <= -.1 else "")
         t = next((t for t in d["tests"] if t.verfahren == d["verfahren"]), None)
         if t and t.wape is not None:
