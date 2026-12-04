@@ -92,6 +92,12 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
             await haus_ui.schluessel_liste_panel(a)
     elif name in ("kontingent", "kurs_abwesend") and a.stand is None:      # 1.75
         a.toast("Erst Daten laden.", fehler=True)
+    elif name in ("abgleich", "tn_details"):                    # 2.0: Knopf mit Auswahl (statt Ausklapp-Pfeil)
+        q = next((p for r in mb.reiter(_ansichten()) for g in r.gruppen for p in g.punkte if p.ziel == mb.A(name)), None)
+        if q is not None:
+            _auswahl(a, q.text.replace("\u00ad", ""), q.tipp, q.auswahl)
+    elif name == "rios_abgleich":                               # 2.0
+        await _rios(a)
     elif name in ("gr_ticket_neu", "gr_reklamation_neu"):        # 1.95: Programm Gebäudereinigung
         from . import gebaeudereinigung_ui as gu
 
@@ -286,6 +292,49 @@ def _datei_punkte() -> list:
     return [q for q in mb.DATEI if not (q.ziel and q.ziel[0] == "aktion" and q.ziel[1] in TECHNIK)]
 
 
+def _karte_zahl(a, kid: str) -> str:
+    """Zahl aus der passenden Cockpit-Karte (z. B. „3 Personen in RIOS in anderem Zimmer“) – leer, wenn nichts offen."""
+    k = next((k for k in (getattr(a, "karten", None) or []) if k.id == kid), None) if kid else None
+    return k.titel if k is not None else ""
+
+
+async def _rios(a) -> None:
+    if a.stand is None:
+        a.toast("Erst Daten laden.", fehler=True)
+        return
+    from . import rios_abgleich_ui
+
+    await rios_abgleich_ui.panel(a)
+
+
+KARTE_ZU = {"rios_abgleich": "rios", "gleiche_person": "gleich"}     # offene Fälle aus der Cockpit-Karte
+
+
+def _auswahl(a, titel: str, text: str, punkte: list) -> None:
+    """2.0: Auswahl statt Ausklapp-Pfeil – je Möglichkeit Symbol, Name, Erklärung, offene Fälle, Knopf."""
+    from . import symbole
+
+    def bauen():
+        ui.label(text + ":").classes("m-ptext")
+        for q in punkte:
+            offen = _karte_zahl(a, KARTE_ZU.get(q.ziel[1], "")) if q.ziel and q.ziel[0] == "aktion" else ""
+            with ui.element("div").classes("m-mzeile m-klickbar").style("grid-template-columns:36px 1fr auto;"
+                                                                        "align-items:center") as z:
+                ui.html(symbole.html(q.icon, gross=False), sanitize=False)
+                with ui.element("div"):
+                    ui.label(q.text).classes("m-name")
+                    ui.label(q.tipp).classes("m-zweite").style("white-space:normal")
+                    if offen:
+                        ui.label(offen).classes("m-zweite m-warn").style("white-space:normal")
+                knopf("Öffnen", None, "primaer", "")
+
+            async def los(q=q):
+                a.panel_zu()
+                await ausfuehren(a, q.ziel)
+            z.on("click", los)
+    a.panel(titel, bauen)
+
+
 def _app_rahmen(a, modul: str, name: str) -> None:
     """1.96: Programmfarbe (Klasse am body) und Fenstertitel – wie beim Wechsel von Word zu Excel."""
     import json
@@ -439,7 +488,7 @@ def _heute(a) -> str:
 def _knopf(a, p: mb.Punkt) -> None:
     if p.menue and p.ziel:
         return _split(a, p)
-    an = (mb.aktiv(p, a.seite, _av(a), _heute(a)) and not (p.ziel and p.ziel[0] == "aktion")) or \
+    an = (mb.aktiv(p, a.seite, _av(a), _heute(a)) and (p.auswahl or not (p.ziel and p.ziel[0] == "aktion"))) or \
         (p.ziel is not None and p.ziel[0] == "aktion"
          and p.ziel[1].startswith(("dg_typ:", "dg_modus:", "dg_anteil:", "aw:", "awt:")) and _menue_an(a, p))
     b = ui.element("button").classes(("m-ob-gross" if p.gross else "m-ob-klein") + (" an" if an else "")

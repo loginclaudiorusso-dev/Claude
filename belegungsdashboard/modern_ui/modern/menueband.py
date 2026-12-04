@@ -20,6 +20,7 @@ class Punkt:
     menue: list["Punkt"] = field(default_factory=list)      # Ausklappmenü; mit ``ziel`` zusammen: Split-Button
     farbe: str = ""                                          # Farbmuster statt Symbolfarbe (Menü „Farben“)
     nur: tuple = ()                                          # 1.23: nur auf diesen (Seite, Ansicht) – leer: immer
+    auswahl: list["Punkt"] = field(default_factory=list)    # 2.0: Klick öffnet eine Auswahl (statt Ausklapp-Pfeil)
 
 
 @dataclass
@@ -331,10 +332,17 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                 p("Abreisen", "abreisen", S("anreisen", "abreisen"), "Abreisen und frei werdende Zimmer"),
                                 p("Wieder­kehrende Anreise", "serie", A("serie"),                  # 1.82
                                   "Personen oder Gruppen, die in festen Abständen kommen, von Hand eintragen")]),
-            Gruppe("Abgleich", [p("Daten­abgleich", "datenabgleich", S("anreisen", "eintragen"),
-                                  "Was in RIOS einzutragen oder zu prüfen ist"),
-                                p("Gleiche Person?", "gleiche_person", A("gleiche_person"),
-                                  "Gebäudeplan (RIOS) und Anreiseliste: ähnliche Namen bestätigen – keine Doppelten")]),
+            # 2.0: drei Abgleiche unter einem Knopf – öffnet eine Auswahl (kein versteckter Pfeil)
+            Gruppe("Abgleich", [Punkt("Abgleich", "p:datenabgleich", A("abgleich"), True,
+                                      "Drei Prüfungen zwischen Anreiseliste, Gebäudeplan (RIOS) und INNternat", auswahl=[
+                                          Punkt("Datenabgleich", "p:datenabgleich", S("anreisen", "eintragen"), False,
+                                                "Was in RIOS einzutragen oder zu prüfen ist (Liste ↔ Planung)"),
+                                          Punkt("Zimmer: RIOS ↔ INNternat", "p:a_vergleich", A("rios_abgleich"), False,
+                                                "Wer laut RIOS in einem anderen Zimmer wohnt als in INNternat – je Fall "
+                                                "klären"),
+                                          Punkt("Gleiche Person?", "p:gleiche_person", A("gleiche_person"), False,
+                                                "Ähnliche Namen in Gebäudeplan und Anreiseliste bestätigen – damit niemand "
+                                                "doppelt geplant wird")])]),
             Gruppe("Gäste & Mieter", [p("Gäste", "a_bett", S("mieter", "gaeste"),
                                         "Gäste anlegen – auch im Doppelzimmer, allein oder mit Begleitperson"),
                                       p("Mieter", "mieter", S("mieter", "mieter"), "Mieter und Mietverträge")]),
@@ -408,10 +416,13 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                   "Neuanmeldungen je Startwelle oder Monat – oben eine Maßnahme suchen (z. B. KBM)"),
                 p("Teilnehmer-Prognose", "a_trend", S("auswertung", "massnahmen", mn_ansicht="prognose"),
                   "Wie viele Teilnehmende in den nächsten Monaten da sind – je Maßnahme"),
-                p("Berechnung", "a_berechnung", S("auswertung", "massnahmen", mn_ansicht="rechnung"),
-                  "So entsteht die Teilnehmer-Prognose – Schritt für Schritt in einfachen Worten"),
-                p("Prüf­bericht", "a_pruefbericht", S("auswertung", "massnahmen", mn_ansicht="bestand"),
-                  "Prüfbericht des Bestandsmodells")]),
+                # 2.0: Expertenansichten gebündelt – öffnet eine Auswahl (Berechnung, Prüfbericht)
+                Punkt("Details", "p:a_berechnung", A("tn_details"), True, "Für Fachleute: Berechnung und Prüfbericht",
+                      auswahl=[Punkt("Berechnung", "p:a_berechnung", S("auswertung", "massnahmen", mn_ansicht="rechnung"),
+                                     False, "So entsteht die Teilnehmer-Prognose – Schritt für Schritt, mit Formeln"),
+                               Punkt("Prüfbericht", "p:a_pruefbericht",
+                                     S("auswertung", "massnahmen", mn_ansicht="bestand"), False,
+                                     "Prüfbericht des Bestandsmodells (Zuordnung der Maßnahmearten)")])]),
             Gruppe("Controlling", [                                                            # 1.87, 1.90
                 p("Kosten je Zimmer", "zimmerkosten", A("zimmerkosten"),
                   "Abschreibung (kalkulatorisch/bilanziell), Kosten je Übernachtung und Ergebnis je Gruppe")]
@@ -580,8 +591,8 @@ def punkt_sichtbar(p: Punkt, seite: str, ansicht: str | None) -> bool:
 def aktiv(p: Punkt, seite: str, ansicht_von, heute_ansicht: str = "postfach") -> bool:
     """Ist die Schaltfläche die gerade offene Seite/Ansicht? ``ansicht_von(seite)`` liefert die aktuelle Unteransicht.
     Split-Button: aktiv, wenn seine Standardansicht oder eine Ansicht aus dem Pfeil offen ist."""
-    if p.menue and any(aktiv(m, seite, ansicht_von, heute_ansicht) for m in p.menue):
-        return True
+    if (p.menue or p.auswahl) and any(aktiv(m, seite, ansicht_von, heute_ansicht) for m in p.menue + p.auswahl):
+        return True                                 # 2.0: auch Knöpfe mit Auswahl (Abgleich, Details)
     if not p.ziel or p.ziel[0] != "seite" or p.ziel[1] != seite:
         return False
     _s, s, ans, zustand = p.ziel
@@ -595,7 +606,7 @@ def aktiv(p: Punkt, seite: str, ansicht_von, heute_ansicht: str = "postfach") ->
 def _ziele(r: Reiter):
     for g in r.gruppen:
         for p in g.punkte:
-            for q in [p] + p.menue:
+            for q in [p] + p.menue + p.auswahl:                # 2.0: auch die Auswahl hinter einem Knopf
                 if q.ziel and q.ziel[0] == "seite":
                     yield q.ziel
 
@@ -615,6 +626,8 @@ def reiter_von(seite: str, ansichten: dict, ansicht: str | None = None) -> str:
 def alle_ziele(ansichten: dict) -> list[tuple]:
     """Alle Sprungziele aus Band und Datei-Menü (für die Prüfung „jede Ansicht erreichbar“)."""
     out = [z for r in reiter(ansichten) for z in _ziele(r)]
+    out += [q.ziel for r in reiter(ansichten) for g in r.gruppen for p in g.punkte for q in p.auswahl
+            if q.ziel and q.ziel[0] == "seite"]                                   # 2.0
     out += [p.ziel for p in TITELLEISTE + STATUSLEISTE if p.ziel and p.ziel[0] == "seite"]
     out += [p.ziel for ps in MODUL_DATEI.values() for p in ps if p.ziel and p.ziel[0] == "seite"]
     return out + [p.ziel for p in DATEI if p.ziel and p.ziel[0] == "seite"]

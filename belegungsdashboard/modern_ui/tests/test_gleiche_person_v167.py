@@ -119,8 +119,9 @@ def test_eingehaengt_und_menue():
     from modern import menueband, symbole
 
     assert gp._ORIG and zp.lage_bauen is not gp._ORIG["lage_bauen"]
-    texte = [pk.text for r in menueband.reiter({}) if r.key == "anreisen" for g in r.gruppen for pk in g.punkte]
-    assert "Gleiche Person?" in texte
+    texte = [q.text for r in menueband.reiter({}) if r.key == "anreisen" for g in r.gruppen for pk in g.punkte
+             for q in [pk] + pk.auswahl]
+    assert "Gleiche Person?" in texte                                         # 2.0: in der Auswahl „Abgleich“
     assert symbole.PIKTO_FARBIG["gleiche_person"] == "inn_gleiche_person"
 
 

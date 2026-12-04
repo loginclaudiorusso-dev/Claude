@@ -134,7 +134,7 @@ def katalog(ansichten: dict, leitung: bool = True) -> list[Befehl]:
     for r in mb.reiter(ansichten, leitung):
         for g in r.gruppen:
             for p in g.punkte:
-                for q in [p] + p.menue:
+                for q in [p] + p.menue + p.auswahl:                    # 2.0: auch die Auswahl hinter einem Knopf
                     if not q.ziel:
                         continue
                     if q.ziel[0] == "seite":

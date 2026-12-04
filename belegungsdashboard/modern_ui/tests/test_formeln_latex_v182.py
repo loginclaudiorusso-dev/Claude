@@ -76,10 +76,11 @@ def test_massnahmen_ansichten_direkt_im_band():
     from modern import seite_massnahmen as sm
 
     aus = next(r for r in mb.reiter({}) if r.key == "auswertung")
-    ziele = [q.ziel[3].get("mn_ansicht") for g in aus.gruppen for q in g.punkte if q.ziel and q.ziel[0] == "seite"
-             and q.ziel[3].get("mn_ansicht")]
+    ziele = [q.ziel[3].get("mn_ansicht") for g in aus.gruppen for p in g.punkte for q in [p] + p.auswahl
+             if q.ziel and q.ziel[0] == "seite" and q.ziel[3].get("mn_ansicht")]       # 2.0: + Auswahl „Details“
     assert ziele == ["neu", "prognose", "rechnung", "bestand"]
     assert [k[0] for k in sm.ANSICHT_KNOEPFE] == ["neu", "prognose", "rechnung", "bestand"]
-    p = next(q for g in aus.gruppen for q in g.punkte if q.ziel and q.ziel[3].get("mn_ansicht") == "rechnung")
+    p = next(q for g in aus.gruppen for pk in g.punkte for q in [pk] + pk.auswahl
+             if q.ziel and q.ziel[0] == "seite" and q.ziel[3].get("mn_ansicht") == "rechnung")
     assert mb.aktiv(p, "auswertung", lambda s: "rechnung" if s == "mn_ansicht" else "massnahmen")
     assert not mb.aktiv(p, "auswertung", lambda s: "prognose" if s == "mn_ansicht" else "massnahmen")
