@@ -62,6 +62,11 @@ def zeichnen(a) -> None:
     with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:10px 16px 0;align-items:center"):
         if ansicht == "geraete":
             knopf("Neues Gerät", lambda: geraet_panel(a, None), "primaer", "add")
+            from .seite_daten import _hochladen
+
+            _hochladen(a, "Inventarliste einlesen", ".xlsx,.xlsm,.csv", lambda f: import_panel(a, f), False, "")  # 2.1
+            knopf("Namen vereinheitlichen", lambda: namen_panel(a), "", "merge_type",
+                  "Gleiche Geräte mit verschiedenen Namen zusammenführen")
             knopf("Als CSV speichern", lambda: csv_speichern(a), "", "download")
         elif ansicht == "ausgaben":
             knopf("Ausgeben", lambda: ausgabe_panel(a), "primaer", "volunteer_activism")
@@ -558,3 +563,86 @@ async def csv_speichern(a) -> None:
     if not _im_ordner_zeigen(pfad):
         ui.download(roh, name)
     a.toast(f"Geräteliste gespeichert (für Excel): {pfad}", rueck=False)
+
+
+# ---- 2.1: Inventarliste einlesen, Namen vereinheitlichen -----------------------------------------------------------
+
+async def import_panel(a, dateien) -> None:
+    if not dateien:
+        return
+    pfad = dateien[0][0]
+    try:
+        liste = await run.io_bound(hk.liste_lesen, str(pfad))
+    except Exception as exc:                            # noqa: BLE001 – Datei unlesbar: verständlich melden
+        a.toast(f"Liste nicht lesbar: {exc}", fehler=True)
+        return
+    d = await run.io_bound(hk.laden)
+    vorschau = hk.liste_vorschau(liste["zeilen"], d)
+    bekannt = list(dict.fromkeys(list(hk.arten_im_einsatz(d)) + hk.ARTEN + [e["vorschlag"] for e in vorschau if e["vorschlag"]]))
+    gesamt = sum(z["anzahl"] if not z["nr"] else 1 for z in liste["zeilen"])
+
+    def bauen():
+        sp = ", ".join(f"{k} = „{v}“" for k, v in liste["spalten"].items())
+        ui.label(f"{len(liste['zeilen'])} Zeilen, {gesamt} Geräte erkannt. Spalten: {sp}.").classes("m-ptext").style(
+            "white-space:normal")
+        ui.label("Jede Schreibweise bekommt eine einheitliche Bezeichnung – so landet dasselbe Gerät nicht unter "
+                 "verschiedenen Namen. Vorschläge prüfen, offene (oben) bitte wählen oder neu eintippen. Die Zuordnung "
+                 "wird gemerkt.").classes("m-zweite").style("white-space:normal")
+        felder = {}
+        sp2 = "minmax(140px,1fr) 60px minmax(180px,1.2fr)"
+        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp2}"):
+            for t in ("in der Liste", "Stück", "einheitlich als"):
+                ui.label(t)
+        for e in vorschau:
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp2};align-items:center"):
+                ui.label(e["roh"]).classes("m-name" + ("" if e["vorschlag"] else " m-warn"))
+                ui.label(str(e["anzahl"])).classes("m-mono")
+                felder[e["roh"]] = ui.select(bekannt, value=e["vorschlag"] or None, new_value_mode="add-unique",
+                                             with_input=True, label="Bezeichnung").classes("m-feld").props(PROP)
+
+        async def los():
+            zuord = {roh: (f.value or "") for roh, f in felder.items()}
+            if await a.aendern_leicht(hk.liste_einlesen, liste["zeilen"], zuord, a.heute):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf(f"{gesamt} Geräte einlesen", los, "primaer", "upload")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Inventarliste einlesen", bauen, breit=True)
+
+
+async def namen_panel(a) -> None:
+    d = await run.io_bound(hk.laden)
+    arten = hk.arten_im_einsatz(d)
+    paare = hk.namen_aehnlich(d)
+
+    def bauen():
+        ui.label("Gleiche Geräte mit verschiedenen Namen zusammenführen – alle Geräte, Ausgaben und Reservierungen "
+                 "bekommen den einheitlichen Namen, die alte Schreibweise wird gemerkt (auch beim nächsten Einlesen)."
+                 ).classes("m-ptext").style("white-space:normal")
+        if paare:
+            ui.label("Vermutlich dasselbe").classes("m-abschnitt")
+            for x, y in paare:
+                with ui.element("div").classes("m-mzeile").style("grid-template-columns:1fr auto auto;align-items:center"):
+                    ui.label(f"„{x}“ ({arten.get(x, 0)}) und „{y}“ ({arten.get(y, 0)})").classes("m-name")
+
+                    async def zu(alt, neu):
+                        if await a.aendern_leicht(hk.arten_zusammenfuehren, alt, neu):
+                            await namen_panel(a)
+                    knopf(f"→ „{x}“", lambda x=x, y=y: zu(y, x), "leise", "")
+                    knopf(f"→ „{y}“", lambda x=x, y=y: zu(x, y), "leise", "")
+        ui.label("Von Hand").classes("m-abschnitt")
+        if not arten:
+            leer("Noch keine Geräte.")
+            return
+        opt = {k: f"{k} ({n})" for k, n in arten.items()}
+        alt = ui.select(opt, label="Diesen Namen …").classes("m-feld").props(PROP)
+        neu = ui.select(list(dict.fromkeys(list(arten) + hk.ARTEN)), label="… umbenennen in", new_value_mode="add-unique",
+                        with_input=True).classes("m-feld").props(PROP)
+
+        async def los():
+            if await a.aendern_leicht(hk.arten_zusammenfuehren, alt.value or "", neu.value or ""):
+                await namen_panel(a)
+        knopf("Zusammenführen", los, "primaer", "merge_type")
+
+    a.panel("Namen vereinheitlichen", bauen)

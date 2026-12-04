@@ -171,7 +171,8 @@ def laden() -> dict:
     d = {"bestand": {str(k): int(v or 0) for k, v in (roh.get("bestand") or {}).items()},
          "geraete": [x for x in (roh.get("geraete") or []) if isinstance(x, dict)],
          "ausgaben": [x for x in (roh.get("ausgaben") or []) if isinstance(x, dict)],
-         "anfragen": [x for x in (roh.get("anfragen") or []) if isinstance(x, dict)]}
+         "anfragen": [x for x in (roh.get("anfragen") or []) if isinstance(x, dict)],
+         "namen": {str(k): str(v) for k, v in (roh.get("namen") or {}).items() if v}}   # 2.1: Rohname → einheitliche Art
     _umwandeln(d)
     return d
 
@@ -308,7 +309,7 @@ def _text(s: str) -> str:
 
 def geraet_anlegen(art: str, bezeichnung: str = "", ort: str = "", pruef_bis: date | None = None, notiz: str = "",
                    anzahl: int = 1, heute: date | None = None) -> str:
-    art = _text(art)
+    art = _art_norm(_text(art))
     if not art:
         raise ValueError("Bitte die Art angeben (z. B. Rollator).")
     if not 1 <= int(anzahl) <= 200:
@@ -330,7 +331,7 @@ def geraet_anlegen(art: str, bezeichnung: str = "", ort: str = "", pruef_bis: da
 
 
 def geraet_aendern(gid: str, art: str, bezeichnung: str, ort: str, pruef_bis: date | None, notiz: str) -> str:
-    art = _text(art)
+    art = _art_norm(_text(art))
     if not art:
         raise ValueError("Bitte die Art angeben.")
     nr = {}
@@ -385,7 +386,7 @@ def geprueft(gid: str, naechste: date) -> str:
 
 def bestand_setzen(art: str, anzahl: int) -> str:
     """Stückzahl einer Art festlegen (wie bis 1.91): fehlende Geräte anlegen, verfügbare überzählige aussondern."""
-    art = _text(art)
+    art = _art_norm(_text(art))
     if not art:
         raise ValueError("Bitte eine Art angeben.")
     if anzahl < 0:
@@ -413,7 +414,7 @@ def ausgeben(art: str, name: str, zimmer: str = "", heute: date | None = None, b
     """Ausgabe eintragen. Ohne ``geraet`` wird das freie Gerät der Art mit der niedrigsten Nummer genommen; ist keins
     frei, wird trotzdem eingetragen (Hinweis) – z. B. Leihgerät von außen."""
     heute = heute or date.today()
-    art, name = _text(art), _text(name)
+    art, name = _art_norm(_text(art)), _text(name)
     if not art or not name:
         raise ValueError("Bitte Hilfsmittel und Name angeben.")
     info = {}
@@ -483,7 +484,7 @@ def verlaengern(aid: str, bis: date | None) -> str:
 
 def anfrage_anlegen(art: str, name: str, ab: date, bis: date | None = None, gruppe: str = "Pendler",
                     zimmer: str = "", notiz: str = "") -> str:
-    art, name = _text(art), _text(name)
+    art, name = _art_norm(_text(art)), _text(name)
     if not art or not name or ab is None:
         raise ValueError("Bitte Hilfsmittel, Name und ab wann angeben.")
     if bis and bis < ab:
@@ -573,13 +574,16 @@ def im_inventar(inv=None) -> list[dict]:
         from belegung import inventar as iv
 
         inv = iv.laden()
+    try:
+        namen = laden()["namen"]
+    except Exception:                                   # noqa: BLE001 – ohne eigene Datei: nur feste Muster
+        namen = {}
     erg = []
     for g in inv.gegenstaende:
         if not ist_hilfsmittel(g.name, g.kategorie):
             continue
         wo = inv.wo(g.id)
-        arten = arten_aus(g.name)
-        erg.append({"name": g.name, "art": arten[0] if arten else g.name, "bestand": g.bestand,
+        erg.append({"name": g.name, "art": einheitlich(g.name, namen), "bestand": g.bestand,
                     "verteilt": sum(n for _z, n in wo), "zimmer": wo})
     return sorted(erg, key=lambda x: x["name"].lower())
 
@@ -590,3 +594,247 @@ def inventar_je_art(inv=None) -> dict[str, int]:
     for x in im_inventar(inv):
         erg[x["art"]] = erg.get(x["art"], 0) + x["verteilt"]
     return erg
+
+
+# ---- 2.1: Einheitliche Namen und Einlesen einer Inventarliste ------------------------------------------------------
+# Dasselbe Gerät heißt in Listen oft verschieden („Duschhocker“, „Dusch-Hocker“, „Hocker Dusche“, „Rollator faltbar“).
+# Jede Schreibweise wird einer einheitlichen Art zugeordnet: zuerst die gespeicherte Zuordnung (``namen``), dann die
+# festen Muster (arten_aus), dann eine sehr ähnliche vorhandene Art. Was offen bleibt, entscheidet der Mensch einmal –
+# die Zuordnung wird gemerkt und gilt künftig überall (Einlesen, Inventar in Zimmern).
+
+def _art_norm(art: str) -> str:
+    """2.1: Eingetippte Art auf die einheitliche Schreibweise bringen („Dusch-Hocker“ → „Duschhocker“)."""
+    if not art:
+        return art
+    try:
+        d = laden()
+    except Exception:                                   # noqa: BLE001
+        return art
+    return vorschlag(art, d["namen"], list(arten_im_einsatz(d))) or art
+
+
+def schluessel(name: str) -> str:
+    """Vergleichsform: klein, ohne Satzzeichen/Bindestriche/Leerzeichen, Umlaute ausgeschrieben."""
+    t = (name or "").lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    return re.sub(r"[^a-z0-9]", "", t)
+
+
+def einheitlich(name: str, namen: dict | None = None, bekannt: list[str] | None = None) -> str:
+    """Einheitliche Art für einen Rohnamen (ohne Treffer: der Name selbst, aufgeräumt)."""
+    v = vorschlag(name, namen or {}, bekannt or [])
+    return v or " ".join((name or "").split())
+
+
+def vorschlag(name: str, namen: dict, bekannt: list[str]) -> str:
+    """Art-Vorschlag für einen Rohnamen – leer, wenn nichts sicher passt."""
+    import difflib
+
+    k = schluessel(name)
+    if not k:
+        return ""
+    if k in namen:
+        return namen[k]
+    a = arten_aus(name)
+    if a:
+        return a[0]
+    kandidaten = {schluessel(x): x for x in list(dict.fromkeys(ARTEN + list(bekannt) + list(namen.values())))}
+    if k in kandidaten:
+        return kandidaten[k]
+    treffer = difflib.get_close_matches(k, list(kandidaten), n=1, cutoff=0.85)
+    return kandidaten[treffer[0]] if treffer else ""
+
+
+def arten_im_einsatz(d: dict | None = None) -> dict[str, int]:
+    """Art → Anzahl Geräte (im Dienst) – Grundlage für die Auswahl beim Zuordnen."""
+    d = laden() if d is None else d
+    erg: dict[str, int] = {}
+    for g in geraete(d):
+        if g.im_dienst:
+            erg[g.art] = erg.get(g.art, 0) + 1
+    return dict(sorted(erg.items(), key=lambda kv: kv[0].lower()))
+
+
+def namen_aehnlich(d: dict | None = None) -> list[tuple[str, str]]:
+    """Paare von Arten, die vermutlich dasselbe meinen (zum Zusammenführen vorschlagen)."""
+    import difflib
+
+    arten = list(arten_im_einsatz(d))
+    erg = []
+    for i, x in enumerate(arten):
+        for y in arten[i + 1:]:
+            kx, ky = schluessel(x), schluessel(y)
+            if kx == ky or kx.startswith(ky) or ky.startswith(kx) or \
+                    difflib.SequenceMatcher(None, kx, ky).ratio() >= 0.8 or \
+                    (arten_aus(x) and arten_aus(x) == arten_aus(y)):
+                erg.append((x, y))
+    return erg
+
+
+def arten_zusammenfuehren(alt: str, neu: str) -> str:
+    """Alle Geräte, Ausgaben und Reservierungen der Art ``alt`` heißen künftig ``neu``; die Schreibweise wird gemerkt."""
+    alt, neu = _text(alt), _text(neu)
+    if not alt or not neu or alt == neu:
+        raise ValueError("Bitte zwei verschiedene Namen wählen.")
+    n = {}
+
+    def aktion():
+        d = laden()
+        z = 0
+        for liste in (d["geraete"], d["ausgaben"], d["anfragen"]):
+            for x in liste:
+                if x.get("art") == alt:
+                    x["art"] = neu
+                    z += 1
+        d["namen"][schluessel(alt)] = neu
+        for k, v in list(d["namen"].items()):
+            if v == alt:
+                d["namen"][k] = neu
+        n["z"] = z
+        _speichern(d)
+    _schritt(f"„{alt}“ → „{neu}“", aktion)
+    return f"„{alt}“ heißt jetzt „{neu}“ ({n['z']} Einträge)"
+
+
+SPALTEN = {   # Kopfzeilen-Wörter → Feld (erste passende Spalte gewinnt; Reihenfolge = Vorrang)
+    "art": ("hilfsmittel", "art", "gegenstand", "artikel", "gerät", "geraet", "bezeichnung", "name", "beschreibung"),
+    "bezeichnung": ("modell", "typ", "hersteller", "fabrikat"),
+    "anzahl": ("anzahl", "menge", "stück", "stueck", "stk", "bestand"),
+    "nr": ("inventarnummer", "inventar-nr", "inventarnr", "inv.-nr", "inv-nr", "inv nr", "inv.nr", "nummer", "nr"),
+    "ort": ("lagerort", "lager", "standort", "ort", "raum", "zimmer"),
+    "pruef": ("prüfung", "pruefung", "prüfdatum", "geprüft", "wartung", "tüv", "tuev"),
+    "notiz": ("bemerkung", "notiz", "hinweis", "zustand", "kommentar"),
+}
+
+
+def _zellen_text(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, (date,)):
+        return v.isoformat()[:10]
+    return " ".join(str(v).split())
+
+
+def _zeilen_lesen(pfad) -> list[list[str]]:
+    from pathlib import Path
+
+    p = Path(pfad)
+    if p.suffix.lower() in (".csv", ".txt"):
+        roh = p.read_bytes()
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = roh.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        trenner = max((";", ",", "\t"), key=lambda t: text.splitlines()[0].count(t) if text else 0)
+        return [[_zellen_text(x) for x in z] for z in csv.reader(io.StringIO(text), delimiter=trenner)]
+    import openpyxl
+
+    wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+    try:
+        ws = wb.worksheets[0]
+        return [[_zellen_text(x) for x in z] for z in ws.iter_rows(values_only=True)]
+    finally:
+        wb.close()
+
+
+def _spalten_finden(kopf: list[str]) -> dict[str, int]:
+    k = [x.lower() for x in kopf]
+    erg: dict[str, int] = {}
+    for feld, woerter in SPALTEN.items():
+        for w in woerter:
+            # am Wortanfang („Art“ passt nicht auf „Wartung“, „Nr“ passt auf „Inv.-Nr.“)
+            muster = re.compile(r"(^|[^a-zäöüß])" + re.escape(w))
+            i = next((i for i, t in enumerate(k) if t and muster.search(t) and i not in erg.values()), None)
+            if i is not None:
+                erg[feld] = i
+                break
+    return erg
+
+
+def liste_lesen(pfad) -> dict:
+    """Inventarliste (Excel/CSV) lesen: Kopfzeile in den ersten 15 Zeilen suchen, je Zeile ein Eintrag.
+    Ergebnis: {"spalten": {Feld: Überschrift}, "zeilen": [{art, bezeichnung, anzahl, nr, ort, pruef, notiz}]}."""
+    zeilen = _zeilen_lesen(pfad)
+    kopf_i, spalten = None, {}
+    for i, z in enumerate(zeilen[:15]):
+        s = _spalten_finden(z)
+        if "art" in s and len(s) > len(spalten):
+            kopf_i, spalten = i, s
+    if kopf_i is None:
+        raise ValueError("Keine Kopfzeile gefunden – erwartet wird eine Spalte wie „Hilfsmittel“, „Bezeichnung“ oder "
+                         "„Gegenstand“ (dazu gern „Anzahl“, „Inventarnummer“, „Lagerort“, „Prüfung“, „Bemerkung“).")
+    kopf = zeilen[kopf_i]
+    erg = []
+    for z in zeilen[kopf_i + 1:]:
+        def f(feld, z=z):
+            i = spalten.get(feld)
+            return z[i] if i is not None and i < len(z) else ""
+        art = f("art")
+        if not art or art.lower() in ("summe", "gesamt"):
+            continue
+        try:
+            anzahl = int(float(f("anzahl").replace(",", "."))) if f("anzahl") else 1
+        except ValueError:
+            anzahl = 1
+        pr = _datum(f("pruef")[:10]) if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", f("pruef")) else None
+        if pr is None and re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{2,4}", f("pruef")):
+            t, m, j = f("pruef").split(".")
+            pr = date(int(j) + (2000 if len(j) == 2 else 0), int(m), int(t))
+        erg.append({"art": art, "bezeichnung": f("bezeichnung"), "anzahl": max(0, min(anzahl, 500)), "nr": f("nr"),
+                    "ort": f("ort"), "pruef": pr.isoformat() if pr else "", "notiz": f("notiz")})
+    return {"spalten": {feld: kopf[i] for feld, i in spalten.items()}, "zeilen": erg}
+
+
+def liste_vorschau(zeilen: list[dict], d: dict | None = None) -> list[dict]:
+    """Je verschiedener Schreibweise: Rohname, Stückzahl, Vorschlag (leer = bitte entscheiden)."""
+    d = laden() if d is None else d
+    bekannt = list(arten_im_einsatz(d))
+    je: dict[str, dict] = {}
+    for z in zeilen:
+        e = je.setdefault(z["art"], {"roh": z["art"], "anzahl": 0, "vorschlag": vorschlag(z["art"], d["namen"], bekannt)})
+        e["anzahl"] += z["anzahl"]
+    return sorted(je.values(), key=lambda e: (bool(e["vorschlag"]), e["roh"].lower()))
+
+
+def liste_einlesen(zeilen: list[dict], zuordnung: dict[str, str], heute: date | None = None) -> str:
+    """Geräte aus der Liste anlegen. ``zuordnung``: Rohname → einheitliche Art (wird gemerkt). Zeilen mit
+    Inventarnummer, die es schon gibt, werden aktualisiert statt doppelt angelegt."""
+    heute = heute or date.today()
+    fehlt = sorted({z["art"] for z in zeilen if not _text(zuordnung.get(z["art"], ""))})
+    if fehlt:
+        raise ValueError("Bitte für alle Namen eine einheitliche Bezeichnung wählen: " + ", ".join(fehlt[:5])
+                         + (" …" if len(fehlt) > 5 else ""))
+    info = {}
+
+    def aktion():
+        d = laden()
+        for roh, art in zuordnung.items():
+            d["namen"][schluessel(roh)] = _text(art)
+        je_nr = {x.get("nr"): x for x in d["geraete"] if x.get("nr")}
+        neu = akt = 0
+        n = _naechste_nr(d)
+        for z in zeilen:
+            art = _text(zuordnung[z["art"]])
+            felder = {"art": art, "bezeichnung": _text(z.get("bezeichnung", "")), "ort": _text(z.get("ort", "")),
+                      "pruef_bis": z.get("pruef", ""), "notiz": (z.get("notiz") or "").strip()}
+            if z.get("nr") and z["nr"] in je_nr:
+                x = je_nr[z["nr"]]
+                x.update({k: v for k, v in felder.items() if v})
+                akt += 1
+                continue
+            for _i in range(max(1, int(z.get("anzahl") or 1)) if not z.get("nr") else 1):
+                nr = z["nr"] if z.get("nr") else _nr(n)
+                if not z.get("nr"):
+                    n += 1
+                g = Geraet(uuid.uuid4().hex[:10], nr, art, felder["bezeichnung"], felder["ort"], "verfuegbar",
+                           felder["pruef_bis"], felder["notiz"] or "aus der Inventarliste", heute.isoformat())
+                d["geraete"].append(asdict(g))
+                je_nr[nr] = d["geraete"][-1]
+                neu += 1
+        info.update(neu=neu, akt=akt)
+        _speichern(d)
+    _schritt("Inventarliste eingelesen", aktion)
+    return f"Inventarliste eingelesen: {info['neu']} Geräte neu" + (f", {info['akt']} aktualisiert" if info["akt"] else "")
