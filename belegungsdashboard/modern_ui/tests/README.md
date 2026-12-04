@@ -70,6 +70,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_hilfsmittel_liste_v201.py` – 2.1 – Hilfsmittel: einheitliche Namen, Inventarliste einlesen und merken, Zusammenführen, CSV
 - `test_massnahmen_einfach_v202.py` – 2.2 – Maßnahmen-Seiten: Ansicht im Titel, ein Suchfeld, „Mehr“, Jahreswerte benannt, Sichten nach Inhalt
 - `test_verbleib_text_v203.py` – 2.3 – Verbleib/Übergänge in Alltagssprache, Suchfeld ohne „· Haupt“-Chip
+- `test_rueckblick_text_v204.py` – 2.4 – Treffsicherheit im Rückblick als verständliche Tabelle
 - `test_menue_v199.py` – 1.99 – Werkzeuge unter dem Menüband (einmalige Umstellung), Facility-Checks unter Schäden, Technik unter Datei nur mit Verwaltungszugang
 - `test_feinschliff_v198.py` – 1.98 – natürliche Sortierung, Kostenermittlung je Gebäude, Menüs (Kostenermittlung, Einstellungen unter Datei, QR-Meldungen in der Übersicht), Facility „Nächste 3 Monate“
 - `test_absage_hilfsmittel_inventar_v197.py` – 1.97 – Absage mehrerer Personen vor dem Anreisetag (Zimmer frei), bleibt beim Speichern anderer Personen erhalten, Zurückholen, neue Anreise erscheint wieder; Hilfsmittel aus dem Inventar (Kategorie oder Name)

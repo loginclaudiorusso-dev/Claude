@@ -689,20 +689,48 @@ def _abgaenge(md: bp.Modell) -> None:
                 ui.label(uebergang_text(bp.kurzname(von), u)).classes("m-ptext")
 
 
+def _monate(h: int) -> str:
+    return "1 Monat" if h == 1 else f"{h} Monate"
+
+
+def rueckblick_zeile(r) -> tuple[str, str, str, str]:
+    """2.4: eine Zeile „Treffsicherheit im Rückblick“ in Alltagssprache – (Vorhersage, daneben, im Band, Vergleich).
+    Vorher eine lange Zeile mit Fachbegriffen (Stichtage, 80-%-Spanne, „Modell besser“). Rein."""
+    wann = f"{_monate(r.horizont)} voraus"
+    if r.mae is None:
+        return wann, "noch zu wenig Daten", "", ""
+    daneben = f"± {_z(r.mae, 1)}" + (f" ({_p(r.wape)})" if r.wape is not None else "")
+    band = f"{r.treffer} von {r.n} Mal" + (" (wenige Vergleiche)" if r.n < 10 else "")
+    if r.mae_bleibt is not None:                       # „Bestand bleibt wie heute“
+        regel, fehler = "„bleibt wie heute“", r.mae_bleibt
+    else:
+        regel, fehler = "„wie vor 12 Monaten“", r.mae_vorjahr
+    if fehler is None:
+        vergleich = "–"
+    elif r.mae < fehler:
+        vergleich = f"ja – Faustregel {regel}: ± {_z(fehler, 1)}"
+    else:
+        vergleich = f"nein – Faustregel {regel} gleich gut: ± {_z(fehler, 1)}"
+    return wann, daneben, band, vergleich
+
+
 def _rueckblick(rb: list) -> None:
+    """2.4: verständlich – was wurde geprüft, wie weit lag es daneben, wie oft im Band, besser als eine Faustregel?"""
     with ui.element("section").classes("m-block"):
-        ui.label("Treffsicherheit im Rückblick").classes("m-btitel")
+        ui.label("Wie gut lag die Prognose früher?").classes("m-btitel")
+        ui.label("Für frühere Stichtage nachgerechnet: Was hätte die Prognose damals gesagt – und wie viele Teilnehmende "
+                 "waren es dann wirklich?").classes("m-zweite").style("white-space:normal")
+        with ui.element("div").classes("m-bst-zeile m-bst-rueck m-tkopf"):
+            for k in ("Vorhersage", "Im Schnitt daneben (Teilnehmende)", "Im Band „sehr wahrscheinlich“", "Besser als die Faustregel?"):
+                ui.label(k)
         for r in rb:
-            if r.mae is None:
-                ui.label(f"{r.horizont} Monat(e) voraus: noch zu wenig Historie").classes("m-zweite")
-                continue
-            vergleich = r.mae_bleibt if r.mae_bleibt is not None else r.mae_vorjahr
-            besser = vergleich is not None and r.mae < vergleich
-            ui.label(f"{r.horizont} Monat(e) voraus: im Schnitt ± {_z(r.mae, 1)} Teilnehmende daneben ({_p(r.wape)}) · "
-                     f"{r.treffer} von {r.n} Stichtagen in der 80 %-Spanne · „Bestand bleibt wie heute“: "
-                     f"± {_z(r.mae_bleibt, 1)} · „wie vor 12 Monaten“: ± {_z(r.mae_vorjahr, 1)} "
-                     f"{'→ Modell besser' if besser else '→ Modell nicht besser als die einfache Annahme'}"
-                     + (" · wenige Stichtage – nur ein grober Anhalt" if r.n < 10 else "")).classes("m-ptext")
+            with ui.element("div").classes("m-bst-zeile m-bst-rueck"):
+                for i, t in enumerate(rueckblick_zeile(r)):
+                    ui.label(t).classes("m-name" if i == 0 else "m-zweite")
+        ui.label("Band „sehr wahrscheinlich“: Darin sollte der echte Wert in 8 von 10 Fällen liegen. "
+                 "Faustregel = ohne Rechnung annehmen, dass es bleibt wie heute (bzw. wie vor 12 Monaten); "
+                 "dahinter steht, wie weit sie im Schnitt daneben lag. Wenige Vergleiche = nur ein grober Anhalt.").classes("m-zweite").style(
+            "white-space:normal")
 
 
 def _wenn_dann_panel(a, erg, art: str, args) -> None:
@@ -809,5 +837,6 @@ CSS = r"""
 .m-bp-kpi .m-zweite { white-space: normal; }
 .m-bp-wert { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .m-bst-zeile.m-bst-verbleib { grid-template-columns: minmax(80px, .5fr) minmax(0, 1fr) minmax(0, 1.6fr); }
+.m-bst-zeile.m-bst-rueck { grid-template-columns: minmax(90px, .7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
 .m-bp-wd { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 """
