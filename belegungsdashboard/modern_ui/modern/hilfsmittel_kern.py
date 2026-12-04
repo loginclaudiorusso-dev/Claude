@@ -554,3 +554,39 @@ def geraete_csv(d: dict | None = None) -> str:
         w.writerow([g.nr, g.art, g.bezeichnung, g.ort, ZUSTAENDE.get(status(g, o), g.zustand), a.name if a else "",
                     a.bis if a else "", g.pruef_bis, g.notiz])
     return out.getvalue()
+
+
+# ---- 1.97: Hilfsmittel im INNternat-Inventar (fest auf Internatszimmer verteilt) -----------------------------------
+
+INVENTAR_KATEGORIE = "Hilfsmittel"
+
+
+def ist_hilfsmittel(name: str, kategorie: str) -> bool:
+    """Gegenstand des Inventars ist ein Hilfsmittel: Kategorie „Hilfsmittel“ oder der Name nennt eine bekannte Art."""
+    return (kategorie or "").strip().lower() == INVENTAR_KATEGORIE.lower() or bool(arten_aus(name))
+
+
+def im_inventar(inv=None) -> list[dict]:
+    """Nur lesen: Hilfsmittel, die in INNternat (Zimmer & Haus › Inventar) auf Zimmer verteilt sind.
+    Je Gegenstand: Name, Art, Bestand laut Inventar, verteilt, Zimmer [(Zimmer-ID, Anzahl)]."""
+    if inv is None:
+        from belegung import inventar as iv
+
+        inv = iv.laden()
+    erg = []
+    for g in inv.gegenstaende:
+        if not ist_hilfsmittel(g.name, g.kategorie):
+            continue
+        wo = inv.wo(g.id)
+        arten = arten_aus(g.name)
+        erg.append({"name": g.name, "art": arten[0] if arten else g.name, "bestand": g.bestand,
+                    "verteilt": sum(n for _z, n in wo), "zimmer": wo})
+    return sorted(erg, key=lambda x: x["name"].lower())
+
+
+def inventar_je_art(inv=None) -> dict[str, int]:
+    """In Zimmern verteilt je Art (für „Verfügbar je Art“)."""
+    erg: dict[str, int] = {}
+    for x in im_inventar(inv):
+        erg[x["art"]] = erg.get(x["art"], 0) + x["verteilt"]
+    return erg

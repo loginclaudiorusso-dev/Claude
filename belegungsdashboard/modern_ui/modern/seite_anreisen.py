@@ -61,6 +61,87 @@ def nichtanreisen_panel(a) -> None:
     a.panel("Nichtanreisen", bauen)
 
 
+def absage_panel(a, kennung: str | None = None) -> None:
+    """1.97: Ganze Anreise (oder einzelne Personen) absagen – alle Personen des Anreisetags, nach Gruppe."""
+    from belegung import anreiseliste
+
+    from . import absage_kern as ak
+
+    kennung = kennung or a.kennung
+    try:
+        tag = date.fromisoformat(kennung)
+    except (TypeError, ValueError):
+        a.toast("Bitte zuerst eine Anreise wählen.", fehler=True)
+        return
+    personen = sorted((p for p in anreiseliste.laden()[0] if p.anreise == tag),
+                      key=lambda p: (p.gruppe, p.massnahme, p.name.lower()))
+    if not personen:
+        a.toast(f"Am {tag:%d.%m.%Y} reist niemand aus der Anreiseliste an.", fehler=True)
+        return
+
+    def bauen():
+        ui.label(f"Anreise am {tag:%d.%m.%Y}: Wer hat abgesagt? Die Personen verschwinden aus der Planung, ihre "
+                 "Zimmer werden frei. Auch nach einem neuen Einlesen der Anreiseliste bleiben sie abgesagt – unter "
+                 "„Abgesagte ansehen“ lassen sie sich zurückholen.").classes("m-ptext")
+        haken = {}
+        gruppen = {}
+        for p in personen:
+            gruppen.setdefault(f"{p.gruppe} · {p.massnahme}".strip(" ·"), []).append(p)
+        for titel, ps in gruppen.items():
+            with ui.element("div").classes("m-paktionen").style("align-items:center;margin-top:8px"):
+                ui.label(f"{titel} ({len(ps)})").classes("m-ktitel")
+
+                def alle(ps=ps, an=True):
+                    for p in ps:
+                        haken[p.schluessel].set_value(an)
+                knopf("alle", alle, "leise", "")
+                knopf("keine", lambda ps=ps: alle(ps, False), "leise", "")
+            for p in ps:
+                haken[p.schluessel] = ui.checkbox(p.name + ("" if p.internat else " (ohne Internat)"), value=True)
+        grund = ui.input("Grund (freiwillig, z. B. Maßnahme abgesagt)").classes("m-feld").props("dense outlined dark")
+
+        async def los():
+            wahl = [s for s, h in haken.items() if h.value]
+            if await a.aendern(ak.absagen, wahl, grund.value or "", a.heute):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Absagen", los, "primaer", "event_busy")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Anreise absagen", bauen)
+
+
+def abgesagte_panel(a) -> None:
+    """1.97: Abgesagte Personen – zurückholen („Doch anreisen“)."""
+    from . import absage_kern as ak
+
+    def bauen():
+        ab = ak.absagen_liste()
+        if not ab:
+            ui.label("Keine Absagen gebucht.").classes("m-ptext")
+            return
+        ui.label("Bleiben auch nach einem neuen Einlesen der Anreiseliste abgesagt. „Doch anreisen“ holt die Person "
+                 "zurück in die Planung (ohne Zimmer).").classes("m-ptext")
+        for k, v in sorted(ab.items(), key=lambda kv: (kv[1].get("anreise", ""), kv[1].get("name", "")), reverse=True):
+            with ui.element("div").classes("m-mzeile").style("grid-template-columns:minmax(0,1fr) auto"):
+                with ui.element("div").style("min-width:0"):
+                    ui.label(v.get("name", "")).classes("m-name")
+                    try:
+                        t = (f"Anreise {date.fromisoformat(v.get('anreise', '')):%d.%m.%Y} · "
+                             f"{v.get('gruppe', '')} {v.get('massnahme', '')} · abgesagt am "
+                             f"{date.fromisoformat(v.get('gebucht', '')):%d.%m.%Y}")
+                    except ValueError:
+                        t = ""
+                    ui.label(t + (f" · {v['grund']}" if v.get("grund") else "")).classes("m-zweite").style(
+                        "white-space:normal")
+
+                async def zurueck(k=k):
+                    if await a.aendern(ak.zuruecknehmen, k):
+                        abgesagte_panel(a)
+                knopf("Doch anreisen", zurueck, "leise", "undo")
+    a.panel("Abgesagte Anreisen", bauen)
+
+
 def mehr_menue(a) -> None:
     """„Mehr“ im Kopf der Ansicht Zuteilen – seltene Aktionen gebündelt statt vieler Knöpfe."""
     with a.werkzeuge:
@@ -85,6 +166,8 @@ def mehr_eintraege(a) -> list[tuple[str, list[tuple[str, object]]]]:
                      ("Anreiseliste drucken", lambda: _drucken(a, "anreise")),
                      ("Schlüsselliste drucken", lambda: _drucken(a, "schluessel")),
                      ("Zimmerschilder drucken", lambda: _drucken(a, "schilder")),
+                     ("Anreise absagen …", lambda: absage_panel(a)),
+                     ("Abgesagte ansehen / zurückholen …", lambda: abgesagte_panel(a)),
                      ("Nichtanreisen ansehen / zurücknehmen …", lambda: nichtanreisen_panel(a))]),
         ("Suchen & Export", [("Archiv: frühere Anreisen suchen …", lambda: archiv_panel(a)),
                              ("Vergangene Anreisen ausblenden" if a.zu_vergangene
@@ -367,6 +450,8 @@ async def person_panel(a, schluessel: str) -> None:
 
             with ui.element("div").classes("m-paktionen"):
                 knopf("Speichern", aufenthalt, "", "check")
+                knopf("Abgesagt", lambda: _absagen(a, p), "leise", "event_busy",
+                      "Hat vor der Anreise abgesagt – aus der Planung nehmen (bleibt auch nach neuem Einlesen)")   # 1.97
                 knopf("Person entfernen", lambda: _entfernen(a, p), "leise", "delete")
             ui.label("Erinnerung an die Abreise").classes("m-ktitel")
             kan = ank.kanaele()
@@ -392,6 +477,13 @@ async def _ta_panel(a, schluessel: str, name: str, zusatz: str = "") -> None:
     from . import teilnehmer_akte_ui                    # 1.81
 
     await teilnehmer_akte_ui.panel(a, schluessel, name, zusatz)
+
+
+async def _absagen(a, p) -> None:
+    from . import absage_kern as ak
+
+    if await a.aendern(ak.absagen, [p.schluessel], "", a.heute):
+        a.panel_zu()
 
 
 async def _entfernen(a, p) -> None:

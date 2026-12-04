@@ -54,7 +54,8 @@ def _stempel() -> tuple:
 
     # 1.48: auch Mängel, QR-Meldungen und die automatische Verlängerung – Änderungen anderer PCs erscheinen live
     for name in aenderungen.dateien_mit_plan() + [rl.DATEI, tm.DATEI, mt.DATEI, zp.REINIGUNG_MANUELL, nk.DATEI, mg.DATEI,
-                                                  qr_meldungen_kern.DATEI, mietbindung.AUTO_DATEI, hausordnung_kern.DATEI]:
+                                                  qr_meldungen_kern.DATEI, mietbindung.AUTO_DATEI, hausordnung_kern.DATEI,
+                                                  "modern_absagen.json", "modern_nichtanreise.json"]:      # 1.97
         p = speicher.pfad(name)
         erg.append(p.stat().st_mtime if p.exists() else 0)
     return tuple(erg)

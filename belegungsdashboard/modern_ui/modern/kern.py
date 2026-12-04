@@ -1384,6 +1384,10 @@ from . import nichtanreise_kern as _nichtanreise  # noqa: E402
 
 _nichtanreise.nichtanreise_installieren()          # 0.90: Nichtanreise übersteht einen neuen Import der Anreiseliste
 
+from . import absage_kern as _absage  # noqa: E402
+
+_absage.installieren()                             # 1.97: Absagen vor der Anreise übersteht einen neuen Import
+
 from . import dz_einzeln_kern as _dz_einzeln  # noqa: E402
 
 _dz_einzeln.installieren()                         # 1.21: Doppelzimmer je Anreise einzeln vergeben (DZ-Liste falsch)

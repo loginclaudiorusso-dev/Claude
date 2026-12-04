@@ -48,8 +48,12 @@ def _namen() -> list[str]:
 
 def daten(a) -> None:
     d = hk.laden()
+    try:
+        inv = hk.im_inventar()                          # 1.97: in INNternat auf Zimmer verteilte Hilfsmittel (nur lesen)
+    except Exception:                                   # noqa: BLE001 – Inventar ist Zusatz
+        inv = []
     a.daten = {"d": d, "kz": hk.kennzahlen(a.heute, d), "verf": hk.verfuegbar(d),
-               "bedarf": hk.bedarf(a.stand, a.heute, 14, d=d) if a.stand is not None else []}
+               "bedarf": hk.bedarf(a.stand, a.heute, 14, d=d) if a.stand is not None else [], "inventar": inv}
 
 
 def zeichnen(a) -> None:
@@ -113,19 +117,30 @@ def _uebersicht(a) -> None:
                 leer("Nichts zu tun – alles ausgegeben, zurück und geprüft.")
         with ui.element("div"):
             ui.label("Verfügbar je Art").classes("m-abschnitt")
-            sp = "minmax(150px,1fr) 70px 80px 80px"
+            sp = "minmax(150px,1fr) 70px 80px 80px 90px"
+            in_zimmern = {}
+            for x in a.daten.get("inventar", []):
+                in_zimmern[x["art"]] = in_zimmern.get(x["art"], 0) + x["verteilt"]
             with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
-                for t in ("Hilfsmittel", "Bestand", "ausgegeben", "verfügbar"):
+                for t in ("Hilfsmittel", "Bestand", "ausgegeben", "verfügbar", "in Zimmern"):
                     ui.label(t)
-            for art, (bestand, aus, verf) in a.daten["verf"].items():
-                if not bestand and not aus:
+            arten = list(dict.fromkeys(list(a.daten["verf"]) + list(in_zimmern)))
+            for art in arten:
+                bestand, aus, verf = a.daten["verf"].get(art, (0, 0, 0))
+                fest = in_zimmern.get(art, 0)
+                if not bestand and not aus and not fest:
                     continue
                 with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
                     ui.label(art).classes("m-name")
                     ui.label(str(bestand)).classes("m-mono")
                     ui.label(str(aus)).classes("m-mono")
-                    ui.label(str(verf)).classes("m-mono" + (" m-warn" if verf <= 0 else ""))
-            if not any(b or x for b, x, _v in a.daten["verf"].values()):
+                    ui.label(str(verf)).classes("m-mono" + (" m-warn" if verf <= 0 and bestand else ""))
+                    attr(ui.label(str(fest) if fest else "–").classes("m-mono"),
+                         title="Fest in Internatszimmern (INNternat › Zimmer & Haus › Inventar)")
+            if in_zimmern:
+                ui.label("„in Zimmern“: im INNternat-Inventar fest auf Internatszimmer verteilt – Liste unter "
+                         "„Geräte“.").classes("m-zweite").style("white-space:normal")
+            if not any(b or x for b, x, _v in a.daten["verf"].values()) and not in_zimmern:
                 leer("Noch keine Geräte – unter „Geräte“ → „Neues Gerät“ anlegen.")
 
 
@@ -205,6 +220,30 @@ def _geraete(a) -> None:
             z.on("click", lambda g=g: geraet_panel(a, g))
         ui.label(f"{len(zeigen)} von {len(gs)} Geräten").classes("m-zweite").style("margin-top:6px")
     liste()
+    _inventar_abschnitt(a)
+
+
+def _inventar_abschnitt(a) -> None:
+    """1.97: Hilfsmittel, die in INNternat (Zimmer & Haus › Inventar) fest auf Internatszimmer verteilt sind – nur
+    lesen; geändert wird im INNternat-Inventar."""
+    inv = a.daten.get("inventar") or []
+    ui.label("In Internatszimmern (aus dem INNternat-Inventar)").classes("m-abschnitt")
+    if not inv:
+        leer("Im INNternat-Inventar ist kein Hilfsmittel auf Zimmer verteilt (Kategorie „Hilfsmittel“ oder ein Name "
+             "wie Duschhocker, Rollator …).")
+        return
+    sp = "minmax(160px,1fr) 90px 90px minmax(200px,2fr)"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+        for t in ("Gegenstand", "Bestand", "in Zimmern", "Zimmer"):
+            ui.label(t)
+    for x in inv:
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+            ui.label(x["name"]).classes("m-name")
+            ui.label("–" if x["bestand"] is None else str(x["bestand"])).classes("m-mono")
+            ui.label(str(x["verteilt"])).classes("m-mono")
+            z = ", ".join(_kurz(zid) + (f" ({n}×)" if n > 1 else "") for zid, n in x["zimmer"]) or "noch keinem Zimmer"
+            attr(ui.label(z).classes("m-zweite"), title=z)
+    ui.label("Ändern im INNternat: Programme → INNternat → Zimmer & Haus → Inventar.").classes("m-zweite")
 
 
 def _ausgaben(a) -> None:

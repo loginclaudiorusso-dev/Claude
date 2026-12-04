@@ -156,7 +156,8 @@ def _zimmer(a, inv: iv.Inventar) -> None:
 def _gegenstand_panel(a, g) -> None:
     def bauen():
         name = ui.input("Name", value=g.name if g else "").classes("m-feld").props("dense outlined dark")
-        kat = ui.select(iv.KATEGORIEN, value=g.kategorie if g else "Sonstiges", label="Kategorie").classes("m-feld").props(
+        kat_opt = list(dict.fromkeys(iv.KATEGORIEN + ["Hilfsmittel"] + ([g.kategorie] if g else [])))   # 1.97
+        kat = ui.select(kat_opt, value=g.kategorie if g else "Sonstiges", label="Kategorie").classes("m-feld").props(
             'dense outlined dark options-dense popup-content-class="m-popup"')
         bestand = ui.number("Bestand insgesamt (leer = nicht gezählt)", value=g.bestand if g else None, min=0, step=1,
                             format="%d").classes("m-feld").props("dense outlined dark")

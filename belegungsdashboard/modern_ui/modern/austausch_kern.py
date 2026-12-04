@@ -66,6 +66,7 @@ BEREICHE: tuple[Bereich, ...] = (
     Bereich("angaben", "Geschlecht und Tier (Zimmerplan)", "zimmer_personen.json", None),
     Bereich("uwt_auto", "UWT automatisch zugeteilt", "importe/uwt_auto_zugeteilt.json", "personen", lambda r: str(r)),
     Bereich("nichtanreise", "Nicht angereist", "modern_nichtanreise.json", None),
+    Bereich("absage", "Abgesagt (vor der Anreise)", "modern_absagen.json", None),          # 1.97
     # 1.21.1: ohne UWT-Blöcke und Klassenübersicht sieht die andere Seite gespeicherte UWT-Zimmer nicht
     Bereich("uwt", "UWT-Blöcke", "importe/uwt.json", "bloecke", lambda r: f"{r.get('klasse', '')}|{r.get('anreise', '')}",
             ("datei", "importiert_am")),
@@ -341,6 +342,8 @@ def beschreibung(bereich: str, eintrag: Any, schluessel: str = "") -> str:
         return f"{schluessel}: " + (", ".join(teile) or "–")
     if bereich == "nichtanreise":
         return f"{e.get('name', schluessel)} nicht angereist (Anreise {_d(e.get('anreise'))})"
+    if bereich == "absage":
+        return f"{e.get('name', schluessel)} abgesagt (Anreise {_d(e.get('anreise'))})"
     return f"{schluessel}"
 
 

@@ -92,6 +92,7 @@ class AnreisenMixin:
                     knopf(f"Alle Vorschläge übernehmen ({len(offen)})" if len(offen) > 1 else "Vorschlag übernehmen",
                           self._alle_vorschlaege, "primaer", "done_all",
                           "Übernimmt die passenden freien Zimmer. Einzeln: ✓ in der Zimmerspalte.")
+            self._absage_knoepfe()
             with ui.element("div").classes("m-raster m-zuteil m-tkopf"):
                 for t in ("", "Name", "Gruppe", "Zeitraum", "Zimmer", "Hinweis"):
                     ui.label(t)
@@ -122,6 +123,7 @@ class AnreisenMixin:
             if not self.kennung:
                 leer("Keine Anreisen ab heute in den Listen.")
                 return
+            self._absage_knoepfe()
             with ui.element("div").classes("m-raster m-zuteil m-tkopf"):
                 for t in ("", "Name", "Gruppe", "Zeitraum", "Zimmer", "Hinweis"):
                     ui.label(t)
@@ -130,6 +132,18 @@ class AnreisenMixin:
                 leer("Nichts in diesem Filter – alles in Ordnung.")
             for z in sichtbar:
                 self._zeile(z)
+
+    def _absage_knoepfe(self) -> None:
+        """1.97: Absage sichtbar über der Liste – ganze Anreise oder einzelne Personen."""
+        from . import absage_kern
+
+        n = len(absage_kern.absagen_liste())
+        with ui.element("div").classes("m-paktionen").style("justify-content:flex-end;margin:0 0 6px"):
+            knopf("Anreise absagen …", lambda: seite_anreisen.absage_panel(self), "leise", "event_busy",
+                  "Alle oder einzelne Personen dieser Anreise haben abgesagt")
+            if n:
+                knopf(f"Abgesagte ({n})", lambda: seite_anreisen.abgesagte_panel(self), "leise", "history",
+                      "Abgesagte ansehen und zurückholen")
 
     def _bereit_panel(self) -> None:
         b = getattr(self, "bereit", None)

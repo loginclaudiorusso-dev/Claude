@@ -37,6 +37,6 @@ def test_mehr_nach_haeufigkeit():
     abschnitte = seite_anreisen.mehr_eintraege(a)
     assert [k for k, _ in abschnitte] == ["Täglich", "Suchen & Export", "Selten – Umplanen"]
     texte = [t for _k, e in abschnitte for t, _f in e]
-    assert texte[0] == "Person hinzufügen …" and len(texte) == 13 and len(set(texte)) == 13   # 1.82: + Serie
+    assert texte[0] == "Person hinzufügen …" and len(texte) == 15 and len(set(texte)) == 15   # 1.82: + Serie, 1.97: Absage
     selten = [t for t, _f in abschnitte[-1][1]]
     assert "Belegung optimieren …" in selten and "Planung dieser Anreise zurücknehmen" in selten
