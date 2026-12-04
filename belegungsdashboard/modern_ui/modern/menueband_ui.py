@@ -677,7 +677,8 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
             datei = ui.element("button").classes("m-ob-datei")
             with datei:
                 ui.label("Datei")
-                _menue(a, [q for q in mb.DATEI if q.ziel == mb.A("konto")] if modul else mb.DATEI)
+                _menue(a, mb.MODUL_DATEI.get(modul, []) + [q for q in mb.DATEI if q.ziel == mb.A("konto")] if modul
+                       else mb.DATEI)
             for r in alle:
                 if not mb.sichtbar(r, a.seite, _ansicht(a)):
                     continue

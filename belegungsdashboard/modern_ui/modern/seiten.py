@@ -514,7 +514,8 @@ def _facility(a) -> None:
     from belegung import eintragen
 
     alle = a.daten
-    with a.werkzeuge:                                  # 0.82: Zeitraum wählbar, Druck in der Bildschirm-Reihenfolge
+    # 1.98: Zeitraum, Zahlen und Druck direkt über der Liste (vorher in einer leicht übersehenen Zusatz-Registerkarte)
+    with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:10px 16px 0;align-items:center;flex-wrap:wrap"):
         segmente(sk.FC_ZEITRAUM, a.fc_zeitraum, lambda w: a.setzen(fc_zeitraum=w))
         if a.fc_zeitraum == "eigen":
             def _datum(feld: str, wert):
@@ -526,7 +527,7 @@ def _facility(a) -> None:
             ui.input("bis", value=a.fc_bis.isoformat()).classes("m-feld").style("width:150px;flex:0 0 auto;order:15").props("dense outlined type=date")                 .on("change", lambda e: _datum("fc_bis", e.sender.value))
         knopf("Drucken", lambda: _fc_drucken(a), "", "print")
     n_offen = sum(1 for c in alle if not c.haken)
-    with a.leiste:
+    with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:6px 16px;align-items:center;flex-wrap:wrap"):
         kennzahlen([("offen", n_offen, "offen", "akzent"), ("erledigt", len(alle) - n_offen, "erledigt", "ok"),
                     ("alle", len(alle), "alle", "neutral")], a.fc_filter, lambda f: a.setzen(fc_filter=f, laden=False))
         ui.label(f"{a.fc_von:%d.%m.} – {a.fc_bis:%d.%m.%Y}").classes("m-kpi")

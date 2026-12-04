@@ -11,7 +11,7 @@ from . import gebaeudereinigung_kern as gr
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 ANSICHTEN = {"start": "Start", "raumbuch": "Raumbuch", "tickets": "Tickets", "reklamationen": "Reklamationen",
-             "abrechnung": "Abrechnung", "einstellungen": "Einstellungen"}
+             "kosten": "Kostenermittlung", "abrechnung": "Abrechnung", "einstellungen": "Einstellungen"}
 PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
 SEITE = 100
 T_FARBE = {"offen": "warn", "in_bearbeitung": "blau", "erledigt": "ok", "storniert": ""}
@@ -93,7 +93,7 @@ def zeichnen(a) -> None:
                        "primaer")
     with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
         {"start": _start, "raumbuch": _raumbuch, "tickets": _tickets, "reklamationen": _reklamationen,
-         "abrechnung": _abrechnung, "einstellungen": _einstellungen}.get(ansicht, _start)(a)
+         "kosten": _kostenermittlung, "abrechnung": _abrechnung, "einstellungen": _einstellungen}.get(ansicht, _start)(a)
 
 
 async def _import(a, dateien) -> None:
@@ -178,8 +178,8 @@ def _raumbuch(a) -> None:
         return
     if rb.get("importiert"):
         ui.label(f"Eingelesen am {_tag(rb['importiert'])} · {len(rb['raeume'])} Räume insgesamt").classes("m-zweite")
-    gebs = sorted({r["gebaeude"] for r in alle})
-    rgs = sorted({r["raumgruppe"] for r in alle})
+    gebs = sorted({r["gebaeude"] for r in alle}, key=gr.nat)
+    rgs = sorted({r["raumgruppe"] for r in alle}, key=gr.nat)
     with ui.element("div").style("display:grid;grid-template-columns:repeat(4,minmax(160px,240px));gap:10px;"
                                  "margin:8px 0"):
         geb = ui.select({"": "alle Gebäude", **{g: g for g in gebs}}, value=f["geb"] if f["geb"] in gebs else "",
@@ -306,10 +306,56 @@ def turnus_panel(a, ids: list[str], titel: str, r: dict | None = None) -> None:
 
 # ---- Tickets --------------------------------------------------------------------------------------------------------
 
-def _raum_optionen(a, standort: str) -> dict:
-    rs = sorted((r for r in a.daten["rb"]["raeume"] if r["standort"] == standort),
-                key=lambda r: (r["gebaeude"], r["raum_nr"]))
-    return {"": "– ohne Raum –", **{r["id"]: f"{r['raum_nr']} – {r['bezeichnung']} · {r['gebaeude']}" for r in rs}}
+def _raum_optionen(a, standort: str, gebaeude: str = "") -> dict:
+    rs = sorted((r for r in a.daten["rb"]["raeume"] if r["standort"] == standort
+                 and (not gebaeude or r["gebaeude"] == gebaeude)), key=gr.raum_sort)
+    return {"": "– ohne Raum –", **{r["id"]: f"{r['raum_nr']} – {r['bezeichnung']}" + ("" if gebaeude else f" · {r['gebaeude']}")
+                                    for r in rs}}
+
+
+def _vorgabe_standort(a, standort: str) -> str:
+    """1.98: Standort vorbelegt – der gewählte, sonst der INNternat-Standort, sonst der erste erlaubte."""
+    erlaubt = _erlaubt()
+    if standort in erlaubt:
+        return standort
+    try:
+        from .standort_kern import aktiv
+
+        if aktiv().kurz in erlaubt and len(_sts(a)) != 1:
+            return aktiv().kurz
+    except Exception:                                     # noqa: BLE001
+        pass
+    return _sts(a)[0] if _sts(a) else (erlaubt[0] if erlaubt else "")
+
+
+def _ort_felder(a, standort: str, raum: str, mit_leer: bool):
+    """1.98: Standort → Gebäude → Raum. Wer nur einen Standort hat, sieht ihn fest (nicht änderbar)."""
+    erlaubt = _erlaubt()
+    raeume = a.daten["raeume"]
+    geb_vorher = raeume[raum]["gebaeude"] if raum in raeume else ""
+
+    def gebs(st: str) -> dict:
+        return {"": "– alle Gebäude –", **{g: g for g in sorted({r["gebaeude"] for r in a.daten["rb"]["raeume"]
+                                                                  if r["standort"] == st}, key=gr.nat)}}
+
+    def raum_opt(st: str, g: str) -> dict:
+        o = _raum_optionen(a, st, g)
+        if not mit_leer:
+            o.pop("", None)
+        return o
+    st = ui.select({s: gr.STANDORTE[s] for s in erlaubt}, value=standort, label="Standort").classes("m-feld").props(PROP)
+    if len(erlaubt) == 1:
+        st.props("readonly")
+    geb = ui.select(gebs(standort), value=geb_vorher, label="Gebäude", with_input=True).classes("m-feld").props(PROP)
+    ra = ui.select(raum_opt(standort, geb_vorher), value=raum or (None if not mit_leer else ""),
+                   label="Raum" + (" (freiwillig)" if mit_leer else ""), with_input=True).classes("m-feld").props(PROP)
+
+    def st_neu(e):
+        geb.set_options(gebs(e.value), value="")
+        ra.set_options(raum_opt(e.value, ""), value="" if mit_leer else None)
+    st.on_value_change(st_neu)
+    geb.on_value_change(lambda e: ra.set_options(raum_opt(st.value, e.value or ""), value="" if mit_leer else None))
+    return st, geb, ra
 
 
 def _tickets(a) -> None:
@@ -355,15 +401,10 @@ def _tickets(a) -> None:
 
 
 def ticket_neu(a, standort: str = "", raum: str = "") -> None:
-    erlaubt = _erlaubt()
-    standort = standort or (_sts(a)[0] if _sts(a) else "")
+    standort = _vorgabe_standort(a, standort)
 
     def bauen():
-        st = ui.select({s: gr.STANDORTE[s] for s in erlaubt}, value=standort, label="Standort").classes(
-            "m-feld").props(PROP)
-        ra = ui.select(_raum_optionen(a, standort), value=raum, label="Raum (freiwillig)", with_input=True).classes(
-            "m-feld").props(PROP)
-        st.on_value_change(lambda e: ra.set_options(_raum_optionen(a, e.value), value=""))
+        st, _geb, ra = _ort_felder(a, standort, raum, True)
         be = ui.textarea("Beschreibung (Sonderauftrag)").classes("m-feld").props("dense outlined dark autogrow")
         with ui.element("div").classes("m-zweispaltig"):
             dr = ui.select(gr.DRINGLICHKEIT, value="mittel", label="Dringlichkeit").classes("m-feld").props(PROP)
@@ -475,8 +516,7 @@ def _reklamationen(a) -> None:
 
 
 def reklamation_neu(a, standort: str = "", raum: str = "", art: str = "mangel", ticket: str = "") -> None:
-    erlaubt = _erlaubt()
-    standort = standort or (_sts(a)[0] if _sts(a) else "")
+    standort = _vorgabe_standort(a, standort)
     e = a.daten["e"]
 
     def tickets_von(st: str) -> dict:
@@ -486,10 +526,7 @@ def reklamation_neu(a, standort: str = "", raum: str = "", art: str = "mangel", 
     def bauen():
         ui.label("Die Reinigungsfirma hat die Frist zur Behebung. Danach folgt automatisch die Verwarnung mit Nachfrist "
                  f"({e['nachfrist_stunden']} h), dann der Malus ({e['malus_malus']} %).").classes("m-ptext")
-        st = ui.select({s: gr.STANDORTE[s] for s in erlaubt}, value=standort, label="Standort").classes("m-feld").props(PROP)
-        opt = _raum_optionen(a, standort)
-        opt.pop("", None)
-        ra = ui.select(opt, value=raum or None, label="Raum", with_input=True).classes("m-feld").props(PROP)
+        st, _geb, ra = _ort_felder(a, standort, raum, False)
         ar = ui.select(gr.REK_ART, value=art, label="Art").classes("m-feld").props(PROP)
         tk = ui.select(tickets_von(standort), value=ticket or None, label="Nicht erbrachtes Ticket").classes(
             "m-feld").props(PROP)
@@ -502,12 +539,7 @@ def reklamation_neu(a, standort: str = "", raum: str = "", art: str = "mangel", 
         zeile.bind_visibility_from(ar, "value", backward=lambda v: v != "mangel")
         an.bind_visibility_from(ar, "value", value="unterhalt")
 
-        def st_neu(ev):
-            o = _raum_optionen(a, ev.value)
-            o.pop("", None)
-            ra.set_options(o, value=None)
-            tk.set_options(tickets_von(ev.value), value=None)
-        st.on_value_change(st_neu)
+        st.on_value_change(lambda ev: tk.set_options(tickets_von(ev.value), value=None))
         be = ui.textarea("Beschreibung").classes("m-feld").props("dense outlined dark autogrow")
         fr = ui.toggle({24: "Frist 24 h", 48: "Frist 48 h"}, value=int(e["standard_frist"])).props(
             "dense no-caps toggle-color=primary")
@@ -567,6 +599,63 @@ def reklamation_detail(a, rid: str) -> None:
         _protokoll(a, r)
 
     a.panel(f"Reklamation {rid}", bauen)
+
+
+# ---- Kostenermittlung (1.98) ----------------------------------------------------------------------------------------
+
+def _kostenermittlung(a) -> None:
+    from .rechte_kern import darf
+
+    if not darf("gr_kosten"):
+        leer("Die Kostenermittlung ist nur mit dem Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“ sichtbar.")
+        return
+    e = a.daten["e"]
+    raeume = [r for r in a.daten["rb"]["raeume"] if r["standort"] in _sts(a)]
+    if not raeume:
+        leer("Noch kein Raumbuch eingelesen.")
+        return
+    nach = getattr(a, "gr_kosten_nach", "gebaeude")
+    with ui.element("div").classes("m-plan-u"):
+        ui.label("So entstehen die monatlichen Turnus-Kosten (je aktivem Raum, dann aufsummiert)").classes("m-name")
+        ui.label("Stunden je Monat = Fläche [m²] ÷ Leistungskennzahl LKZ [m²/h] × Reinigungstage je Jahr ÷ 12").classes(
+            "m-mono").style("white-space:normal")
+        ui.label(f"Kosten je Monat = Stunden je Monat × Stundenverrechnungssatz ({gr.eur(e['svs'])}/h – ein eigener Satz "
+                 "des Raums aus der Kalkulationsmappe geht vor)").classes("m-mono").style("white-space:normal")
+        ui.label("Räume „nur Müll“ rechnen mit der Müll-LKZ. Räume ohne LKZ kosten 0 € (in der Tabelle gezählt). "
+                 "Fläche, LKZ und Reinigungstage stammen aus der Kalkulationsmappe bzw. dem gepflegten Turnus.").classes(
+            "m-zweite").style("white-space:normal")
+
+    async def umschalten(e_):
+        a.gr_kosten_nach = e_.value
+        await a.laden(voll=False)
+    ui.toggle({"gebaeude": "je Gebäude", "raumgruppe": "je Raumgruppe"}, value=nach, on_change=umschalten).props(
+        "dense no-caps toggle-color=primary").style("margin:10px 0")
+    zeilen = gr.kostenermittlung(raeume, e, nach)
+    sp = "minmax(200px,1.6fr) 80px 120px 130px 140px 100px"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+        for t in ("Gebäude" if nach == "gebaeude" else "Raumgruppe", "Räume", "Fläche m²", "Stunden/Monat",
+                  "Kosten/Monat", "ohne LKZ"):
+            ui.label(t)
+    rgs = a.daten["rb"]["raumgruppen"]
+
+    def zahl(x, st=2) -> str:
+        return f"{gr.D(x):,.{st}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    for z in zeilen + [{"name": "Summe", "raeume": sum(z["raeume"] for z in zeilen),
+                        "flaeche": sum((z["flaeche"] for z in zeilen), gr.Decimal(0)),
+                        "stunden": sum((z["stunden"] for z in zeilen), gr.Decimal(0)),
+                        "kosten": sum((z["kosten"] for z in zeilen), gr.Decimal(0)),
+                        "ohne_lkz": sum(z["ohne_lkz"] for z in zeilen)}]:
+        summe = z["name"] == "Summe"
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}" +
+                                                                 (";font-weight:600" if summe else "")):
+            name = z["name"] if summe or nach == "gebaeude" else f"{z['name']} – {rgs.get(z['name'], {}).get('bezeichnung', '')}"
+            ui.label(name).classes("m-name")
+            ui.label(str(z["raeume"])).classes("m-mono")
+            ui.label(zahl(z["flaeche"])).classes("m-mono")
+            ui.label(zahl(z["stunden"], 1)).classes("m-mono")
+            ui.label(gr.eur(z["kosten"])).classes("m-mono")
+            ui.label(str(z["ohne_lkz"]) if z["ohne_lkz"] else "–").classes("m-mono" + (" m-warn" if z["ohne_lkz"] else ""))
+    ui.label("Einzelwerte je Raum: Raumbuch → Raum anklicken.").classes("m-zweite").style("margin-top:6px")
 
 
 # ---- Abrechnung -----------------------------------------------------------------------------------------------------

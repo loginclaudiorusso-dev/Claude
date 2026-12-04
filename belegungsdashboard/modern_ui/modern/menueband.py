@@ -312,8 +312,8 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Cockpit", [p("Cockpit", "uebersicht", S("heute", heute_ansicht="postfach"),
                                  "Startseite: Zahlen von heute, Aufgaben, Nachrichten – rechts lesen und erledigen")]),
             Gruppe("Kommunikation", [
-                p("Nachrichten", "nachrichten", S("heute", heute_ansicht="postfach", pf_auswahl=NACHRICHTEN),
-                  "Nachrichten am Standort lesen und beantworten"),
+                # 1.98: „Nachrichten“ entfällt (das Cockpit zeigt sie schon) – dafür die QR-Meldungen hier
+                p("QR-Meldungen", "qr", S("zimmer", "qr"), "Per QR-Code am Zimmer gemeldete Mängel"),
                 p("Neue Nachricht", "nachricht_neu", A("nachricht_neu"), "Nachricht an alle am Standort schreiben"),
                 p("Mail an FM", "fm_mail", A("fm_mail"), "Mail an das Facility-Management – über Ihr Outlook")]),
             Gruppe("Im Haus", [                          # 1.63
@@ -343,8 +343,7 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Zimmer", [p("Zimmer­übersicht", "zimmeruebersicht", S("zimmer", "uebersicht"),
                                 "Alle Zimmer je Etage – Darstellung Raster oder Karten in der Registerkarte „Zimmer“"),
                               p("Zimmer­liste", "zimmerliste", S("zimmer", "liste"), "Alle Zimmer als Tabelle")]),
-            Gruppe("Schäden", [p("Defekte Zimmer", "defekt", S("zimmer", "maengel"), "Gemeldete Mängel, Sperren, FM-Aufträge"),
-                               p("QR-Meldungen", "qr", S("zimmer", "qr"), "Per QR-Code am Zimmer gemeldete Mängel")]),
+            Gruppe("Schäden", [p("Defekte Zimmer", "defekt", S("zimmer", "maengel"), "Gemeldete Mängel, Sperren, FM-Aufträge")]),
             Gruppe("Ausstattung", [p("Inventar", "inventar", S("inventar", "gegenstaende"),
                                      "Gegenstände – je Zimmer und je Haus in der Registerkarte „Inventar“")]),
             Gruppe("Termine", [p("Kalender", "kalender", S("termine", "liste"),               # 1.89: operativ
@@ -391,10 +390,10 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                   "Mängel und nicht erbrachte Leistungen – Frist, Verwarnung, Malus")]),
             Gruppe("Objekt", [p("Raumbuch", "a_gebaeude", S("gebaeudereinigung", "raumbuch"),
                                 "Alle Räume aus der Kalkulationsmappe mit Turnus, Fläche und Kosten"),
+                              p("Kosten­ermittlung", "a_lineal", S("gebaeudereinigung", "kosten"),
+                                "Wie die Turnus-Kosten entstehen: Fläche ÷ LKZ × Tage × Stundensatz, je Gebäude/Raumgruppe"),
                               p("Abrechnung", "a_export", S("gebaeudereinigung", "abrechnung"),
-                                "Monatsabrechnung je Standort: Turnus, Tickets, Abzüge, Malus"),
-                              p("Einstel­lungen", "a_lineal", S("gebaeudereinigung", "einstellungen"),
-                                "Stundensatz, Malus, Fristen, Reinigungsfirma, Gebäude-Zuordnung")]),
+                                "Monatsabrechnung je Standort: Turnus, Tickets, Abzüge, Malus")]),
             Gruppe("Neu", [p("Neues Ticket", "a_neu", A("gr_ticket_neu"), "Sonderauftrag anlegen"),
                            p("Neue Reklamation", "a_dringend", A("gr_reklamation_neu"), "Reklamation mit Frist anlegen")]),
         ], symbol="p:reiter_gebaeudereinigung", bereich="operativ", modul="gebaeudereinigung"),
@@ -509,6 +508,9 @@ def _diagramm_gruppen() -> list:
     ]
 
 
+# 1.98: „Datei“ in den eigenen Programmen (wie Optionen in Office) – zusätzlich zu „Konto“
+MODUL_DATEI = {"gebaeudereinigung": [Punkt("Einstellungen", "p:verwaltung", S("gebaeudereinigung", "einstellungen"), False,
+                                           "Stundensatz, Malus, Fristen, Reinigungsfirma, Gebäude-Zuordnung")]}
 DATEI = [   # „Datei“ wie die Backstage-Ansicht in Office – 1.39: nur Ausgabe und Persönliches
     Punkt("Drucken … (Strg+P)", "p:drucken", A("drucken"), False),
     Punkt("Exportieren …", "p:exportieren", A("exportieren"), False),
@@ -612,6 +614,7 @@ def alle_ziele(ansichten: dict) -> list[tuple]:
     """Alle Sprungziele aus Band und Datei-Menü (für die Prüfung „jede Ansicht erreichbar“)."""
     out = [z for r in reiter(ansichten) for z in _ziele(r)]
     out += [p.ziel for p in TITELLEISTE + STATUSLEISTE if p.ziel and p.ziel[0] == "seite"]
+    out += [p.ziel for ps in MODUL_DATEI.values() for p in ps if p.ziel and p.ziel[0] == "seite"]
     return out + [p.ziel for p in DATEI if p.ziel and p.ziel[0] == "seite"]
 
 

@@ -19,7 +19,7 @@ def test_zeitraeume():
     assert sk.fc_zeitraum("woche", HEUTE) == sk.zeitraum("woche", HEUTE)
     assert sk.fc_zeitraum("eigen", HEUTE, date(2026, 12, 1), date(2026, 11, 1)) == (date(2026, 11, 1), date(2026, 12, 1))
     assert sk.fc_zeitraum("eigen", HEUTE) == sk.fc_zeitraum("sechs", HEUTE)                   # ohne Daten: Standard
-    assert set(sk.FC_ZEITRAUM) == {"offen", "woche", "naechste", "sechs", "eigen"}
+    assert set(sk.FC_ZEITRAUM) == {"offen", "woche", "naechste", "sechs", "drei", "eigen"}   # 1.98: 3 Monate
 
 
 def test_druck_in_bildschirm_reihenfolge():

@@ -267,7 +267,7 @@ def in_reihenfolge(rs: list, reihenfolge: list[str], schluessel=rl.schluessel) -
 # ---------------------------------------------------------------------------------------
 
 FC_ZEITRAUM = {"offen": "Offen – auch ältere", "woche": "Diese Woche", "naechste": "Nächste Woche",
-               "sechs": "Nächste 6 Wochen", "eigen": "Eigener Zeitraum"}
+               "sechs": "Nächste 6 Wochen", "drei": "Nächste 3 Monate", "eigen": "Eigener Zeitraum"}   # 1.98: 3 Monate
 FC_ZURUECK = 90          # „Offen – auch ältere“: so weit zurück (abgehakte Checks merkt sich das Programm 180 Tage)
 
 
@@ -278,6 +278,8 @@ def fc_zeitraum(wahl: str, heute: date, von: date | None = None, bis: date | Non
         return zeitraum(wahl, heute)
     if wahl == "eigen" and von and bis:
         return (von, bis) if von <= bis else (bis, von)
+    if wahl == "drei":                                   # 1.98: z. B. Abschlussprüfungen Ende des übernächsten Monats
+        return heute - timedelta(days=14), heute + timedelta(days=92)
     return heute - timedelta(days=14), heute + timedelta(days=45)
 
 

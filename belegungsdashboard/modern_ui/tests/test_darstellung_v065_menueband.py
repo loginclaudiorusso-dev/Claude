@@ -42,8 +42,8 @@ def test_aktiv_und_reiter_von():
     assert not mb.aktiv(zeit, "zimmer", lambda s: "liste")
     pf = next(p for _r, p in _alle(r[:1]) if p.text == "Cockpit")              # 1.39: Startseite = Cockpit
     assert mb.aktiv(pf, "heute", lambda s: "", "postfach")
-    nachr = next(p for _r, p in _alle(r[:1]) if p.text == "Nachrichten")       # Sprung ins Cockpit, kein eigener Ort
-    assert not mb.aktiv(nachr, "heute", lambda s: "", "postfach")
+    assert not any(p.text == "Nachrichten" for _r, p in _alle(r[:1]))          # 1.98: Cockpit zeigt sie schon
+    assert mb.reiter_von("zimmer", ANS, "qr") == "uebersicht"                  # 1.98: QR-Meldungen in der Übersicht
     assert mb.reiter_von("auswertung", ANS, "prognose") == "auswertung"      # 1.90: Steuerung
     assert mb.reiter_von("auswertung", ANS, "belegung") == "belegung"
     assert mb.reiter_von("einstellungen", ANS, "stammdaten") == "verwaltung"

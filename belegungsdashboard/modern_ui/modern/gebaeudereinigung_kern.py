@@ -226,6 +226,36 @@ def standort_von(gebaeude: str, praefixe: dict) -> str | None:
     return praefixe[treffer[0]] if treffer else None
 
 
+def nat(text) -> tuple:
+    """1.98: natürliche Reihenfolge – „Gebäude 2“ vor „Gebäude 10“, „E9“ vor „E10“."""
+    return tuple((0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.split(r"(\d+)", str(text or "").lower()) if t)
+
+
+def raum_sort(r: dict) -> tuple:
+    return (nat(r.get("gebaeude")), nat(r.get("raum_nr")))
+
+
+def kostenermittlung(raeume: list[dict], einst: dict, nach: str = "gebaeude") -> list[dict]:
+    """1.98: Wie die Turnus-Kosten entstehen – je Gebäude oder Raumgruppe: Räume, Fläche, Stunden je Monat
+    (Fläche ÷ LKZ × Reinigungstage ÷ 12) und Kosten je Monat (× Stundensatz). Nur aktive Räume."""
+    gruppen: dict[str, dict] = {}
+    for r in raeume:
+        if r.get("status", "aktiv") != "aktiv":
+            continue
+        key = r.get(nach) or "–"
+        g = gruppen.setdefault(key, {"name": key, "raeume": 0, "flaeche": Decimal(0), "stunden": Decimal(0),
+                                     "kosten": Decimal(0), "ohne_lkz": 0})
+        lkz = D(lkz_von(r))
+        g["raeume"] += 1
+        g["flaeche"] += D(r.get("flaeche"))
+        if lkz > 0:
+            g["stunden"] += D(r.get("flaeche")) / lkz * D(r.get("tage_jahr") or 0) / 12
+        else:
+            g["ohne_lkz"] += 1
+        g["kosten"] += raum_kosten_monat(r, einst)
+    return sorted(gruppen.values(), key=lambda g: nat(g["name"]))
+
+
 def raum_id(standort: str, gebaeude: str, raum_nr: str) -> str:
     return f"{standort}|{' '.join(gebaeude.split())}|{raum_nr}"
 
@@ -311,7 +341,7 @@ def raumbuch_importieren(pfad, heute: date | None = None) -> str:
             aktualisiert += 1
     rgs = rb["raumgruppen"]
     rgs.update(neu["raumgruppen"])
-    _schreiben(RAUMBUCH, {"raumgruppen": rgs, "raeume": sorted(alt.values(), key=lambda r: r["id"]),
+    _schreiben(RAUMBUCH, {"raumgruppen": rgs, "raeume": sorted(alt.values(), key=lambda r: (r["standort"], *raum_sort(r))),
                           "praefixe": rb["praefixe"], "importiert": (heute or date.today()).isoformat()})
     t = f"Raumbuch eingelesen: {erstellt} neu, {aktualisiert} aktualisiert, {len(neu['raumgruppen'])} Raumgruppen"
     if neu["unaufgeloest"]:
@@ -386,7 +416,7 @@ def raum_status(rid: str, status: str, bis: date | None = None) -> str:
 def raeume_filtern(raeume: list[dict], standorte=None, raumgruppe: str = "", status: str = "", gebaeude: str = "",
                    suche: str = "") -> list[dict]:
     s = (suche or "").lower()
-    return [r for r in raeume if (not standorte or r["standort"] in standorte)
+    return [r for r in sorted(raeume, key=raum_sort) if (not standorte or r["standort"] in standorte)
             and (not raumgruppe or r["raumgruppe"] == raumgruppe) and (not gebaeude or r["gebaeude"] == gebaeude)
             and (not status or r.get("status", "aktiv") == status)
             and (not s or s in (r["raum_nr"] + " " + r["bezeichnung"]).lower())]

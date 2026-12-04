@@ -11,8 +11,8 @@ def test_kommunikation_in_der_uebersicht():
     ziele = [repr(q.ziel) for g in ueb.gruppen for p in g.punkte for q in [p] + p.menue]
     assert len(ziele) == len(set(ziele))
     texte = [p.text for g in ueb.gruppen for p in g.punkte]
-    assert texte == ["Cockpit", "Nachrichten", "Neue Nachricht", "Mail an FM", "Aktuell im Haus", "Abwesen\xadheiten",
-                     "Schlüssel", "Kurs abwesend"]                                # 1.63: Gruppe „Im Haus“ (1.75: Kurs)
+    assert texte == ["Cockpit", "QR-Meldungen", "Neue Nachricht", "Mail an FM", "Aktuell im Haus",    # 1.98: QR
+                     "Abwesen\xadheiten", "Schlüssel", "Kurs abwesend"]                                # 1.63: Gruppe „Im Haus“ (1.75: Kurs)
 
 
 def test_senden_prueft_vorher_und_startet_outlook_nie():
