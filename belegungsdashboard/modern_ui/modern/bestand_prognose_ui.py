@@ -643,26 +643,50 @@ def _zerlegung_option(e: bp.Ergebnis, art: str) -> dict:
     return opt
 
 
+def grundlage_text(quelle: str, n: int) -> str:
+    """2.3: woraus die Verweildauer geschätzt ist – in Alltagssprache (vorher „Kurve: Art · 214 Fälle“). Rein."""
+    if quelle == "Art":
+        return f"aus {n} früheren Teilnahmen dieser Maßnahme"
+    wo = "aller Maßnahmen" if quelle == "alle" else f"der {quelle}" if quelle.startswith("Gruppe") else quelle
+    return f"zu wenige eigene Fälle – geschätzt aus {n} Teilnahmen {wo}"
+
+
+def abbruch_text(q: float | None) -> str:
+    """2.3: Anteil, der vor dem geplanten Ende geht. Rein."""
+    if q is None:
+        return "unbekannt – keine geplante Dauer"
+    return f"{_p(q)} gehen vorzeitig"
+
+
+def uebergang_text(von: str, u) -> str:
+    """2.3: Übergang in die nächste Maßnahme als ganzer Satz (vorher nur Kürzel und Striche). Rein."""
+    if not u.basis:
+        return f"{von}: noch keine Wechsel in eine weitere Maßnahme erkennbar."
+    monate = _z(float(u.verzoegerung.mean()) / 30.44, 1) if len(u.verzoegerung) else None
+    summe = sum(u.ziele.values()) or 1
+    ziele = ", ".join(f"{z} ({round(100 * n / summe)} %)" for z, n in u.ziele.most_common(3))
+    return (f"{von}: {_p(u.quote)} von {u.basis} Teilnehmenden wechselten danach in eine weitere Maßnahme"
+            + (f", im Schnitt nach {monate} Monaten" if monate else "") + (f" – meist {ziele}" if ziele else "") + ".")
+
+
 def _abgaenge(md: bp.Modell) -> None:
+    """2.3: verständlich statt Fachkürzel – wer bricht ab, worauf stützt sich das, wer wechselt weiter."""
     with ui.element("section").classes("m-block"):
-        ui.label("Verbleib und Übergänge").classes("m-btitel")
+        ui.label("Wer bleibt bis zum Ende – und wer wechselt weiter?").classes("m-btitel")
+        ui.label("Vorzeitige Abgänge sind in der Prognose schon abgezogen.").classes("m-zweite")
+        with ui.element("div").classes("m-bst-zeile m-bst-verbleib m-tkopf"):
+            for k in ("Maßnahme", "Vor dem Ende weg", "Grundlage"):
+                ui.label(k)
         for a_ in md.arten:
-            q = bp.abgangsquote(md, a_)
-            kv = md.kurven[a_]
-            with ui.element("div").classes("m-bst-zeile"):
-                ui.label(a_).classes("m-name")
-                ui.label(f"vorzeitig: {_p(q)}" if q is not None else "vorzeitig: – (keine Solldauer)").classes("m-zweite")
-                if a_ in md.abgang_alt and q is not None:      # 0.86: Rechnung korrigiert – Unterschied sichtbar machen
-                    attr(ui.label(f"bis 0.85: {_p(md.abgang_alt[a_])}").classes("m-zweite"),
-                         title="Bis Version 0.85 zählten geplante, noch nicht erlebte Tage und künftige Anmeldungen in "
-                               "der Verbleibskurve mit – die Abgangsquote fiel dadurch zu niedrig aus.")
-                attr(ui.label(f"Kurve: {md.kurve_quelle[a_]} · {kv.n} Fälle").classes("m-zweite"),
-                     title="Unter 30 Fällen wird die Kurve der Gruppe bzw. aller Maßnahmen genutzt.")
-        for von, u in md.uebergaenge.items():
-            ziele = ", ".join(f"{z} {round(100 * n / sum(u.ziele.values()))} %" for z, n in u.ziele.most_common(3))
-            ui.label(f"{von} → nächste Stufe: {_p(u.quote)} von {u.basis} · nach Ø "
-                     f"{_z(float(u.verzoegerung.mean()) / 30.44, 1) if len(u.verzoegerung) else '–'} Monaten"
-                     + (f" · {ziele}" if ziele else "")).classes("m-ptext")
+            with ui.element("div").classes("m-bst-zeile m-bst-verbleib"):
+                ui.label(bp.kurzname(a_)).classes("m-name")
+                ui.label(abbruch_text(bp.abgangsquote(md, a_))).classes("m-zweite")
+                attr(ui.label(grundlage_text(md.kurve_quelle[a_], md.kurven[a_].n)).classes("m-zweite"),
+                     title="Unter 30 eigenen Fällen rechnet INNternat mit den Erfahrungen der Gruppe bzw. aller Maßnahmen.")
+        if md.uebergaenge:
+            ui.label("Wechsel in eine weitere Maßnahme").classes("m-name").style("margin-top:10px")
+            for von, u in md.uebergaenge.items():
+                ui.label(uebergang_text(bp.kurzname(von), u)).classes("m-ptext")
 
 
 def _rueckblick(rb: list) -> None:
@@ -784,5 +808,6 @@ CSS = r"""
   flex-direction: column; gap: 2px; }
 .m-bp-kpi .m-zweite { white-space: normal; }
 .m-bp-wert { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.m-bst-zeile.m-bst-verbleib { grid-template-columns: minmax(80px, .5fr) minmax(0, 1fr) minmax(0, 1.6fr); }
 .m-bp-wd { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 """

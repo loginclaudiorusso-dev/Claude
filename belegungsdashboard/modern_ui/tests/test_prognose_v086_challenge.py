@@ -171,7 +171,7 @@ def test_besen_fuehrt_zur_liste_und_kachel_mit_bett_segmenten():
 
 def test_rueckblick_und_wenn_dann_texte():
     u = _q("bestand_prognose_ui.py")
-    assert "Bestand bleibt wie heute" in u and "100</b> durchgerechneten Verläufen" in u and "bis 0.85:" in u
+    assert "Bestand bleibt wie heute" in u and "100</b> durchgerechneten Verläufen" in u and "bis 0.85:" not in u   # 2.3: Vergleich zur Altversion nicht mehr angezeigt
     assert "im Rahmen des Zufalls" in u
 
 

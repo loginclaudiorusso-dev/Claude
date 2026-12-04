@@ -45,7 +45,7 @@ body.ob-seite-an .m-kz:has(.m-bg-rechts) .m-kz-luft { display: none !important; 
 .m-mn-fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 12px;
   border-top: 1px solid var(--rand); }
 """
-KURZ = {"lang": "Haupt", "rvl": "RVL", "rvt": "RVT", "ibtz": "IBTZ", "uebrige": "übrige", "ohne": "ohne Zimmer"}
+KURZ = {"lang": "Hauptmaßnahme", "rvl": "RVL", "rvt": "RVT", "ibtz": "IBTZ", "uebrige": "übrige", "ohne": "ohne Zimmer"}
 FARBEN_EXTRA = ["#9b6bd6", "#c2a14a", "#4fb3bf", "#d67fa6", "#7a8f3a", "#b5654a", "#5c7fb8", "#8c8c8c"]
 EIN_DIAGRAMM_BIS = 5
 
@@ -316,18 +316,20 @@ def zeichnen(a) -> None:
     from .ui_bausteine import im_band
 
     with a.leiste:
-        optionen = {f: f"{f} · {KURZ.get(g, g)}" for f, g, _t in d["liste"]}
+        optionen = {f: f for f, _g, _t in d["liste"]}      # 2.3: nur der Name (vorher „GS KBM · Haupt“ als Chip)
         haupt = [f for f, g, _t in d["liste"] if g == "lang"]
         band = im_band()
         if band:                                          # 1.07: Gruppen wie im Vorschlag
             _band_neuanmeldungen(a, d, haupt)
         else:
             # 2.2: EIN Suchfeld (vorher zwei: „Maßnahmen (leer = alle)“ oben und „Maßnahme ansehen“ über dem Diagramm)
+            # 2.3: ohne schwebende Beschriftung – der Hinweis steht im Feld, bis etwas gewählt ist (vorher rutschte
+            # der gewählte Name unter den Rand)
+            zeige = ", ".join(d["auswahl"]) or "Maßnahme ansehen – tippen, z. B. KBM (leer = alle)"
             ui.select(optionen, value=d["auswahl"], multiple=True, with_input=True,
-                      label="Maßnahme ansehen – tippen, z. B. KBM (leer = alle)",
                       on_change=lambda e: auswahl_setzen(a, list(e.value or []), d["auswahl"])).classes(
-                "m-feld").props('dense outlined dark use-chips clearable options-dense popup-content-class="m-popup"').style(
-                "min-width:300px;max-width:420px")
+                "m-feld m-mn-suche-feld").props('dense outlined dark clearable options-dense popup-content-class="m-popup"'
+                                                ).props(f'display-value="{zeige}"').style("min-width:300px;max-width:420px")
             for fn in _filter_segmente(a, d):
                 fn()
             ui.element("div").style("flex:1")
