@@ -26,6 +26,7 @@ def test_leitung_abschaltbar():
 
 def test_datei_wie_backstage():
     assert [p.text for p in mb.DATEI] == ["Drucken … (Strg+P)", "Exportieren …", "Informationen & Sicherung",
+                                          "Automatisierung", "Versandprotokoll", "Ladezeiten",       # 1.99
                                           "Konto"]   # 1.39: Importieren → Verwaltung › Daten einlesen; Optionen → Konto
     assert ("seite", "daten", None, {}) not in [p.ziel for p in mb.DATEI]
 

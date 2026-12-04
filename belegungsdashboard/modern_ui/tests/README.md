@@ -66,6 +66,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_abwesend_auswahl_v185.py` – 1.85 – Namensauswahl für Abwesenheit (eine Zeile je Person), Abwesenheit ohne neue Belegung, „Person hinzufügen“ warnt bei gleichem/ähnlichem Namen, „trotzdem“ möglich
 - `test_qr_nummer_rueckmeldung_v186.py` – 1.86 – Laufende Nummer (fest, nachnummeriert), Kontakt aus Mail und Excel, Stand und offene Rückmeldung, Rückmelde-Text ohne Namen, Aushang/Zettel ohne Freitext, Vermerk
 - `test_zimmerkosten_v187.py` – 1.87 – Häuser aus Stammdaten, kalkulatorische Rechnung von Hand nachgerechnet, Zinsen/Gemeinkosten/feste Auslastung/Unterdeckung, bilanziell (voll abgeschrieben, unbekannt), Speichern und Prüfung; 1.88 Möbel über 8 Jahre und Amortisation
+- `test_menue_v199.py` – 1.99 – Werkzeuge unter dem Menüband (einmalige Umstellung), Facility-Checks unter Schäden, Technik unter Datei nur mit Verwaltungszugang
 - `test_feinschliff_v198.py` – 1.98 – natürliche Sortierung, Kostenermittlung je Gebäude, Menüs (Kostenermittlung, Einstellungen unter Datei, QR-Meldungen in der Übersicht), Facility „Nächste 3 Monate“
 - `test_absage_hilfsmittel_inventar_v197.py` – 1.97 – Absage mehrerer Personen vor dem Anreisetag (Zimmer frei), bleibt beim Speichern anderer Personen erhalten, Zurückholen, neue Anreise erscheint wieder; Hilfsmittel aus dem Inventar (Kategorie oder Name)
 - `test_programme_eigenstaendig_v196.py` – 1.96 – Knöpfe in der Seite statt Zusatz-Registerkarte, eigener Rahmen je Programm, Hilfsmittel-Symbole ohne Personen

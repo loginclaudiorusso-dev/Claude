@@ -60,9 +60,10 @@ def test_keine_doppelten_symbole_je_reiter():
 
 
 def test_werkzeuge_oben_einstellung_und_klasse():
-    assert dk.bereinigen({})["werkzeuge_oben"] is True
-    assert dk.bereinigen({"werkzeuge_oben": False})["werkzeuge_oben"] is False
-    d = themes.bereinigen({"layout": "office", "theme": "innternat"})
+    assert dk.bereinigen({})["werkzeuge_oben"] is False                         # 1.99: unter dem Menüband
+    assert dk.bereinigen({"werkzeuge_oben": True})["werkzeuge_oben"] is False   # alte Einstellung: einmal umgestellt
+    assert dk.bereinigen({"werkzeuge_oben": True, "wz_v": 2})["werkzeuge_oben"] is True   # danach frei wählbar
+    d = themes.bereinigen({"layout": "office", "theme": "innternat", "werkzeuge_oben": True, "wz_v": 2})
     assert "ob-oben" in themes.klassen(d)
     assert "ob-oben" not in themes.klassen({**d, "werkzeuge_oben": False})
     assert "ob-oben" in themes.klassen(themes.bereinigen({**d, "nav": "leiste"}))     # 1.34: keine Seitenleiste mehr

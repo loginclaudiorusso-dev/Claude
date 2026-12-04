@@ -23,9 +23,10 @@ def test_reinigung_an_einer_stelle():
     rs = {r.key: r for r in mb.reiter({}) if not r.kontext}
     def ziele(k):
         return {(p.ziel[1], p.ziel[2]) for g in rs[k].gruppen for p in g.punkte if p.ziel and p.ziel[0] == "seite"}
-    reinigung = {("reinigung", "liste"), ("reinigung", "last"), ("reinigung", "facility")}
+    reinigung = {("reinigung", "liste"), ("reinigung", "last")}
     assert reinigung <= ziele("reinigung")                                         # 1.89: eigener Reiter
-    assert not any(z[0] == "reinigung" for k in rs if k != "reinigung" for z in ziele(k))
+    # 1.99: einzige Ausnahme – die Facility-Checks (Haustechnik) stehen unter Zimmer & Haus › Schäden
+    assert [z for k in rs if k != "reinigung" for z in ziele(k) if z[0] == "reinigung"] == [("reinigung", "facility")]
     assert all(sum(len(g.punkte) for g in r.gruppen) <= 8 for r in rs.values())
     # ohne Leitung bleibt in „Planung“ keine leere Gruppe stehen
     ohne = {r.key: r for r in mb.reiter({}, leitung=False)}

@@ -85,8 +85,8 @@ FARB_STANDARD = {"farbe": "petrol", "farbe_eigen": "#007F7F", "titelleiste": "fa
             "dg_gitter": True, "dg_legende": "oben", "dg_anim": True, "leitung": True, "band_zu": False,
             "knopfstil": "klar", "symbolstil": "linie", "kontrast": False,
             "helligkeit": "hell", "faerbung": "akzent", "dg_modus": "karte", "nav": "band",
-            "dg_anteil": "ring", "dg_anteil_zeit": "saeule100", "werkzeuge_oben": True, "symbole": "fluent",
-            "symbol_farben": "bereich"}
+            "dg_anteil": "ring", "dg_anteil_zeit": "saeule100", "werkzeuge_oben": False, "symbole": "fluent",
+            "symbol_farben": "bereich", "wz_v": 2}   # 1.99: Werkzeuge der Seite unter dem Menüband (sichtbar)
 # 1.34: zwei Symbol-Varianten im Menüband – die bisherigen (Fluent, zweifarbig) oder farbige, realistischere
 SYMBOLE = {"fluent": ("Klar (zweifarbig)", "Die bisherigen Symbole: feine Kontur mit zarter Bedeutungsfarbe"),
            "farbig": ("Farbig (realistischer)", "Vollfarbige Symbole mit Verlauf und Tiefe, wie in Microsoft 365")}
@@ -189,6 +189,9 @@ def farben_bereinigen(d: dict) -> dict:
               "werkzeuge_oben"):
         if k in d:
             e[k] = bool(d[k])
+    if int(_zahl(d.get("wz_v"), 1)) < 2:                        # 1.99: einmal für alle auf „unter dem Menüband“ –
+        e["werkzeuge_oben"] = False                             # die Zusatz-Registerkarte wurde leicht übersehen
+    e["wz_v"] = 2
     return e
 
 

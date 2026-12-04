@@ -103,7 +103,8 @@ def test_planung_und_haus_sauber_getrennt():
     # Tagesgeschäft; „Steuerung“ (strategisch): Prognose und Controlling
     assert ("zimmer", "zeitstrahl") in ziele("belegung") and ("auswertung", "belegung") in ziele("belegung")
     assert ("termine", "liste") in ziele("zimmer") and ("inventar", "gegenstaende") in ziele("zimmer")
-    assert {("reinigung", "liste"), ("reinigung", "last"), ("reinigung", "facility")} <= ziele("reinigung")
+    assert {("reinigung", "liste"), ("reinigung", "last")} <= ziele("reinigung")
+    assert ("reinigung", "facility") in ziele("zimmer")                    # 1.99: Facility-Checks unter Schäden
     assert ("steuerung", "cockpit") in ziele("auswertung") and ("auswertung", "prognose") in ziele("auswertung")
     assert rs["auswertung"].bereich == "strategisch" and rs["belegung"].bereich == "beide"
     assert all(rs[k].bereich == "operativ" for k in ("uebersicht", "anreisen", "zimmer", "reinigung", "hilfsmittel"))
@@ -114,14 +115,15 @@ def test_planung_und_haus_sauber_getrennt():
 def test_verwaltung_buendelt_einrichten():
     rs = {r.key: r for r in _feste()}
     texte = [p.text.replace("­", "") for g in rs["verwaltung"].gruppen for p in g.punkte]
-    assert texte == ["Daten einlesen", "Zimmer-Stammdaten", "Benutzer & Rechte", "Einstellungen", "Automatisierung",
-                     "Änderungsverlauf", "Versandprotokoll", "Ladezeiten"]   # 1.59, 1.72
-    assert mb.A("automatisierung") in [p.ziel for g in rs["verwaltung"].gruppen for p in g.punkte]
+    assert texte == ["Daten einlesen", "Zimmer-Stammdaten", "Benutzer & Rechte", "Einstellungen",
+                     "Änderungsverlauf"]   # 1.99: Automatisierung, Versandprotokoll, Ladezeiten → Datei
+    assert mb.A("automatisierung") in [p.ziel for p in mb.DATEI]
     assert "qr_ui.fenster(a)" in (Path(mbu.__file__)).read_text(encoding="utf-8")
 
 
 def test_datei_nur_ausgabe_und_persoenliches():
-    assert [p.text for p in mb.DATEI] == ["Drucken … (Strg+P)", "Exportieren …", "Informationen & Sicherung", "Konto"]
+    assert [p.text for p in mb.DATEI] == ["Drucken … (Strg+P)", "Exportieren …", "Informationen & Sicherung",
+                                          "Automatisierung", "Versandprotokoll", "Ladezeiten", "Konto"]    # 1.99
     assert all(p.icon.startswith("p:") for p in mb.DATEI)
     assert [p.text for p in mb.TITELLEISTE][:2] == ["Chat", "Benachrichtigungen"]      # 1.43: Chat vorne
 

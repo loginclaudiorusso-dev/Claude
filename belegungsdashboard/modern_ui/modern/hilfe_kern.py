@@ -29,7 +29,8 @@ SEITEN = {
     ]),
     "reinigung": ("Reinigung", "Was vor dem nächsten Einzug gereinigt werden muss.", [
         "Erledigtes abhaken – die Liste ist auf allen PCs gleich.",
-        "„Reinigungsvorschau“ zeigt die Last je Woche, „Facility-Checks“ die wiederkehrenden Prüfungen.",
+        "„Reinigungsvorschau“ zeigt die Last je Woche. Die Facility-Checks (Prüfgänge der Haustechnik) stehen unter "
+        "Zimmer & Haus › Schäden.",
     ]),
     "hilfsmittel": ("Hilfsmittel", "Eigenes Programm (über „Programme“ oben rechts): Geräte, Ausgabe, Rückgabe.", [
         "„Start“ zeigt, was zu tun ist: überfällige Rückgaben, Bedarf laut Anreiseliste, Reservierungen, Aufbereitung "

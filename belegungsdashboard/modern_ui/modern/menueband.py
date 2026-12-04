@@ -343,7 +343,9 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Zimmer", [p("Zimmer­übersicht", "zimmeruebersicht", S("zimmer", "uebersicht"),
                                 "Alle Zimmer je Etage – Darstellung Raster oder Karten in der Registerkarte „Zimmer“"),
                               p("Zimmer­liste", "zimmerliste", S("zimmer", "liste"), "Alle Zimmer als Tabelle")]),
-            Gruppe("Schäden", [p("Defekte Zimmer", "defekt", S("zimmer", "maengel"), "Gemeldete Mängel, Sperren, FM-Aufträge")]),
+            Gruppe("Schäden", [p("Defekte Zimmer", "defekt", S("zimmer", "maengel"), "Gemeldete Mängel, Sperren, FM-Aufträge"),
+                               p("Facility-Checks", "facility", S("reinigung", "facility"),                  # 1.99
+                                 "Prüfgänge nach langen Aufenthalten (Elektrik, Fenster) – Haustechnik")]),
             Gruppe("Ausstattung", [p("Inventar", "inventar", S("inventar", "gegenstaende"),
                                      "Gegenstände – je Zimmer und je Haus in der Registerkarte „Inventar“")]),
             Gruppe("Termine", [p("Kalender", "kalender", S("termine", "liste"),               # 1.89: operativ
@@ -365,7 +367,6 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Reinigung", [p("Reinigung", "reinigung", S("reinigung", "liste"), "Reinigungsliste"),
                                  p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
                                    "Wie viel in den nächsten 6 Wochen zu reinigen ist")]),
-            Gruppe("Prüfgänge", [p("Facility-Checks", "facility", S("reinigung", "facility"), "Prüfgänge im Haus")]),
         ], symbol="p:reiter_reinigung", bereich="operativ"),          # 1.93: Internats-Reinigung bleibt im INNternat
         Reiter("hilfsmittel", "Hilfsmittel", [                                                 # 1.92: eigenes Programm
             Gruppe("Hilfsmittel", [p("Start", "hilfsmittel", S("hilfsmittel", "uebersicht"),
@@ -433,14 +434,9 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                 "Konten, Rollen und Standorte (nur Admin)")]),
             Gruppe("Programm", [p("Einstellungen", "einstellungen", S("einstellungen", "allgemein"),
                                   "Einstellungen für alle: Mail-Adressen, Standorte, Regeln"),
-                                p("Automati­sierung", "automatisierung", A("automatisierung"),
-                                  "QR-Eingang und Power Automate einrichten"),
                                 p("Änderungs­verlauf", "verlauf", S("zimmer", "aenderungen"),
-                                  "Wer hat wann was geändert – auch als Excel"),
-                                p("Versand­protokoll", "a_mail", A("versandprotokoll"),         # 1.59
-                                  "Welche Mails INNternat wann an wen verschickt oder vorbereitet hat"),
-                                p("Lade­zeiten", "ladezeiten", A("ladezeiten"),                  # 1.72
-                                  "Welche Fenster auf diesem PC langsam laden – zum Ansehen und Weitergeben")]),
+                                  "Wer hat wann was geändert – auch als Excel")]),
+            # 1.99: Automatisierung, Versandprotokoll, Ladezeiten → Datei › Informationen (selten, technisch)
         ], symbol="p:verwaltung"),
         # ---- Kontext-Registerkarten: erscheinen nur, solange sie gebraucht werden. Die Ansichtswahl einer Seite
         # (Raster | Karten, Liste | Monat, Inventar, Renovierung) steht in ihrer Werkzeug-Registerkarte (KONTEXT_TITEL).
@@ -516,6 +512,12 @@ DATEI = [   # „Datei“ wie die Backstage-Ansicht in Office – 1.39: nur Ausg
     Punkt("Exportieren …", "p:exportieren", A("exportieren"), False),
     Punkt("Informationen & Sicherung", "p:info", S("einstellungen", "sicherung"), False,
           "Version, Neuigkeiten, Sicherungen"),
+    # 1.99: technische Punkte aus „Verwaltung“ (nur mit Verwaltungszugang sichtbar)
+    Punkt("Automatisierung", "p:automatisierung", A("automatisierung"), False, "QR-Eingang und Power Automate einrichten"),
+    Punkt("Versandprotokoll", "p:a_mail", A("versandprotokoll"), False,
+          "Welche Mails INNternat wann an wen verschickt oder vorbereitet hat"),
+    Punkt("Ladezeiten", "p:ladezeiten", A("ladezeiten"), False,
+          "Welche Fenster auf diesem PC langsam laden – zum Ansehen und Weitergeben"),
     Punkt("Konto", "p:konto", A("konto"), False, "Angemeldet als …, Passwort ändern, Abmelden, Darstellung"),  # 1.33
 ]
 # Titelleiste rechts (wie in Office): Glocke, Hilfe – der Standort steht als Auswahl neben dem Programmnamen

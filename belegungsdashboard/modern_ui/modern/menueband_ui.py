@@ -270,6 +270,22 @@ def _menue(a, punkte: list[mb.Punkt]) -> None:
                 ui.label(q.text)
 
 
+TECHNIK = ("automatisierung", "versandprotokoll", "ladezeiten")
+
+
+def _datei_punkte() -> list:
+    """1.99: Datei-Menü – die technischen Punkte (Informationen) nur mit Verwaltungszugang."""
+    from . import rechte_kern
+
+    try:
+        technik = rechte_kern.verwaltung_sichtbar()
+    except Exception:                                       # noqa: BLE001
+        technik = True
+    if technik:
+        return mb.DATEI
+    return [q for q in mb.DATEI if not (q.ziel and q.ziel[0] == "aktion" and q.ziel[1] in TECHNIK)]
+
+
 def _app_rahmen(a, modul: str, name: str) -> None:
     """1.96: Programmfarbe (Klasse am body) und Fenstertitel – wie beim Wechsel von Word zu Excel."""
     import json
@@ -678,7 +694,7 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
             with datei:
                 ui.label("Datei")
                 _menue(a, mb.MODUL_DATEI.get(modul, []) + [q for q in mb.DATEI if q.ziel == mb.A("konto")] if modul
-                       else mb.DATEI)
+                       else _datei_punkte())
             for r in alle:
                 if not mb.sichtbar(r, a.seite, _ansicht(a)):
                     continue
