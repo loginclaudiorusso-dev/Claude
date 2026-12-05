@@ -457,6 +457,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         from . import versand_ui
 
         ui.add_css(versand_ui.CSS)              # 1.59: Versandprotokoll
+        from . import anreise_checkliste_ui
+
+        ui.add_css(anreise_checkliste_ui.CSS)   # 2.5: Anreise-Checkliste
         from . import anteile_ui
 
         ui.add_css(anteile_ui.CSS)             # 0.96: Anteils-Diagramme (Ring, Kreis, 100 %)

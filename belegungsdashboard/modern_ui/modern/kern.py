@@ -884,6 +884,8 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
         erg.append(k)
     if stand is not None and "feiertag" not in weg and (k := feiertag_karte(stand, heute)) is not None:   # 1.75
         erg.append(k)
+    if stand is not None and "checkliste" not in weg and (k := checkliste_karte(stand, heute)) is not None:   # 2.5
+        erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
     if "mieter_auto" not in weg and (k := mieter_auto_karte(heute)) is not None:
         erg.insert(len([x for x in erg if x.stufe == "dringend"]), k)
     if "qr" not in weg and (k := qr_karte()) is not None:          # 1.28: Meldungen per QR-Code
@@ -939,6 +941,22 @@ def mieter_plan_karte(stand: zp.Planstand, heute: date) -> Karte | None:
                  "; ".join(f"{x.name}: Vertrag {kurz(x.vertrag)}, Gebäudeplan {kurz(x.gebaeudeplan)}" for x in ab[:3])
                  + (" …" if len(ab) > 3 else "") + " – im Programm gilt der Mietvertrag; bitte den Gebäudeplan korrigieren",
                  zweite=Aktion("mieter_plan", "Mieter ansehen", "mieter"))
+
+
+def checkliste_karte(stand: zp.Planstand, heute: date) -> Karte | None:
+    """2.5: Anreise-Checkliste – offene Pflichtpunkte am Vortag (bald) und am Anreisetag (dringend)."""
+    from . import anreise_checkliste as ac
+
+    try:
+        heute_, morgen = ac.faellig(ac.aus_stand(stand, heute, tage=1), heute)
+    except Exception:                          # noqa: BLE001 – Zusatz
+        return None
+    es = heute_ or morgen
+    if not es:
+        return None
+    wann = "heute" if heute_ else "morgen"
+    return Karte("checkliste", "dringend" if heute_ else "bald",
+                 ac.erinnerung_titel(es, wann), ac.erinnerung_text(es), zweite=Aktion("checkliste", "Checkliste öffnen", "anreisen/checkliste"))
 
 
 def mieter_check_karte(heute: date) -> Karte | None:

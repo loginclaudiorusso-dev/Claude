@@ -13,7 +13,7 @@ from . import seiten
 from .ui_bausteine import attr, badge, badge_neu, kennzahlen, knopf, leer, segmente
 
 ANSICHTEN = {"zuteilen": "Zuteilen", "personen": "Teilnehmerliste", "abreisen": "Abreisen",
-             "eintragen": "Datenabgleich"}                  # 1.39: sagt, was gemeint ist
+             "eintragen": "Datenabgleich", "checkliste": "Checkliste"}       # 2.5: Checkliste                  # 1.39: sagt, was gemeint ist
 
 
 def daten(a) -> None:
@@ -26,6 +26,10 @@ def daten(a) -> None:
         a.daten = {"zeilen": ank.eintragen_liste(a.stand, a.heute, a.ein_tage)}
     elif ansicht == "personen":
         a.daten = {"zeilen": ank.personen_liste(a.stand, a.heute, a.neu)}
+    elif ansicht == "checkliste":                          # 2.5
+        from . import anreise_checkliste_ui
+
+        anreise_checkliste_ui.daten(a)
 
 
 def werkzeuge(a) -> None:
@@ -414,6 +418,7 @@ async def person_panel(a, schluessel: str) -> None:
 
     def bauen():
         ui.label(f"{p.massnahme} · Anreise {p.anreise:%d.%m.%Y}" + (f" · TN-ID {p.tn_id}" if p.tn_id else "")).classes("m-ptext")
+        _checkliste_zeile(a, schluessel)                     # 2.5
         ui.label("Für die Zuteilung").classes("m-ktitel")
         g = ui.select({"": "unbekannt", "w": "weiblich", "m": "männlich", "d": "divers"}, value=p.geschlecht,
                       label="Geschlecht" + (" (aus dem Vornamen geschätzt)" if p.geschlecht_geschaetzt else "")).classes(
@@ -471,6 +476,27 @@ async def person_panel(a, schluessel: str) -> None:
             ui.label("Aus UWT-Liste bzw. Gebäudeplan – Zeitraum dort ändern.").classes("m-ptext")
 
     a.panel(p.name, bauen)
+
+
+def _checkliste_zeile(a, schluessel: str) -> None:
+    """2.5: Stand der Anreise-Checkliste im Personen-Panel (nur für Anreisen der nächsten 7 Tage)."""
+    from . import anreise_checkliste as ac
+    from .anreise_checkliste_ui import pille
+
+    try:
+        e = next((x for x in ac.aus_stand(a.stand, a.heute) if x.person == schluessel), None)
+    except Exception:                          # noqa: BLE001 – Zusatz
+        e = None
+    if e is None:
+        return
+    fertig, gesamt = e.stand
+    offen = e.pflicht_offen
+    with ui.element("div").classes("m-paktionen").style("align-items:center"):
+        pille(f"Checkliste {fertig}/{gesamt}", "warn" if offen else "ok")
+        if offen:
+            ui.label("offen: " + ", ".join(x.text for x in offen[:2]) + (" …" if len(offen) > 2 else "")).classes(
+                "m-zweite").style("white-space:normal")
+        knopf("Checkliste öffnen", lambda: a.oeffnen("anreisen", "checkliste", cl_tage=7), "leise", "fact_check")
 
 
 async def _ta_panel(a, schluessel: str, name: str, zusatz: str = "") -> None:

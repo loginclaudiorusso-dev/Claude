@@ -330,6 +330,8 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                 p("Teilnehmer­liste", "teilnehmer", S("anreisen", "personen"),
                                   "Alle Personen mit Zimmer, Hinweisen und Suche"),
                                 p("Abreisen", "abreisen", S("anreisen", "abreisen"), "Abreisen und frei werdende Zimmer"),
+                                p("Checkliste", "a_alle_ok", S("anreisen", "checkliste"),           # 2.5
+                                  "Was vor der Zimmerübergabe erledigt sein muss – mit Erinnerung am Vortag"),
                                 p("Wieder­kehrende Anreise", "serie", A("serie"),                  # 1.82
                                   "Personen oder Gruppen, die in festen Abständen kommen, von Hand eintragen")]),
             # 2.0: drei Abgleiche unter einem Knopf – öffnet eine Auswahl (kein versteckter Pfeil)

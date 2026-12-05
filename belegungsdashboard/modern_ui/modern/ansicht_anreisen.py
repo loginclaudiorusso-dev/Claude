@@ -28,6 +28,10 @@ class AnreisenMixin:
             return seite_anreisen.eintragen_zeichnen(self)
         if ansicht == "personen":
             return seite_anreisen.personen_zeichnen(self)
+        if ansicht == "checkliste":                         # 2.5
+            from . import anreise_checkliste_ui
+
+            return anreise_checkliste_ui.zeichnen(self)
         from . import menueband_ui as _mbu
 
         if _mbu.werkzeuge_oben(self):                       # 1.00: Office-Gruppen im Menüband

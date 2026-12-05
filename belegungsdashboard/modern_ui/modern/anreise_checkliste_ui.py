@@ -1,0 +1,226 @@
+"""2.5: Anreisen › Checkliste – je Anreise eine Zeile, je Pflichtpunkt eine Spalte zum Abhaken, nach Tagen gruppiert.
+„Mehr“ zeigt alle Punkte einer Anreise (auch die freiwilligen) mit „nicht nötig“. Gäste: Zimmerabnahme mit Teilpunkten
+im eigenen Fenster (jeder Teilpunkt einzeln, mit Name und Uhrzeit)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from nicegui import ui
+
+from . import anreise_checkliste as ac
+from .ui_bausteine import attr, knopf, leer, segmente
+
+TAGE = {0: "Heute", 1: "Bis morgen", 7: "7 Tage"}
+WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+# Spalten der Tabelle: die Pflichtpunkte (kurz) – nur die, die bei den gezeigten Anreisen vorkommen
+SPALTEN = {"zimmer": "Zimmer eingetragen", "defekt": "Ohne Defekt", "bereit": "Gereinigt & Wäsche",
+           "abnahme": "Zimmerabnahme", "stammblatt": "Stammblätter", "pforte": "Schlüssel Pforte"}
+
+
+def daten(a) -> None:
+    tage = getattr(a, "cl_tage", 1)
+    a.daten = {"eintraege": ac.aus_stand(a.stand, a.heute, tage=tage if tage in TAGE else 1)}
+
+
+def tag_text(t: date, heute: date) -> str:
+    """„Heute · Sa 05.12.“ – rein."""
+    vor = {0: "Heute", 1: "Morgen"}.get((t - heute).days, "")
+    return (f"{vor} · " if vor else "") + f"{WT[t.weekday()]} {t:%d.%m.}"
+
+
+def wann_text(am: str, wer: str) -> str:
+    if am == "auto":
+        return "von INNternat geprüft"
+    try:
+        z = datetime.fromisoformat(am)
+        return f"{wer + ', ' if wer else ''}{z:%d.%m. %H:%M}"
+    except ValueError:
+        return wer
+
+
+def pille(text: str, farbe: str) -> None:
+    """Kleines farbiges Schild ohne Symbol (ok | warn | akzent | neutral)."""
+    with ui.element("span").classes(f"m-badge {farbe}"):
+        ui.label(text)
+
+
+def zeichnen(a) -> None:
+    from .kern import kurz
+
+    es: list[ac.Eintrag] = a.daten["eintraege"]
+    nur_offen = bool(getattr(a, "cl_offen", False))
+    offen = [e for e in es if e.pflicht_offen]
+    with a.leiste:
+        segmente(TAGE, getattr(a, "cl_tage", 1) if getattr(a, "cl_tage", 1) in TAGE else 1,
+                 lambda v: a.setzen(cl_tage=v), sofort=True)
+        segmente({False: "Alle", True: "Nur mit Offenem"}, nur_offen, lambda v: a.setzen(cl_offen=v, laden=False),
+                 sofort=True)
+        ui.label(f"{len(es)} Anreise{'n' if len(es) != 1 else ''} · {len(offen)} mit offenen Pflichtpunkten").classes(
+            "m-kpi")
+    with a.inhalt, ui.element("div").classes("m-rv"):
+        zeigen = [e for e in es if e.pflicht_offen or not nur_offen]
+        if not zeigen:
+            leer("Alles erledigt – keine offenen Punkte." if es else "Keine Anreisen in diesem Zeitraum.")
+            return
+        ids = [k for k in SPALTEN if any(p.id == k for e in zeigen for p in e.punkte)]
+        sp = "minmax(220px, 1.6fr) " + " ".join("minmax(96px, 1fr)" for _ in ids) + " 120px"
+        ui.label("Pflichtpunkte erinnern am Vortag und am Anreisetag, bis sie erledigt sind. Ein Haken speichert Name "
+                 "und Uhrzeit. „Mehr“: weitere Punkte und „nicht nötig“.").classes("m-zweite").style(
+            "white-space:normal;margin-bottom:4px")
+        for tag in sorted({e.anreise for e in zeigen}):
+            dringend = (tag - a.heute).days <= 1
+            ui.label(tag_text(tag, a.heute)).classes("m-btitel m-cl-tag")
+            with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+                for t in ["Anreise"] + [SPALTEN[k] for k in ids] + [""]:
+                    ui.label(t)
+            for e in (x for x in zeigen if x.anreise == tag):
+                _zeile(a, e, ids, sp, kurz, dringend)
+
+
+def _zeile(a, e: ac.Eintrag, ids: list, sp: str, kurz, dringend: bool) -> None:
+    je = {p.id: p for p in e.punkte}
+    with ui.element("div").classes("m-raster m-zeile m-cl-zeile").style(f"grid-template-columns:{sp}"):
+        with ui.element("div"):
+            ui.label(e.name).classes("m-name")
+            with ui.element("div").classes("m-cl-unter"):
+                pille(e.art, "akzent")
+                ui.label(kurz(e.zimmer) if e.zimmer else "noch kein Zimmer").classes(
+                    "m-mono" if e.zimmer else "m-zweite m-warn")
+        for k in ids:
+            p = je.get(k)
+            zustand = "" if p is None else " fertig" if p.erledigt else " offen-pflicht" if dringend else ""
+            with ui.element("div").classes("m-cl-zelle" + zustand):
+                if p is None:
+                    ui.label("–").classes("m-zweite")
+                elif p.teile:
+                    attr(knopf("nicht nötig" if p.entfaellt else p.hinweis.replace(" geprüft", ""),
+                               lambda p=p: abnahme_panel(a, e, p), "primaer" if not p.erledigt and dringend else "leise",
+                               "check_circle" if p.erledigt else "fact_check"),
+                         title="Zimmerabnahme – jeden Punkt im Zimmer einzeln abhaken")
+                elif p.auto:
+                    attr(ui.icon("check_circle" if p.erledigt else "remove" if not e.zimmer else "error_outline").classes(
+                        "m-cl-sym"), title=p.hinweis)
+                else:
+                    async def umschalten(ev, p=p):
+                        await a.aendern_leicht(ac.setzen, e.schluessel, p.id, bool(ev.value), False, e.name)
+                    attr(ui.checkbox(value=p.erledigt, on_change=umschalten).props("dense"),
+                         title=("nicht nötig · " if p.entfaellt else "") + (wann_text(p.am, p.wer) if p.am else "offen"))
+        weitere = [p for p in e.punkte if p.id not in ids]
+        n = sum(p.erledigt for p in weitere)
+        knopf(f"Mehr {n}/{len(weitere)}" if weitere else "Mehr", lambda: details_panel(a, e.schluessel), "leise",
+              "more_horiz", "Alle Punkte dieser Anreise – auch „nicht nötig“")
+
+
+def _eintrag_frisch(a, k: str) -> ac.Eintrag | None:
+    return next((x for x in ac.aus_stand(a.stand, a.heute, tage=ac.VORSCHAU_TAGE) if x.schluessel == k), None)
+
+
+def details_panel(a, k: str) -> None:
+    """Alle Punkte einer Anreise (auch die freiwilligen) mit „nicht nötig“."""
+    from .kern import kurz
+
+    e = _eintrag_frisch(a, k)
+    if e is None:
+        a.toast("Diese Anreise ist nicht mehr in der Checkliste.", fehler=True)
+        return
+
+    def bauen():
+        ui.label(f"{e.art} · {kurz(e.zimmer) if e.zimmer else 'noch kein Zimmer'} · Anreise "
+                 f"{e.anreise:%d.%m.%Y}").classes("m-ptext")
+        for p in e.punkte:
+            _punkt(a, e, p, (e.anreise - a.heute).days <= 1, lambda: details_panel(a, k))
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Fertig", a.panel_zu, "primaer", "check")
+    a.panel(f"Checkliste · {e.name}", bauen)
+
+
+def _punkt(a, e: ac.Eintrag, p: ac.Punkt, dringend: bool, nachher) -> None:
+    klasse = "m-cl-punkt" + (" fertig" if p.erledigt else " offen-pflicht" if p.pflicht and dringend else "")
+
+    async def tun(an: bool, nn: bool):
+        if await a.aendern_leicht(ac.setzen, e.schluessel, p.id, an, nn, e.name):
+            nachher()
+    with ui.element("div").classes(klasse):
+        if p.auto:
+            ui.icon("check_circle" if p.erledigt else "error_outline").classes("m-cl-sym")
+        elif p.teile:
+            ui.icon("check_circle" if p.erledigt else "fact_check").classes("m-cl-sym")
+        else:
+            ui.checkbox(value=p.erledigt and not p.entfaellt, on_change=lambda ev: tun(bool(ev.value), False)).props(
+                "dense")
+        with ui.element("div").classes("m-cl-text"):
+            ui.label(("● " if p.pflicht else "") + p.text).classes("m-cl-titel")
+            if p.entfaellt:
+                ui.label("nicht nötig · " + wann_text(p.am, p.wer)).classes("m-zweite")
+            elif p.hinweis or p.am:
+                ui.label(" · ".join(x for x in (p.hinweis, wann_text(p.am, p.wer) if p.am and not p.auto else "")
+                                    if x)).classes("m-zweite")
+        if p.teile:
+            knopf("Abnahme …", lambda: abnahme_panel(a, e, p), "leise", "fact_check")
+        if p.entfaellt:
+            knopf("wieder offen", lambda: tun(False, False), "leise m-cl-nn")
+        elif not p.erledigt and not p.teile and not (p.auto and not e.zimmer):
+            attr(knopf("nicht nötig", lambda: tun(True, True), "leise m-cl-nn"),
+                 title="Zählt als erledigt – z. B. wenn es für diese Anreise nicht zutrifft")
+
+
+def abnahme_panel(a, e: ac.Eintrag, p: ac.Punkt) -> None:
+    """Zimmerabnahme eines Gastzimmers – jeder Teilpunkt einzeln (der Internatsdienst geht durchs Zimmer)."""
+    from .kern import kurz
+
+    def bauen():
+        ui.label(f"{e.name} · {kurz(e.zimmer) if e.zimmer else 'noch kein Zimmer'} · Anreise "
+                 f"{e.anreise:%d.%m.%Y}").classes("m-name")
+        ui.label("Bitte im Zimmer prüfen und jeden Punkt einzeln abhaken. Erledigt ist die Abnahme erst, wenn alle "
+                 "Punkte abgehakt sind.").classes("m-ptext").style("white-space:normal")
+        aktuell = _abnahme_stand(e, p)
+        zaehler = ui.label(aktuell.hinweis).classes("m-zweite")
+        for tid, text, am, wer in aktuell.teile:
+            with ui.element("div").classes("m-cl-punkt" + (" fertig" if am else "")) as zeile:
+                async def um(ev, tid=tid, zeile=zeile):
+                    if await a.aendern_leicht(ac.teil_setzen, e.schluessel, p.id, tid, bool(ev.value), e.name):
+                        if ev.value:
+                            zeile.classes(add="fertig")
+                        else:
+                            zeile.classes(remove="fertig")
+                        neu = _abnahme_stand(e, p)
+                        zaehler.set_text(neu.hinweis + (" – Abnahme vollständig" if neu.erledigt else ""))
+                ui.checkbox(value=bool(am), on_change=um).props("dense")
+                with ui.element("div").classes("m-cl-text"):
+                    ui.label(text).classes("m-cl-titel")
+                    if am:
+                        ui.label(wann_text(am, wer)).classes("m-zweite")
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Fertig", a.panel_zu, "primaer", "check")
+
+    a.panel("Zimmerabnahme", bauen)
+
+
+def _abnahme_stand(e: ac.Eintrag, p: ac.Punkt) -> ac.Punkt:
+    return {x.id: x for x in ac.punkte(e.art, _ort(), ac.laden().get(e.schluessel), e.zimmer)}.get(p.id, p)
+
+
+def _ort() -> str:
+    from . import standort_kern
+
+    try:
+        return standort_kern.aktiv().kurz
+    except Exception:                              # noqa: BLE001
+        return ""
+
+
+CSS = r"""
+.m-cl-tag { margin: 16px 0 4px; }
+.m-cl-unter { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.m-cl-zelle { display: flex; align-items: center; padding: 2px 6px; border-radius: 6px; min-height: 34px; }
+.m-cl-zelle.offen-pflicht { background: color-mix(in srgb, var(--orange) 12%, transparent); }
+.m-cl-punkt { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 6px; }
+.m-cl-punkt.offen-pflicht { background: color-mix(in srgb, var(--orange) 10%, transparent); }
+.m-cl-punkt.fertig .m-cl-titel { color: var(--text2); }
+.m-cl-sym { font-size: 20px; color: var(--text2); }
+.m-cl-zelle.fertig .m-cl-sym, .m-cl-punkt.fertig .m-cl-sym { color: var(--gruen, #16a34a); }
+.m-cl-text { flex: 1; min-width: 0; }
+.m-cl-titel { white-space: normal; }
+.m-cl-nn { opacity: .75; font-size: 12px !important; }
+"""
