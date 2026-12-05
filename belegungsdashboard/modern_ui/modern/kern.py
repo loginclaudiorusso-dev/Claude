@@ -884,8 +884,9 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
         erg.append(k)
     if stand is not None and "feiertag" not in weg and (k := feiertag_karte(stand, heute)) is not None:   # 1.75
         erg.append(k)
-    if stand is not None and "checkliste" not in weg and (k := checkliste_karte(stand, heute)) is not None:   # 2.5
-        erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
+    for k in checkliste_karten(stand, heute) if stand is not None else []:                    # 2.5; 2.6 Gäste dringend
+        if k.id not in weg:
+            erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
     if "mieter_auto" not in weg and (k := mieter_auto_karte(heute)) is not None:
         erg.insert(len([x for x in erg if x.stufe == "dringend"]), k)
     if "qr" not in weg and (k := qr_karte()) is not None:          # 1.28: Meldungen per QR-Code
@@ -943,20 +944,25 @@ def mieter_plan_karte(stand: zp.Planstand, heute: date) -> Karte | None:
                  zweite=Aktion("mieter_plan", "Mieter ansehen", "mieter"))
 
 
-def checkliste_karte(stand: zp.Planstand, heute: date) -> Karte | None:
-    """2.5: Anreise-Checkliste – offene Pflichtpunkte am Vortag (bald) und am Anreisetag (dringend)."""
+def checkliste_karten(stand: zp.Planstand, heute: date) -> list[Karte]:
+    """2.5/2.6: Anreise-Checkliste. Gäste: Zimmerabnahme offen → eigene Meldung, immer dringend (Vortag und Anreisetag).
+    Übrige Pflichtpunkte (Stammblätter vorn) → eine Meldung „bald“ – nicht ganz so dringend."""
     from . import anreise_checkliste as ac
 
     try:
         heute_, morgen = ac.faellig(ac.aus_stand(stand, heute, tage=1), heute)
     except Exception:                          # noqa: BLE001 – Zusatz
-        return None
-    es = heute_ or morgen
-    if not es:
-        return None
-    wann = "heute" if heute_ else "morgen"
-    return Karte("checkliste", "dringend" if heute_ else "bald",
-                 ac.erinnerung_titel(es, wann), ac.erinnerung_text(es), zweite=Aktion("checkliste", "Checkliste öffnen", "anreisen/checkliste"))
+        return []
+    oeffnen = Aktion("checkliste", "Checkliste öffnen", "anreisen/checkliste")
+    erg = []
+    if gs := ac.gaeste_offen(heute_ + morgen):
+        erg.append(Karte("checkliste_gast", "dringend", ac.gaeste_titel(gs, heute), ac.gaeste_text(gs, heute, kurz),
+                         zweite=oeffnen))
+    rest_h, rest_m = ac.uebrige_offen(heute_), ac.uebrige_offen(morgen)
+    if rest := rest_h + rest_m:
+        wann = "heute und morgen" if rest_h and rest_m else "heute" if rest_h else "morgen"
+        erg.append(Karte("checkliste", "bald", ac.erinnerung_titel(rest, wann), ac.erinnerung_text(rest), zweite=oeffnen))
+    return erg
 
 
 def mieter_check_karte(heute: date) -> Karte | None:

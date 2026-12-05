@@ -50,7 +50,7 @@ def test_haken_abnahme_und_erinnerung(leer):
     assert [e.person for e in heute] == ["g1"] and {e.person for e in morgen} == {"r1", "u1"}
     assert ac.erinnerung_titel(morgen, "morgen") == "Stammblätter für 1 UWT-Anreise morgen noch nicht ausgedruckt"
     assert ac.erinnerung_text(morgen).startswith("1× Stammblätter ausgedruckt (UWT)")
-    assert ac.erinnerung_titel(heute, "heute") == "1 Gästezimmer für heute noch nicht abgenommen"
+    assert ac.gaeste_titel(ac.gaeste_offen(heute), H) == "Gästezimmer abnehmen: 1 heute"     # 2.6: eigene Meldung
 
     k = ac.schluessel("g1", H)
     ac.setzen(k, "zimmer", True)

@@ -175,17 +175,13 @@ def abnahme_panel(a, e: ac.Eintrag, p: ac.Punkt) -> None:
         ui.label("Bitte im Zimmer prüfen und jeden Punkt einzeln abhaken. Erledigt ist die Abnahme erst, wenn alle "
                  "Punkte abgehakt sind.").classes("m-ptext").style("white-space:normal")
         aktuell = _abnahme_stand(e, p)
-        zaehler = ui.label(aktuell.hinweis).classes("m-zweite")
+        ui.label(aktuell.hinweis + (" – Abnahme vollständig" if aktuell.erledigt else "")).classes(
+            "m-zweite" if not aktuell.erledigt else "m-name")
         for tid, text, am, wer in aktuell.teile:
-            with ui.element("div").classes("m-cl-punkt" + (" fertig" if am else "")) as zeile:
-                async def um(ev, tid=tid, zeile=zeile):
+            with ui.element("div").classes("m-cl-punkt" + (" fertig" if am else "")):
+                async def um(ev, tid=tid):
                     if await a.aendern_leicht(ac.teil_setzen, e.schluessel, p.id, tid, bool(ev.value), e.name):
-                        if ev.value:
-                            zeile.classes(add="fertig")
-                        else:
-                            zeile.classes(remove="fertig")
-                        neu = _abnahme_stand(e, p)
-                        zaehler.set_text(neu.hinweis + (" – Abnahme vollständig" if neu.erledigt else ""))
+                        abnahme_panel(a, e, p)          # neu aufbauen: Name und Uhrzeit sofort sichtbar
                 ui.checkbox(value=bool(am), on_change=um).props("dense")
                 with ui.element("div").classes("m-cl-text"):
                     ui.label(text).classes("m-cl-titel")

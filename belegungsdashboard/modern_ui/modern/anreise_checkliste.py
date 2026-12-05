@@ -189,31 +189,62 @@ def faellig(es: list[Eintrag], heute: date) -> tuple[list[Eintrag], list[Eintrag
     return heute_, morgen
 
 
-WICHTIG = ("stammblatt", "abnahme")          # stehen in der Erinnerung immer vorn (Titel und Text)
+WICHTIG = ("stammblatt",)                    # steht in der normalen Erinnerung immer vorn (Titel und Text)
+GAST_DRINGEND = "abnahme"                    # 2.6: Zimmerabnahme der Gäste – eigene, immer dringende Meldung
 
 
-def erinnerung_titel(es: list[Eintrag], wann: str) -> str:
-    """Titel der Cockpit-Meldung – Stammblätter (UWT) und Zimmerabnahme (Gäste) zuerst. Rein."""
-    sb = sum(1 for e in es if any(p.id == "stammblatt" for p in e.pflicht_offen))
-    ab = sum(1 for e in es if any(p.id == "abnahme" for p in e.pflicht_offen))
+def _offen(e: Eintrag, ohne: tuple = ()) -> list:
+    return [p for p in e.pflicht_offen if p.id not in ohne]
+
+
+def gaeste_offen(es: list[Eintrag]) -> list[Eintrag]:
+    """Anreisen, deren Gästezimmer noch nicht vollständig abgenommen ist. Rein."""
+    return [e for e in es if any(p.id == GAST_DRINGEND for p in e.pflicht_offen)]
+
+
+def gaeste_titel(es: list[Eintrag], heute: date) -> str:
+    """„Gästezimmer abnehmen: 1 heute, 2 morgen“. Rein."""
+    n0 = sum(1 for e in es if e.anreise == heute)
+    n1 = len(es) - n0
+    teile = ([f"{n0} heute"] if n0 else []) + ([f"{n1} morgen"] if n1 else [])
+    return "Gästezimmer abnehmen: " + ", ".join(teile)
+
+
+def gaeste_text(es: list[Eintrag], heute: date, kurz=lambda z: z) -> str:
+    """„Pia Gastmann (morgen, 2-101): 4 von 10 geprüft; …“. Rein."""
+    teile = []
+    for e in sorted(es, key=lambda x: (x.anreise, x.name))[:3]:
+        p = next(x for x in e.punkte if x.id == GAST_DRINGEND)
+        wo = "heute" if e.anreise == heute else "morgen"
+        teile.append(f"{e.name} ({wo}, {kurz(e.zimmer) if e.zimmer else 'noch kein Zimmer'}): {p.hinweis}")
+    return "; ".join(teile) + (" …" if len(es) > 3 else "") + " – Internatsdienst: jeden Punkt im Zimmer prüfen"
+
+
+def erinnerung_titel(es: list[Eintrag], wann: str, ohne: tuple = (GAST_DRINGEND,)) -> str:
+    """Titel der normalen Meldung (ohne Gäste-Abnahme) – Stammblätter (UWT) zuerst. Rein."""
+    es = [e for e in es if _offen(e, ohne)]
+    sb = sum(1 for e in es if any(p.id == "stammblatt" for p in _offen(e, ohne)))
     if sb:
         return f"Stammblätter für {sb} UWT-Anreise{'n' if sb > 1 else ''} {wann} noch nicht ausgedruckt"
-    if ab:
-        return f"{ab} Gästezimmer für {wann} noch nicht abgenommen"
     return f"Checkliste: {len(es)} Anreise{'n' if len(es) > 1 else ''} {wann} – noch nicht alles erledigt"
 
 
-def erinnerung_text(es: list[Eintrag]) -> str:
-    """„3 UWT: Stammblätter ausgedruckt; 2 Gast: Zimmerabnahme …“ – je offenem Pflichtpunkt die Anzahl. Rein."""
+def erinnerung_text(es: list[Eintrag], ohne: tuple = (GAST_DRINGEND,)) -> str:
+    """„1× Stammblätter ausgedruckt (UWT); 3× Schlüssel …“ – je offenem Pflichtpunkt die Anzahl. Rein."""
     zaehler: dict[tuple[str, str], int] = {}
     for e in es:
-        for p in e.pflicht_offen:
+        for p in _offen(e, ohne):
             k = (e.art if any(v.id == p.id and v.arten for v in VORLAGEN) else "", p.text)
             zaehler[k] = zaehler.get(k, 0) + 1
     rang = {v.text: i for i, v in enumerate(VORLAGEN) if v.id in WICHTIG}
     teile = [f"{n}× {text}" + (f" ({art})" if art else "")
              for (art, text), n in sorted(zaehler.items(), key=lambda kv: (rang.get(kv[0][1], 99), -kv[1], kv[0][1]))]
     return "; ".join(teile[:3]) + (" …" if len(teile) > 3 else "")
+
+
+def uebrige_offen(es: list[Eintrag]) -> list[Eintrag]:
+    """Anreisen mit offenen Pflichtpunkten außer der Gäste-Abnahme. Rein."""
+    return [e for e in es if _offen(e, (GAST_DRINGEND,))]
 
 
 def _wer() -> str:
@@ -258,7 +289,7 @@ def teil_setzen(k: str, pid: str, tid: str, an: bool, name: str = "") -> str:
             th.pop(tid, None)
         _speichern(d)
     _schritt(f"Zimmerabnahme {name or k}", tun, [DATEI])
-    return "abgehakt" if an else "wieder offen"
+    return (f"{name}: " if name else "") + ("abgehakt" if an else "wieder offen")
 
 
 def aufraeumen(heute: date, tage: int = 90) -> int:
