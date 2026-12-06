@@ -36,10 +36,38 @@ def daten(a) -> None:
     a.daten = {"eintraege": ac.aus_stand(a.stand, a.heute, tage=tage if tage in TAGE else 1)}
 
 
-def umschalter(a, aktiv: str) -> None:
-    """2.8: „Zimmer zuteilen | Checkliste“ – dieselbe Anreise, zwei Arbeitsschritte. Zur Checkliste: „Diese Anreise“."""
-    segmente(MODI, aktiv, lambda v: a.oeffnen("anreisen", v, **({"cl_tage": "anreise"} if v == "checkliste" else {})),
+def umschalter(a, aktiv: str, offen: int | None = None) -> None:
+    """2.8: „Zimmer zuteilen | Checkliste“ – dieselbe Anreise, zwei Arbeitsschritte. Zur Checkliste: „Diese Anreise“.
+    2.9: mit Zahl der Personen, bei denen noch Pflichtpunkte offen sind („Checkliste · 4 offen“)."""
+    modi = dict(MODI)
+    if offen:
+        modi["checkliste"] = f"Checkliste · {offen} offen"
+    segmente(modi, aktiv, lambda v: a.oeffnen("anreisen", v, **({"cl_tage": "anreise"} if v == "checkliste" else {})),
              sofort=True)
+
+
+def offen_zahl(es) -> int:
+    """Personen mit offenen Pflichtpunkten. Rein."""
+    return sum(1 for e in es if e.pflicht_offen)
+
+
+def hinweis_zeile(a, es, tag: date) -> None:
+    """2.9: In „Zimmer zuteilen“ für Anreisen heute und morgen: ein Balken über der Tabelle, solange Pflichtpunkte offen
+    sind – Gäste ohne Zimmerabnahme rot. So geht die Checkliste beim Zuteilen nicht unter."""
+    if not (0 <= (tag - a.heute).days <= 1):
+        return
+    offen = [e for e in es if e.pflicht_offen]
+    if not offen:
+        return
+    gaeste = [e for e in offen if any(p.teile for p in e.pflicht_offen)]
+    wann = "heute" if tag == a.heute else "morgen"
+    text = (f"Checkliste für {wann}: {len(offen)} Anreise{'n' if len(offen) != 1 else ''} dieses Tages mit offenen Punkten"
+            + (f" – {len(gaeste)} Gästezimmer noch nicht abgenommen" if gaeste else ""))
+    with ui.element("div").classes("m-cl-balken" + (" krit" if gaeste else "")):
+        ui.icon("fact_check")
+        ui.label(text)
+        knopf("Checkliste öffnen", lambda: a.oeffnen("anreisen", "checkliste", cl_tage="anreise"), "primaer" if gaeste
+              else "", "arrow_forward")
 
 
 def plakette(a, e: ac.Eintrag) -> None:
@@ -88,7 +116,7 @@ def zeichnen(a) -> None:
     tag = _anreisetag(a)
     tage = getattr(a, "cl_tage", "anreise")
     with a.werkzeuge:
-        umschalter(a, "checkliste")
+        umschalter(a, "checkliste", offen_zahl(es) if tage == "anreise" else None)
     with a.leiste:
         wahl = ({"anreise": f"Diese Anreise ({tag_text(tag, a.heute)})"} if tag else {}) | TAGE
         segmente(wahl, tage if tage in wahl else next(iter(wahl)), lambda v: a.setzen(cl_tage=v), sofort=True)
@@ -262,4 +290,10 @@ CSS = r"""
 .m-cl-titel { white-space: normal; }
 .m-cl-nn { opacity: .75; font-size: 12px !important; }
 .m-cl-plakette { cursor: pointer; margin-left: 6px; }
+.m-cl-balken { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 8px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--orange) 12%, transparent); border-left: 3px solid var(--orange); }
+.m-cl-balken.krit { background: color-mix(in srgb, var(--rot, #dc2626) 10%, transparent);
+  border-left-color: var(--rot, #dc2626); }
+.m-cl-balken > .q-icon { font-size: 20px; }
+.m-cl-balken > .m-knopf { margin-left: auto; }
 """

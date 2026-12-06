@@ -290,7 +290,7 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
         with ui.element("div").classes("m-gf-reihe" + (" kompakt" if kompakt else "")):
             ui.echart(_gf_option(zs, werte, ist, g, kap, a.daten["stichtag"], blind, gf95, None, kompakt, szen),
                       renderer="svg").classes("m-gf-chart")
-            ab = gf_ausblick(zs, ist, a.daten["stichtag"])
+            ab = gf_ausblick(zs, ist, a.daten["stichtag"]) if kompakt else None    # 2.9: sonst steht es am Kurvenende
             if ab:                                         # 1.58: rechts neben dem letzten Monat
                 f_ = _ds.prognose_farben(not _ds.dunkel(themes.farben(themes.AKTIV)))
                 with ui.element("div").classes("m-gf-ausblick"):
@@ -311,6 +311,8 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
             knopf("Rückblick ausblenden" if bt else "Rückblick: so lag die Vorhersage",
                   lambda: (setattr(a, "aw_backtest", not bt), neu_zeichnen(False)), "leise", "history",
                   "Zeigt, was die Prognose einen Monat vorher für jeden Monat vorhergesagt hat (Backtest)")
+    if (vz := vorjahr_zahl(monate_, werte, ist, a.daten["stichtag"])) is not None:     # 2.9
+        g.zahlen.append(vz)
     with ui.element("div").classes("m-gf-zahlen"):
         for z in g.zahlen:
             with ui.element("div").classes("m-gf-zahl"):
@@ -332,8 +334,25 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
               "expand_less" if a.dg_details else "expand_more")
 
 
+def vorjahr_zahl(monate_, werte, ist, stichtag):
+    """2.9: Kennzahl „Gegenüber Vorjahr“ – laufender Monat gegen denselben Monat ein Jahr vorher. Rein (bis auf GfZahl)."""
+    from . import blick_kern as bk
+
+    je = {m: w for m, w in zip(monate_, werte)}
+    jetzt = next((m for m in monate_ if m.year == stichtag.year and m.month == stichtag.month), None)
+    if jetzt is None or je.get(jetzt) is None:
+        return None
+    vor = je.get(jetzt.replace(year=jetzt.year - 1))
+    if not vor:
+        return None
+    d = je[jetzt] - vor
+    vz = "+" if d >= 0 else "−"
+    return bk.GfZahl("Gegenüber Vorjahr", f"{vz}{bk.zahl(abs(d))}", f"Plätze · {vz}{abs(round(100 * d / vor, 1)):.1f} %".replace(".", ","),
+                     f"{bk.MONATE_LANG[jetzt.month - 1]}: {bk.zahl(je[jetzt])} statt {bk.zahl(vor)} im Vorjahr")
+
+
 GF_LEGENDE = {"ist": "Ist", "prognose": "Prognose", "band80": "sehr wahrscheinlich: in 8 von 10 Fällen",
-              "band95": "fast sicher: in 19 von 20 Fällen", "vorjahr": "gleicher Monat im Vorjahr", "eng": "Eng-Zone",
+              "band95": "fast sicher: in 19 von 20 Fällen", "vorjahr": "Vorjahr (gleicher Monat)", "eng": "Eng-Zone",
               "szenario": "Szenario (Simulation)"}
 
 
@@ -346,9 +365,8 @@ def gf_legende_html(hell: bool, b95: bool, eng: bool, szen: bool, backtest: bool
              (feld(f["band80"]), GF_LEGENDE["band80"])]
     if b95:
         teile.append((feld(f["band95"]), GF_LEGENDE["band95"]))
-    teile.append((linie(f["vorjahr"], "dotted", 2), GF_LEGENDE["vorjahr"]))
-    if eng:
-        teile.append((feld(f["eng_flaeche"], f"border:1.5px solid {f['eng']}"), GF_LEGENDE["eng"]))
+    teile.append((linie(f["vorjahr"], "solid", 2), GF_LEGENDE["vorjahr"]))     # 2.9: durchgezogen (nicht wie Raster)
+    # 2.9: „Eng-Zone“ nicht mehr in der Legende – „voll: … Plätze“ und „eng ab … (85 %)“ stehen direkt an den Linien
     if szen:
         teile.append((linie(f["szenario"], "dashed"), GF_LEGENDE["szenario"]))
     if backtest:
@@ -419,8 +437,8 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
     lo95 = [r1(z.lo95) if b95 and kuenftig(i, z) and z.lo95 is not None else None for i, z in enumerate(zs)]
     br95 = [r1(z.hi95 - z.lo95) if b95 and kuenftig(i, z) and z.lo95 is not None and z.hi95 is not None else None
             for i, z in enumerate(zs)]
-    # Vorjahr: gleicher Monat ein Jahr vorher – nur im Prognoseteil (dort ist er der Vergleich)
-    vj = [r1(alle.get(z.monat.replace(year=z.monat.year - 1))) if i >= h else None for i, z in enumerate(zs)]
+    # Vorjahr: gleicher Monat ein Jahr vorher (Januar mit Januar …) – 2.9: über den ganzen Zeitraum, auch neben dem Ist
+    vj = [r1(alle.get(z.monat.replace(year=z.monat.year - 1))) for z in zs]
     oben = max([kap or 0] + [(z.hi95 if b95 and z.hi95 is not None else z.hi80) or 0 for z in zs]
                + [w for w in werte if w is not None])
     ymax, schritt = _ds.runde_achse(oben)
@@ -434,19 +452,14 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
                                  "color": f["kapazitaet"], "fontWeight": 700}})
     if g.warn is not None and kap:
         linien.append({"yAxis": round(g.warn), "lineStyle": {"color": f["eng"], "type": "dashed", "width": 1.5},
-                       "label": {"formatter": f"eng ab {bk.zahl(g.warn)}", "position": "end", **schrift,
+                       "label": {"formatter": f"eng ab {bk.zahl(g.warn)} ({round(100 * g.warn / kap)} %)", "position": "end", **schrift,
                                  "color": f["kapazitaet"], "fontWeight": 600}})
         flaechen.append([{"yAxis": round(g.warn), "itemStyle": {"color": f["eng_flaeche"]}}, {"yAxis": kap}])
-    linien.append({"xAxis": labels[h], "lineStyle": {"color": f["heute"], "type": "solid", "width": 1.5},
-                   "label": {"show": False}})
-    if h > 0:                                      # Lesehilfe über dem Diagramm: links Vergangenheit, rechts Zukunft
-        flaechen.append([{"xAxis": labels[0], "itemStyle": {"color": "transparent"},
-                          "label": {"show": True, "position": "insideTopRight", "formatter": "so war es ◂",
-                                    **schrift, "color": f["achse"]}}, {"xAxis": labels[h]}])
-    if h < len(labels) - 1:
-        flaechen.append([{"xAxis": labels[h], "itemStyle": {"color": "transparent"},
-                          "label": {"show": True, "position": "insideTopLeft", "formatter": "▸ so wird es voraussichtlich",
-                                    **schrift, "color": f["achse"]}}, {"xAxis": labels[-1]}])
+    linien.append({"xAxis": labels[h], "lineStyle": {"color": f["achse"], "type": "dashed", "width": 1.5},   # 2.9
+                   "label": {"show": True, "position": "end", "formatter": f"Heute · {stichtag:%d.%m.%Y}", **schrift,
+                             **kasten, "fontWeight": 600, "color": f["text"]}})
+    # 2.9: „so war es ◂ / ▸ so wird es voraussichtlich“ entfällt – die Heute-Linie mit Datum trennt beides, und die
+    # Texte überlagerten die Beschriftung des Höchstwerts
     # ---- höchstens fünf Beschriftungen: heute, höchster, tiefster, letzter Prognosemonat (+ „Vorjahr“ am Linienende)
     lage = ["top", "bottom", "top"]
     laufend = getattr(zs[h], "art", "") == "laufend"
@@ -463,15 +476,14 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
                        "symbol": "circle", "symbolSize": 7, "itemStyle": {"color": f["prognose"]},
                        "label": {"show": True, "position": lage[j] if i < len(labels) - 1 else "bottom", "distance": 10,
                                  "formatter": "{c}", **schrift, **kasten, "fontWeight": 600, "lineHeight": 17}})
-    # „Vorjahr“ einmal an der Vorjahreslinie – an ihrem tiefsten Punkt, darunter (stört dort keine andere Beschriftung)
-    belegt_ = {h} | {i for i, _m in marken_g}
-    vj_i = [i for i, v in enumerate(vj) if v is not None and all(abs(i - j) > 1 for j in belegt_)]
-    vj_marke = []
-    if vj_i:                                   # dort, wo die Vorjahreslinie am deutlichsten von der Prognose abweicht
-        k_ = max(vj_i, key=lambda i: abs(vj[i] - (prog_r[i] if prog_r[i] is not None else vj[i])))
-        vj_marke = [{"coord": [labels[k_], vj[k_]], "value": "Vorjahr", "symbol": "none",
-                     "label": {"show": True, "position": "bottom" if prog_r[k_] is None or vj[k_] <= prog_r[k_] else "top",
-                               "distance": 8, "formatter": "{c}", **schrift, "color": f["vorjahr"]}}]
+    # 2.9: Ergebnis direkt am Ende der Prognose („Nov 2027: ~201 (177–225)“) statt in einem Kasten daneben
+    e_ = len(zs) - 1
+    if e_ > h and prog_r[e_] is not None and all(i != e_ for i, _m in marken_g):
+        spanne = f" ({bk.zahl(zs[e_].lo80)}–{bk.zahl(zs[e_].hi80)})" if zs[e_].lo80 is not None else ""
+        marken.append({"coord": [labels[e_], prog_r[e_]], "value": f"{kurz_[e_]}: ~{bk.zahl(werte[e_])}{spanne}",
+                       "symbol": "circle", "symbolSize": 7, "itemStyle": {"color": f["prognose"]},
+                       "label": {"show": True, "position": "right", "distance": 8, "formatter": "{c}", **schrift,
+                                 **kasten, "fontWeight": 600}})
     reihen = []
     if b95:
         reihen += [{"name": "_u95", "type": "line", "data": lo95, "stack": "b95", "symbol": "none", "silent": True,
@@ -485,9 +497,9 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
         {"name": GF_LEGENDE["band80"], "type": "line", "data": br, "stack": "b80", "symbol": "none", "silent": True,
          "lineStyle": {"width": 0}, "areaStyle": {"color": f["band80"], "opacity": 1}, "itemStyle": {"color": f["band80"]},
          "z": 2},
-        {"name": GF_LEGENDE["vorjahr"], "type": "line", "data": vj, "symbol": "none", "z": 3,
-         "lineStyle": {"color": f["vorjahr"], "width": 1.5, "type": "dotted"}, "itemStyle": {"color": f["vorjahr"]},
-         "markPoint": {"silent": True, "data": vj_marke}},
+        {"name": GF_LEGENDE["vorjahr"], "type": "line", "data": vj, "symbol": "none", "z": 3,     # 2.9: durchgezogen
+         "lineStyle": {"color": f["vorjahr"], "width": 2, "type": "solid"}, "itemStyle": {"color": f["vorjahr"]},
+         "endLabel": {"show": True, "formatter": "Vorjahr", **schrift, "color": f["vorjahr"], "distance": 6}},
         {"name": GF_LEGENDE["ist"], "type": "line", "data": ist_r, "symbol": "none", "z": 4,
          "lineStyle": {"color": f["ist"], "width": 3}, "itemStyle": {"color": f["ist"]},
          "markLine": {"silent": True, "symbol": "none", "data": linien},
@@ -516,7 +528,10 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
                  "if (d.prog[i] != null && i >= d.h) s += 'Prognose: <b>' + z(d.prog[i]) + '</b> Plätze<br>'; "
                  "if (d.lo[i] != null) s += 'sehr wahrscheinlich: ' + z(d.lo[i]) + ' – ' + z(d.lo[i] + d.br[i]) + '<br>'; "
                  "if (d.lo95[i] != null) s += 'fast sicher: ' + z(d.lo95[i]) + ' – ' + z(d.lo95[i] + d.br95[i]) + '<br>'; "
-                 "if (d.vj[i] != null) s += 'Vorjahr: ' + z(d.vj[i]) + '<br>'; "
+                 "if (d.vj[i] != null) { const w = (i < d.h ? d.ist[i] : d.prog[i]); s += 'Vorjahr: ' + z(d.vj[i]); "
+                 "if (w != null && d.vj[i]) { const df = w - d.vj[i]; s += ' · <b>' + (df >= 0 ? '+' : '−') + z(Math.abs(df)) "
+                 "+ '</b> (' + (df >= 0 ? '+' : '−') + Math.abs(Math.round(1000 * df / d.vj[i]) / 10).toLocaleString('de-DE') + ' %)'; } "
+                 "s += '<br>'; } "
                  "if (d.kap) { const w = (i < d.h ? d.ist[i] : d.prog[i]); "
                  "if (w != null) s += 'frei: ' + z(d.kap - w) + ' von ' + z(d.kap); } return s; }")
     return {"m_eigen": True, "animation": False, "backgroundColor": f["grund"],

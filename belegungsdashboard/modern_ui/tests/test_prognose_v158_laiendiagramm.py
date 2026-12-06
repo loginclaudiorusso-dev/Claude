@@ -56,7 +56,7 @@ def test_farben_fest_und_unabhaengig_vom_farbschema(monkeypatch):
     assert reihe["Ist"]["lineStyle"]["color"] == f["ist"] and reihe["Prognose"]["lineStyle"]["color"] == f["prognose"]
     assert reihe["Prognose"]["lineStyle"]["type"] == "dashed"
     assert reihe[pd_.GF_LEGENDE["band80"]]["areaStyle"] == {"color": f["band80"], "opacity": 1}
-    assert reihe[pd_.GF_LEGENDE["vorjahr"]]["lineStyle"]["type"] == "dotted"
+    assert reihe[pd_.GF_LEGENDE["vorjahr"]]["lineStyle"]["type"] == "solid"          # 2.9: durchgezogen, beschriftet
     assert a["backgroundColor"] == "#FFFFFF" and _opt(hell=False)[0]["backgroundColor"] == "#1E2328"
     assert a["m_eigen"] is True                                 # globale Darstellung (Werte an jedem Punkt) greift nicht
     # jede Farbe genau eine Bedeutung
@@ -113,7 +113,8 @@ def test_legende_symbole_passen_zur_form():
     h = pd_.gf_legende_html(True, False, True, True, True)
     f = ds.DIAGRAMM_FARBEN["hell"]
     assert f"border-top:3px solid {f['ist']}" in h and f"border-top:3px dashed {f['prognose']}" in h
-    assert f"background:{f['band80']}" in h and "dotted" in h and "Eng-Zone" in h
+    assert f"background:{f['band80']}" in h and f"border-top:2px solid {f['vorjahr']}" in h
+    assert "Eng-Zone" not in h                                    # 2.9: steht direkt an den Linien
     assert "Szenario (Simulation)" in h and pd_.BACKTEST_EINFACH in h
     assert pd_.GF_LEGENDE["band95"] not in h
 

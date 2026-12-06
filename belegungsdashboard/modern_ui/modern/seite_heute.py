@@ -244,6 +244,7 @@ POSTFACH = "postfach_outlook"                               # 1.40: Outlook-Post
 AENDERUNGEN = "aenderungen_heute"                           # 1.42: wer hat heute was geändert
 NACHRICHTEN = "nachrichten"                               # 1.39: Sprung aus dem Menüband (= menueband.NACHRICHTEN)
 STUFEN_PF = (("dringend", "Dringend"), ("bald", "Als Nächstes"), ("info", "Zur Info"))
+LISTE_JE_STUFE = 15                    # 2.9: so viele Meldungen je Stufe sofort (Dringend immer alle)
 
 ANSICHTEN = {"postfach": "Cockpit"}            # 1.39: eine Startseite – die Tagesübersicht ist Teil des Cockpits
 
@@ -317,8 +318,18 @@ def _postfach(a, t: Tag) -> None:
         with ui.element("div").classes("m-pf-rechts"):
             detail = ui.element("section").classes("m-pf-detail")
 
+    zeilen_el: dict = {}                       # 2.9: Aufgabe → Zeile links (Klick verschiebt nur die Markierung)
+
     def zeigen(kid: str) -> None:
+        alt = a.pf_auswahl
         a.pf_auswahl = kid
+        if alt in zeilen_el and kid in zeilen_el:  # 2.9: nur rechts neu aufbauen – nicht die ganze Liste (bis 90 Zeilen)
+            zeilen_el[alt].classes(remove="an")
+            zeilen_el[kid].classes(add="an")
+            detail.clear()
+            with detail:
+                detail_fuellen()
+            return
         fuellen()
 
     def schritt(richtung: int) -> None:
@@ -331,6 +342,7 @@ def _postfach(a, t: Tag) -> None:
     def fuellen() -> None:
         liste.clear()
         detail.clear()
+        zeilen_el.clear()
         with liste:
             _liste_kopf(a, t, zeigen)
             if not a.karten:
@@ -340,8 +352,15 @@ def _postfach(a, t: Tag) -> None:
                 if not ks:
                     continue
                 ui.label(f"{titel} · {len(ks)}").classes("m-pf-gruppe " + stufe)
+                alle_ = stufe == "dringend" or stufe in getattr(a, "pf_alle", set())
+                rest = 0 if alle_ else max(0, len(ks) - LISTE_JE_STUFE)
+                if rest and not any(k.id == a.pf_auswahl for k in ks[LISTE_JE_STUFE:]):
+                    ks = ks[:LISTE_JE_STUFE]                 # 2.9: lange Listen erst auf Wunsch ganz aufbauen
+                else:
+                    rest = 0
                 for k in ks:
                     z = ui.element("button").classes(f"m-pf-zeile {k.stufe}" + (" an" if a.pf_auswahl == k.id else ""))
+                    zeilen_el[k.id] = z
                     zs = getattr(k, "zimmer", None) or []
                     from . import termin_zimmer as tz
 
@@ -354,7 +373,16 @@ def _postfach(a, t: Tag) -> None:
                             if zs:
                                 ui.label(tz.kurztext(zs)).classes("m-pf-unter m-mono")
                     z.on("click", lambda k=k: zeigen(k.id))
+                if rest:
+                    def mehr(stufe=stufe):
+                        a.pf_alle = getattr(a, "pf_alle", set()) | {stufe}
+                        fuellen()
+                    knopf(f"{rest} weitere anzeigen", mehr, "leise m-pf-mehr", "expand_more")
         with detail:
+            detail_fuellen()
+
+    def detail_fuellen() -> None:
+        if True:                                   # (Einrückung wie bisher unter „with detail:“)
             if a.pf_auswahl == UEBERBLICK:
                 ui.label("Überblick heute").classes("m-pf-dtitel")
                 with ui.element("div").classes("m-pf-ueberblick"):

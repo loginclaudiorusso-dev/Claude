@@ -31,7 +31,10 @@ def knopf_zahlen(karten, ungelesen: int) -> dict:
 log = logging.getLogger(__name__)
 
 TOAST_S = 6
-WIEDER_S = 60               # 1.36: so lange gilt ein voll geladener Stand beim reinen Seitenwechsel
+# 1.36: so lange gilt ein voll geladener Stand beim reinen Seitenwechsel. 2.9: 15 Minuten statt 60 Sekunden – mit echten
+# Daten kostet ein volles Laden 4–5 s, und Änderungen (auch von anderen PCs) erkennt der Datei-Stempel ohnehin sofort.
+WIEDER_S = 900
+_AKTIV = {"t": 0.0}         # 2.9: letzte Bedienung – das Vorladen im Hintergrund wartet auf eine ruhige Minute
 PRUEF_S = 30                # so oft wird geprüft, ob das Hauptprogramm etwas gespeichert hat
 STUFEN = [("dringend", "Dringend"), ("bald", "Als Nächstes"), ("info", "Zur Info")]
 AMPEL = {"dringend": "krit", "bald": "warn", "info": "ok"}
@@ -63,6 +66,17 @@ def _stempel() -> tuple:
 
 _VORGEWAERMT = {"an": False}
 
+
+
+def _vorwaermen_ruhig(fn, ruhe: float = 20.0, hoechstens: float = 600.0) -> None:
+    """2.9: ``fn`` im Hintergrund ausführen, sobald ``ruhe`` Sekunden niemand etwas geladen hat."""
+    import time
+
+    start = time.monotonic()
+    time.sleep(ruhe)
+    while time.monotonic() - _AKTIV["t"] < ruhe and time.monotonic() - start < hoechstens:
+        time.sleep(2.0)
+    fn()
 
 
 def _recht_pruefen(aktion, *args) -> None:
@@ -255,6 +269,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         if getattr(self, "_lade_sperre", None) is None:
             self._lade_sperre = asyncio.Lock()
         angefragt = time.monotonic()
+        _AKTIV["t"] = angefragt
         async with self._lade_sperre:
             if voll and self.stand is not None and getattr(self, "_voll_start", -1.0) >= angefragt:
                 voll = False
@@ -270,9 +285,10 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
 
                 from . import auswertung_kern
 
-                # 1.91: erst nach 20 s – sonst bremst das Einlesen die ersten Klicks nach dem Start
-                t = threading.Timer(20.0, auswertung_kern.vorwaermen)
-                t.name, t.daemon = "vorwaermen", True
+                # 1.91: nicht gleich beim Start. 2.9: erst, wenn 20 s lang niemand geklickt hat (höchstens 10 Minuten
+                # gewartet) – das Einlesen dauert mit echten Daten bis 10 s und bremst in dieser Zeit die Oberfläche
+                t = threading.Thread(target=_vorwaermen_ruhig, args=(auswertung_kern.vorwaermen,), name="vorwaermen",
+                                     daemon=True)
                 t.start()
         except Exception as exc:              # noqa: BLE001 – Fehler sichtbar machen statt leerer Seite
             log.exception("Laden fehlgeschlagen")

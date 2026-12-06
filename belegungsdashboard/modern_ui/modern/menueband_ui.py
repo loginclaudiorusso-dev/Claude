@@ -552,6 +552,17 @@ def _split(a, p: mb.Punkt) -> None:
             _menue(a, p.menue)
 
 
+def diagramm_ohne_wirkung(a, reiter: str, gruppe: str) -> bool:
+    """2.9: In der Leitungsansicht („Einfach“) der Belegungsprognose ist das Diagramm fest gestaltet – Diagrammtyp,
+    Glätten, Legende … wirken dort nur auf die Diagramm-Karte unter „Details anzeigen“. Ohne geöffnete Details blendet
+    die Registerkarte „Prognose“ die Gruppe „Diagramm“ deshalb aus (vorher: „Säulen“ angeklickt – nichts passiert)."""
+    if reiter != "prognose" or gruppe != "Diagramm":
+        return False
+    from . import diagramm_karte
+
+    return diagramm_karte.modus() == "einfach" and not getattr(a, "dg_details", False)
+
+
 def _gruppe(a, g: mb.Gruppe) -> None:
     with ui.element("div").classes("m-ob-gruppe"):
         with ui.element("div").classes("m-ob-punkte"):
@@ -783,7 +794,7 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
                                        + (" m-ob-band-seite" if tab == "seite" else "")):
             ansicht = a.ansicht_von(a.seite, STANDARD_ANSICHT.get(a.seite, ""))
             for g in aktuell.gruppen:
-                if mb.gruppe_sichtbar(g, a.seite, ansicht):
+                if mb.gruppe_sichtbar(g, a.seite, ansicht) and not diagramm_ohne_wirkung(a, aktuell.key, g.titel):
                     _gruppe(a, g)
         with ui.element("footer").classes("m-ob-status"):
             ui.label("Bereit")

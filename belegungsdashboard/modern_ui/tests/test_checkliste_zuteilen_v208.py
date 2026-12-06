@@ -31,7 +31,7 @@ def test_diese_anreise_standard(monkeypatch):
 
 def test_verdrahtung():
     ans = (MOD / "ansicht_anreisen.py").read_text(encoding="utf-8")
-    assert 'anreise_checkliste_ui.umschalter(self, "zuteilen")' in ans and "anreise_checkliste_ui.plakette(self, e)" in ans
+    assert 'anreise_checkliste_ui.umschalter(self, "zuteilen",' in ans and "anreise_checkliste_ui.plakette(self, e)" in ans
     assert '{"cl_tage": 1} if ziel == "anreisen/checkliste"' in (MOD / "oberflaeche.py").read_text(encoding="utf-8")
 
 

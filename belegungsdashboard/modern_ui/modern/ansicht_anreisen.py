@@ -39,7 +39,8 @@ class AnreisenMixin:
         with self.werkzeuge:
             from . import anreise_checkliste_ui
 
-            anreise_checkliste_ui.umschalter(self, "zuteilen")          # 2.8: Zimmer zuteilen | Checkliste
+            anreise_checkliste_ui.umschalter(self, "zuteilen",           # 2.8: Zimmer zuteilen | Checkliste
+                                             anreise_checkliste_ui.offen_zahl((getattr(self, "cl_je", None) or {}).values()))
             optionen = {a.kennung: a.text for a in self.anreisen}
             # Sprung mit neuer Anreise (z. B. aus dem Canvas): vor dem Laden ist sie evtl. noch nicht in der Liste
             wahl = ui.select(optionen, value=self.kennung if self.kennung in optionen else None,
@@ -100,6 +101,10 @@ class AnreisenMixin:
                           self._alle_vorschlaege, "primaer", "done_all",
                           "Übernimmt die passenden freien Zimmer. Einzeln: ✓ in der Zimmerspalte.")
             self._absage_knoepfe()
+            from . import anreise_checkliste_ui                      # 2.9: offene Checkliste heute/morgen sichtbar
+
+            anreise_checkliste_ui.hinweis_zeile(self, list((getattr(self, "cl_je", None) or {}).values()),
+                                                date.fromisoformat(self.kennung))
             with ui.element("div").classes("m-raster m-zuteil m-tkopf"):
                 for t in ("", "Name", "Gruppe", "Zeitraum", "Zimmer", "Hinweis"):
                     ui.label(t)

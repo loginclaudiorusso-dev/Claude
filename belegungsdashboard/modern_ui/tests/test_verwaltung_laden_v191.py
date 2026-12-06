@@ -26,4 +26,4 @@ def test_laden_nacheinander():
     assert "_lade_sperre" in quelle and "_voll_start" in quelle
     pr = inspect.getsource(o.Ansicht.pruefen)
     assert "self.stand is None" in pr and "locked()" in pr                 # Start lädt selbst, nicht doppelt
-    assert "threading.Timer(20.0" in inspect.getsource(o.Ansicht._laden_ohne_sperre)
+    assert "_vorwaermen_ruhig" in inspect.getsource(o.Ansicht._laden_ohne_sperre)   # 2.9: wartet auf Ruhe

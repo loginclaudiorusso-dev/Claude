@@ -268,9 +268,10 @@ def zeichnen(a) -> None:
         with a.leiste:
             with ui.element("div").classes("m-xbereich"):
                 segmente(BEREICHE, a.aw_bereich, lambda v: a.setzen(aw_bereich=v, laden=False))
-            knopf("Berechnung", lambda: a.setzen(aw_chart="trend" if a.aw_chart == "rechnung" else "rechnung",
-                                                 nur_seite=True), "leise", "functions",
-                  "Genauer Rechenweg der Prognose je Monat (nochmal klicken: zurück zum Diagramm)")
+            if not _mbu.band_sichtbar(a):   # 2.9: sonst doppelt (steht in der Registerkarte „Prognose“)
+                knopf("Berechnung", lambda: a.setzen(aw_chart="trend" if a.aw_chart == "rechnung" else "rechnung",
+                                                     nur_seite=True), "leise", "functions",
+                      "Genauer Rechenweg der Prognose je Monat (nochmal klicken: zurück zum Diagramm)")
             if TEILNEHMER_PROGNOSE:                     # 2.7: ausgeblendet
                 knopf("Teilnehmer je Maßnahme", lambda: a.oeffnen("auswertung", ansicht="massnahmen", mn_ansicht="prognose",
                                                von=("Belegungs\u00adprognose", "auswertung", "prognose")),
