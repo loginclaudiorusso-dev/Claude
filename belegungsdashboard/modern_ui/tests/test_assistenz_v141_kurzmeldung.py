@@ -77,5 +77,5 @@ def test_kennzahlen_in_belegung():
     aus = {r.key: r for r in mb.reiter(mbu._ansichten())}["auswertung"]
     assert [p.text.replace("­", "") for g in aus.gruppen for p in g.punkte] == [
         "Belegungsprognose",                                                # 1.90: Belegung/Engpässe im Reiter „Belegung“
-        "Neuanmeldungen", "Teilnehmer-Prognose", "Details",          # 1.82; 2.0: Berechnung/Prüfbericht unter Details
+        "Maßnahmenprognose",                                         # 2.7: Teilnehmer-Prognose/Details ausgeblendet
         "Kosten je Zimmer", "Renovierung & Budget"]                             # 1.87, 1.90: Controlling

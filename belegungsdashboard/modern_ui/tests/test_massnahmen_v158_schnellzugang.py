@@ -13,7 +13,7 @@ def test_suche_findet_massnahme(monkeypatch):
     a = SimpleNamespace(heute=None, _mn_namen=["GS KBM", "GS RVT", "GS KBM-T", "GS BFS"])
     t = sp.massnahmen_treffer(a, "kbm")
     assert [x[3] for x in t] == [("massnahme", "GS KBM"), ("massnahme", "GS KBM-T")]
-    assert t[0][0] == "Neuanmeldungen GS KBM"
+    assert t[0][0] == "Maßnahmenprognose GS KBM"                 # 2.7
     assert sp.massnahmen_treffer(a, "k") == []                 # ein Buchstabe ist zu wenig
     assert len(sp.massnahmen_treffer(a, "gs")) == 3              # höchstens drei Treffer
 

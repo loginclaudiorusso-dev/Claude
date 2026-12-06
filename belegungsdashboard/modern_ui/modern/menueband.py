@@ -191,7 +191,8 @@ def _split(seite: str, ansichten: dict, text: str, icon: str, keys: list[str] | 
 
 # Trennstellen für lange Wörter auf großen Schaltflächen (weiches Trennzeichen, nur wenn nötig sichtbar)
 TRENNUNG = {"RIOS-Daten": "RIOS-Daten", "Gegenstände": "Gegen\u00adstände",
-            "Reinigungsliste": "Reinigungs\u00adliste", "Neuanmeldungen": "Neu\u00adanmeldungen"}
+            "Reinigungsliste": "Reinigungs\u00adliste", "Neuanmeldungen": "Neu\u00adanmeldungen",
+            "Maßnahmenprognose": "Maßnahmen\u00adprognose"}
 
 
 def trenn(text: str) -> str:
@@ -412,19 +413,12 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
         Reiter("auswertung", "Steuerung", [
             Gruppe("Prognose", [p("Belegungs­prognose", "prognose", S("auswertung", "prognose"),
                                   "Vorhersage der Belegung mit Sicherheitsband")]),
-            # 1.82: Maßnahmen-Ansichten direkt im Band (vorher: „Maßnahmen“ → Registerkarte → Ansicht)
-            Gruppe("Teilnehmende je Maßnahme", [
-                p("Neu­anmeldungen", "massnahmen", S("auswertung", "massnahmen", mn_ansicht="neu"),
-                  "Neuanmeldungen je Startwelle oder Monat – oben eine Maßnahme suchen (z. B. KBM)"),
-                p("Teilnehmer-Prognose", "a_trend", S("auswertung", "massnahmen", mn_ansicht="prognose"),
-                  "Wie viele Teilnehmende in den nächsten Monaten da sind – je Maßnahme"),
-                # 2.0: Expertenansichten gebündelt – öffnet eine Auswahl (Berechnung, Prüfbericht)
-                Punkt("Details", "p:a_berechnung", A("tn_details"), True, "Für Fachleute: Berechnung und Prüfbericht",
-                      auswahl=[Punkt("Berechnung", "p:a_berechnung", S("auswertung", "massnahmen", mn_ansicht="rechnung"),
-                                     False, "So entsteht die Teilnehmer-Prognose – Schritt für Schritt, mit Formeln"),
-                               Punkt("Prüfbericht", "p:a_pruefbericht",
-                                     S("auswertung", "massnahmen", mn_ansicht="bestand"), False,
-                                     "Prüfbericht des Bestandsmodells (Zuordnung der Maßnahmearten)")])]),
+            # 2.7: „Neuanmeldungen“ heißt „Maßnahmenprognose“ (mit Abbruchquoten); die Teilnehmer-Prognose ist ausgeblendet
+            # (Code bleibt – TEILNEHMER_PROGNOSE = True blendet Knopf und „Details“ wieder ein)
+            Gruppe("Maßnahmen", [
+                p("Maßnahmen­prognose", "massnahmen", S("auswertung", "massnahmen", mn_ansicht="neu"),
+                  "Neuanmeldungen je Startwelle oder Monat und Abbruchquoten – oben eine Maßnahme suchen (z. B. KBM)")]
+                + (_teilnehmer_punkte() if TEILNEHMER_PROGNOSE else [])),
             Gruppe("Controlling", [                                                            # 1.87, 1.90
                 p("Kosten je Zimmer", "zimmerkosten", A("zimmerkosten"),
                   "Abschreibung (kalkulatorisch/bilanziell), Kosten je Übernachtung und Ergebnis je Gruppe")]
@@ -470,6 +464,21 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
         Reiter("diagramm", "Diagramm", diagramm_gruppen,  # 0.96: wie die Kontext-Registerkarte in Excel; 1.39 verschlankt
                kontext=KONTEXT_DIAGRAMM, ohne=OHNE_DIAGRAMM + DIAGRAMM_IM_REITER),
     ]
+
+
+# 2.7: Teilnehmer-Prognose (Bestandsmodell) – vorerst ausgeblendet, der Code bleibt vollständig erhalten
+TEILNEHMER_PROGNOSE = False
+
+
+def _teilnehmer_punkte() -> list:
+    return [Punkt("Teilnehmer-Prognose", "p:a_trend", S("auswertung", "massnahmen", mn_ansicht="prognose"), True,
+                  "Wie viele Teilnehmende in den nächsten Monaten da sind – je Maßnahme"),
+            # 2.0: Expertenansichten gebündelt – öffnet eine Auswahl (Berechnung, Prüfbericht)
+            Punkt("Details", "p:a_berechnung", A("tn_details"), True, "Für Fachleute: Berechnung und Prüfbericht",
+                  auswahl=[Punkt("Berechnung", "p:a_berechnung", S("auswertung", "massnahmen", mn_ansicht="rechnung"),
+                                 False, "So entsteht die Teilnehmer-Prognose – Schritt für Schritt, mit Formeln"),
+                           Punkt("Prüfbericht", "p:a_pruefbericht", S("auswertung", "massnahmen", mn_ansicht="bestand"),
+                                 False, "Prüfbericht des Bestandsmodells (Zuordnung der Maßnahmearten)")])]
 
 
 # 1.61: Seiten, auf denen die Diagramm-Einstellungen in einer anderen Kontext-Registerkarte stehen (höchstens zwei

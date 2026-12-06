@@ -117,7 +117,7 @@ def massnahmen_treffer(a, q: str, anzahl: int = 3) -> list[tuple[str, str, str, 
             namen = []
         a._mn_namen = namen
     treffer = sorted((f for f in namen if q in f.lower()), key=lambda f: (not f.lower().startswith(q), len(f)))
-    return [(f"Neuanmeldungen {f}", "Maßnahme je Monat · 2 Jahre · angemeldet + erwartet", "school",
+    return [(f"Maßnahmenprognose {f}", "Maßnahme je Monat · 2 Jahre · angemeldet + erwartet", "school",
              ("massnahme", f)) for f in treffer[:anzahl]]
 
 

@@ -17,7 +17,7 @@ def _a(mn):
 
 
 def test_ansicht_steht_im_titel():
-    assert mbu.seitentitel(_a("neu"), "Auswertung") == "Steuerung · Neuanmeldungen"
+    assert mbu.seitentitel(_a("neu"), "Auswertung") == "Steuerung · Maßnahmenprognose"     # 2.7
     assert mbu.seitentitel(_a("prognose"), "Auswertung") == "Steuerung · Teilnehmer-Prognose"
     assert mbu.seitentitel(_a("rechnung"), "Auswertung").endswith("Berechnung")
     assert mbu.seitentitel(_a("bestand"), "Auswertung").endswith("Prüfbericht")

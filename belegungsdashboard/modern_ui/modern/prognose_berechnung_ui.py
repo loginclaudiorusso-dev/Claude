@@ -188,7 +188,9 @@ def zeichnen(a, pg, kap: int) -> None:
 
             _methodik(a, pg)
         begriffe(GLOSSAR)
-        with ui.element("div").classes("m-paktionen"):
+        from .menueband import TEILNEHMER_PROGNOSE
+
+        with ui.element("div").classes("m-paktionen" if TEILNEHMER_PROGNOSE else "hidden"):   # 2.7: ausgeblendet
             knopf("Teilnehmer je Maßnahme", lambda: a.oeffnen(
                 "auswertung", ansicht="massnahmen", mn_ansicht="prognose",
                 von=("Belegungs\u00adprognose", "auswertung", "prognose")), "leise", "groups",

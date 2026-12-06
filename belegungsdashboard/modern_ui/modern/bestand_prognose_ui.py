@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 from nicegui import run, ui
 
@@ -68,6 +69,45 @@ def daten(a) -> dict:
     _ZWISCHEN.clear()
     _ZWISCHEN.update(k=schluessel, v=erg_d)
     return erg_d
+
+
+_ABBRUCH: dict = {}
+
+
+def abbruch_daten(a) -> dict:
+    """2.7: Abbruchquoten für die Maßnahmenprognose – nur Verbleibskurven (ohne die Simulation der Teilnehmer-Prognose),
+    zwischengespeichert. {} = kein Maßnahmen-Pivot."""
+    from . import bestand_ui
+
+    roh = mk._roh()
+    gemessen = bk.anmeldedauern(bestand_ui.eintraege(getattr(a, "stand", None)))
+    schluessel = (_datei_kennung(), a.heute, repr(gemessen))
+    if _ABBRUCH.get("k") == schluessel:
+        return _ABBRUCH["v"]
+    aufenthalte, meta = bk.laden(roh)
+    erg: dict = {}
+    if aufenthalte:
+        tabelle = bk.tabelle(roh)
+        letzter = min(a.heute, date.fromisoformat(meta["bis"])) if meta.get("bis") else a.heute
+        fs = bp.faelle(aufenthalte, tabelle, gemessen, letzter,
+                       date.fromisoformat(meta["bis"]) if meta.get("bis") else None)
+        md = bp.modell(fs, letzter, tabelle)
+        erg = {"zeilen": abbruch_zeilen(md), "ohne": bp.ohne_zuordnung(aufenthalte, tabelle)}
+    _ABBRUCH.clear()
+    _ABBRUCH.update(k=schluessel, v=erg)
+    return erg
+
+
+def abbruch_zeilen(md: bp.Modell) -> list[tuple[str, str, str, str]]:
+    """(Maßnahme, geplante Dauer, vor dem Ende weg, Grundlage) je Maßnahmeart. Rein."""
+    erg = []
+    for a_ in md.arten:
+        q = bp.abgangsquote(md, a_)
+        s = md.soll.get(a_)
+        dauer = "unbekannt" if not s else f"ca. {s // 7} Wochen" if s < 120 else f"ca. {_z(s / 30.44)} Monate"
+        erg.append((bp.kurzname(a_), dauer, "unbekannt" if q is None else _p(q),
+                    grundlage_text(md.kurve_quelle[a_], md.kurven[a_].n)))
+    return erg
 
 
 def zeichnen(a, d: dict) -> None:

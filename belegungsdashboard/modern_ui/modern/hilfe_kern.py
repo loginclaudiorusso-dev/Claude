@@ -88,7 +88,7 @@ ANSICHT = {
     ("zimmer", "qr"): ["Meldungen, die Gäste per QR-Code am Zimmer abgeschickt haben – oben „Verbindung prüfen“, "
                        "Klick auf eine Meldung öffnet rechts Zimmerinfo, Übernehmen und Verwerfen."],
     ("zimmer", "aenderungen"): ["Was im Zeitraum geändert wurde – Zuteilungen, Umzüge, Auszüge, Mängel – auch als Excel."],
-    ("auswertung", "massnahmen"): ["Neuanmeldungen je Startwelle (Winter/Sommer) und Maßnahme, mit Prognose und Spanne."],
+    ("auswertung", "massnahmen"): ["Maßnahmenprognose: Neuanmeldungen je Startwelle (Winter/Sommer) oder Monat und Maßnahme, mit Prognose, Spanne und Abbruchquoten."],
     ("auswertung", "prognose"): ["Taste P startet die Präsentation (← → Schritt für Schritt, Esc beendet)."],
 }
 ERSTE_SCHRITTE = [

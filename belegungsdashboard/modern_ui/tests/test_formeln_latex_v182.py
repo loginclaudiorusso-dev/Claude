@@ -78,7 +78,8 @@ def test_massnahmen_ansichten_direkt_im_band():
     aus = next(r for r in mb.reiter({}) if r.key == "auswertung")
     ziele = [q.ziel[3].get("mn_ansicht") for g in aus.gruppen for p in g.punkte for q in [p] + p.auswahl
              if q.ziel and q.ziel[0] == "seite" and q.ziel[3].get("mn_ansicht")]       # 2.0: + Auswahl „Details“
-    assert ziele == ["neu", "prognose", "rechnung", "bestand"]
+    assert ziele == ["neu"]                                                          # 2.7: Teilnehmer-Prognose ausgeblendet
+    aus = mb.Reiter("auswertung", "Steuerung", [mb.Gruppe("x", mb._teilnehmer_punkte())])
     assert [k[0] for k in sm.ANSICHT_KNOEPFE] == ["neu", "prognose", "rechnung", "bestand"]
     p = next(q for g in aus.gruppen for pk in g.punkte for q in [pk] + pk.auswahl
              if q.ziel and q.ziel[0] == "seite" and q.ziel[3].get("mn_ansicht") == "rechnung")

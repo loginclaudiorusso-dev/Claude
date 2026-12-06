@@ -29,7 +29,8 @@ def test_tagesgeschaeft_und_steuerung():
     assert zimmer["Termine"] == ["Kalender", "Feiertage"]                       # Feiertage operativ
     assert "Mieter" in _punkte("anreisen")["Gäste & Mieter"]                     # Mieter operativ
     assert belegung == {"Plan": ["Belegungsplan", "Gruppe blockieren"], "Kennzahlen": ["Belegung", "Zimmer-Engpässe"]}
-    assert list(steuerung) == ["Prognose", "Teilnehmende je Maßnahme", "Controlling"]
+    assert list(steuerung) == ["Prognose", "Maßnahmen", "Controlling"]            # 2.7
+    assert steuerung["Maßnahmen"] == ["Maßnahmenprognose"]
     assert steuerung["Controlling"] == ["Kosten je Zimmer", "Renovierung & Budget"]
     assert "planung" not in {r.key for r in mb.reiter({}, leitung=True)}
     assert {r.key: r.titel for r in mb.reiter({})}["auswertung"] == "Steuerung"

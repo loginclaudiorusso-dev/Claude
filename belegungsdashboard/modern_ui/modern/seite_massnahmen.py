@@ -55,6 +55,10 @@ def _z(x: float | None, nk: int = 0) -> str:
 
 
 def daten(a) -> None:
+    from .menueband import TEILNEHMER_PROGNOSE
+
+    if not TEILNEHMER_PROGNOSE and getattr(a, "mn_ansicht", "neu") != "neu":   # 2.7: Teilnehmer-Prognose ausgeblendet
+        a.mn_ansicht = "neu"
     if getattr(a, "mn_ansicht", "neu") in ("prognose", "rechnung"):  # 0.79 Bestandsprognose; 1.82 Berechnung
         from . import bestand_prognose_ui
 
@@ -99,7 +103,7 @@ def daten(a) -> None:
 
 
 # 0.86: Name nach der Frage; 2.2: steht im Seitentitel (die Knöpfe dazu im Menüband)
-ANSICHT_NAMEN = {"neu": "Neuanmeldungen", "prognose": "Teilnehmer-Prognose", "rechnung": "Teilnehmer-Prognose · Berechnung",
+ANSICHT_NAMEN = {"neu": "Maßnahmenprognose", "prognose": "Teilnehmer-Prognose", "rechnung": "Teilnehmer-Prognose · Berechnung",
                  "bestand": "Teilnehmer-Prognose · Prüfbericht"}
 ANSICHT_KNOEPFE = (("neu", "Neuanmeldungen", "person_arrow_right", "#10b981", "", ""),
                    ("prognose", "Teilnehmer-Prognose", "hat_graduation", "", "arrow_trending", "#0284c7"),
@@ -397,6 +401,7 @@ def zeichnen(a) -> None:
             _kpis(d)
             _anteile(a, d)                                   # 0.96; 2.2: Takt steht in der Überschrift
             _plan_tabelle(a, d)
+            _abbruch(a)                                      # 2.7: Abbruchquoten (aus der Teilnehmer-Prognose)
             _test(a, d)
             _versteckt(a, d)
 
@@ -731,6 +736,42 @@ def _kpis(d: dict) -> None:
         t = next((t for t in d["tests"] if t.verfahren == d["verfahren"]), None)
         if t and t.wape is not None:
             _kpi("Treffsicherheit", f"± {round(100 * t.wape)} %", f"{mk.VERFAHREN[t.verfahren]} (Rückwärtstest)")
+
+
+def _abbruch(a) -> None:
+    """2.7: Wie viele brechen vorzeitig ab? – je Maßnahmeart, aus den Verbleibskurven."""
+    from . import bestand_prognose_ui as bpu
+    from . import bestand_ui
+
+    try:
+        ab = bpu.abbruch_daten(a)
+    except Exception:                              # noqa: BLE001 – Zusatz, darf die Seite nie verhindern
+        import logging
+
+        logging.getLogger(__name__).exception("Abbruchquoten")
+        return
+    if not ab.get("zeilen"):
+        return
+    sp = "minmax(160px, 1.2fr) minmax(110px, .7fr) minmax(110px, .7fr) minmax(220px, 2fr)"
+    with ui.element("section").classes("m-block m-breit"):
+        ui.label("Wie viele brechen vorzeitig ab?").classes("m-btitel")
+        ui.label("Anteil der Teilnehmenden, die mehr als 30 Tage vor dem geplanten Ende gehen – je Maßnahmeart, "
+                 "aus allen früheren Teilnahmen im Maßnahmen-Pivot.").classes("m-zweite").style("white-space:normal")
+        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+            for t in ("Maßnahme", "Geplante Dauer", "Vor dem Ende weg", "Grundlage"):
+                ui.label(t)
+        for name, dauer, quote, grund in ab["zeilen"]:
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+                ui.label(name).classes("m-name")
+                ui.label(dauer).classes("m-zweite")
+                ui.label(quote).classes("m-mono" if quote != "unbekannt" else "m-zweite")
+                ui.label(grund).classes("m-zweite").style("white-space:normal")
+        if ab.get("ohne"):
+            with ui.element("div").classes("m-paktionen").style("align-items:center"):
+                ui.label(f"{len(ab['ohne'])} Kursfamilien sind noch keiner Maßnahmeart zugeordnet – ohne Zuordnung "
+                         "fehlt die geplante Dauer und damit die Abbruchquote.").classes("m-zweite").style(
+                    "white-space:normal")
+                knopf("Arten zuordnen …", lambda: bestand_ui.zuordnung_panel(a), "leise", "label")
 
 
 def _plan_tabelle(a, d) -> None:

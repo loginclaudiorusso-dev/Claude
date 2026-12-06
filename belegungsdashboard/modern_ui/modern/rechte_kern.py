@@ -28,7 +28,7 @@ RECHTE: list[Recht] = [
     Recht("operativ", "Bereich Operativ – Tagesgeschäft", "Bereiche",
           "Übersicht, Anreisen, Zimmer & Haus, Belegung, Reinigung, Hilfsmittel"),
     Recht("strategisch", "Bereich Strategisch – Steuerung", "Bereiche",
-          "Registerkarte „Steuerung“: Belegungs- und Teilnehmer-Prognose, Neuanmeldungen, Kosten je Zimmer, Renovierung"),
+          "Registerkarte „Steuerung“: Belegungsprognose, Maßnahmenprognose, Kosten je Zimmer, Renovierung"),
     Recht("zuteilen", "Zimmer zuteilen, umziehen, Belegung ändern", "Belegung",
           "Zuteilen, Zimmerwechsel, Umzüge, Vorschläge übernehmen, gleiche Person verbinden"),
     Recht("anreisen", "Anreisen und Abreisen bearbeiten", "Belegung",
@@ -46,7 +46,7 @@ RECHTE: list[Recht] = [
           "Mangel setzen/beheben, FM-Mail, QR-Meldungen übernehmen, Aushänge"),
     Recht("inventar", "Inventar und Gästezimmer pflegen", "Haus & Technik", "Gegenstände, Gästezimmer"),
     Recht("nachrichten", "Nachrichten und Mails schreiben", "Kommunikation", "Standort-Nachrichten, Mails übernehmen"),
-    Recht("auswertung", "Auswertung und Prognose sehen", "Steuerung", "Belegungs- und Teilnehmer-Prognose, Auswertung"),
+    Recht("auswertung", "Auswertung und Prognose sehen", "Steuerung", "Belegungs- und Maßnahmenprognose, Auswertung"),
     Recht("planung", "Maßnahmen, Renovierung, Szenarien ändern", "Steuerung",
           "Maßnahmen-Prognose, Renovierung & Budget, Vorhaben, Szenarien, Kennzahlen"),
     # 1.95: Gebäudereinigung (eigenes Programm, alle Standorte des Kontos)

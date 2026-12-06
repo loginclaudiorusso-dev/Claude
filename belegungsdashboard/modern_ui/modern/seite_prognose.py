@@ -18,6 +18,7 @@ from belegung import konfig
 from . import analytik_kern as an
 from . import auswertung_kern as ak
 from . import kern, seiten
+from .menueband import TEILNEHMER_PROGNOSE
 from .ui_bausteine import attr, knopf, leer, segmente
 
 # 1.29: aufgeteilt – diese Namen liegen jetzt in prognose_diagramm.py (hier weiter erreichbar)
@@ -253,11 +254,12 @@ def zeichnen(a) -> None:
                 bu.gross("Rückblick", "history", "amber",
                          lambda: a.setzen(aw_backtest=not a.aw_backtest, laden=False), an=bool(a.aw_backtest),
                          tipp="Rückblick (Backtest) ein/aus: so lag die Vorhersage einen Monat vorher")
-            with bu.gruppe("Wechsel"):
-                bu.gross("Teilnehmer je Maßnahme", "people_team", "blau",
-                         lambda: a.oeffnen("auswertung", ansicht="massnahmen", mn_ansicht="prognose",
-                                           von=("Belegungs\u00adprognose", "auswertung", "prognose")),
-                         tipp="Teilnehmer-Prognose je Maßnahmeart (Bestandsmodell) – die zweite Sicht")
+            if TEILNEHMER_PROGNOSE:                         # 2.7: ausgeblendet
+                with bu.gruppe("Wechsel"):
+                    bu.gross("Teilnehmer je Maßnahme", "people_team", "blau",
+                             lambda: a.oeffnen("auswertung", ansicht="massnahmen", mn_ansicht="prognose",
+                                               von=("Belegungs\u00adprognose", "auswertung", "prognose")),
+                             tipp="Teilnehmer-Prognose je Maßnahmeart (Bestandsmodell) – die zweite Sicht")
             with bu.gruppe("Ausgabe"):
                 _export_menue(a, pg, zustand, box, ex)
                 bu.gross("Präsentation", "slide_play", "amber", lambda: _modus(a, "praes"),
@@ -269,9 +271,10 @@ def zeichnen(a) -> None:
             knopf("Berechnung", lambda: a.setzen(aw_chart="trend" if a.aw_chart == "rechnung" else "rechnung",
                                                  nur_seite=True), "leise", "functions",
                   "Genauer Rechenweg der Prognose je Monat (nochmal klicken: zurück zum Diagramm)")
-            knopf("Teilnehmer je Maßnahme", lambda: a.oeffnen("auswertung", ansicht="massnahmen", mn_ansicht="prognose",
-                                           von=("Belegungs\u00adprognose", "auswertung", "prognose")),
-                  "leise", "groups", "Teilnehmer-Prognose je Maßnahmeart (Bestandsmodell) – die zweite Sicht")
+            if TEILNEHMER_PROGNOSE:                     # 2.7: ausgeblendet
+                knopf("Teilnehmer je Maßnahme", lambda: a.oeffnen("auswertung", ansicht="massnahmen", mn_ansicht="prognose",
+                                               von=("Belegungs\u00adprognose", "auswertung", "prognose")),
+                      "leise", "groups", "Teilnehmer-Prognose je Maßnahmeart (Bestandsmodell) – die zweite Sicht")
             knopf("Präsentation", lambda: _modus(a, "praes"), "primaer", "slideshow",
                   "Reduzierte Ansicht für Bildschirmfreigabe und Beamer (P) – Esc beendet").style("margin-left:auto")
             _export_menue(a, pg, zustand, box, ex)
