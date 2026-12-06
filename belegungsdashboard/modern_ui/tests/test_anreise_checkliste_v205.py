@@ -73,5 +73,5 @@ def test_menueband_und_rechte():
 
     r = {r.key: r for r in mb.reiter({}, leitung=True)}["anreisen"]
     namen = [p.text.replace("\xad", "") for g in r.gruppen for p in g.punkte]
-    assert "Checkliste" in namen and sum(len(g.punkte) for g in r.gruppen) <= 8
+    assert "Checkliste" not in namen and "Zuteilen" in namen           # 2.8: Umschalter in „Zuteilen“
     assert rk.MODUL_RECHT["anreise_checkliste"] == "anreisen"

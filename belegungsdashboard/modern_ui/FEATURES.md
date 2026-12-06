@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 2.7)
+# INNternat – Feature-Liste (neue Oberfläche, Version 2.8)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -336,3 +336,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Checkliste für Anreisen: Punkte je Art (UWT Stammblätter, Gäste Zimmerabnahme mit zehn Teilpunkten, Goslar Schlüssel an der Pforte), Haken mit Name und Uhrzeit, Erinnerung am Vortag und am Anreisetag (2.5)
 - Gästezimmer-Abnahme als eigene, immer dringende Meldung (schon am Vortag); übrige Checklisten-Punkte als normale Meldung (2.6)
 - „Neuanmeldungen“ heißt „Maßnahmenprognose“, mit Abbruchquoten je Maßnahmeart; Teilnehmer-Prognose ausgeblendet (Code bleibt, per Schalter wieder einblendbar) (2.7)
+- Checkliste als Umschalter in „Zuteilen“ („Diese Anreise“), Plakette je Person in der Zuteil-Tabelle, Zimmervorschläge je Ladevorgang nur einmal gerechnet (2.8)

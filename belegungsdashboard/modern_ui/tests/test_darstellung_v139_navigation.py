@@ -67,7 +67,8 @@ def test_hoechstens_acht_und_kein_versteckter_pfeil():
 
 # Ansichten, die man in der Werkzeug-Registerkarte ihrer Seite umschaltet (Raster | Karten, Liste | Monat …)
 IN_DER_SEITE = {("zimmer", "karten"), ("termine", "monat"), ("inventar", "zimmer"), ("inventar", "haeuser"),
-                ("steuerung", "vorhaben"), ("steuerung", "zeitplan"), ("steuerung", "finanzen"), ("steuerung", "grundlagen")}
+                ("steuerung", "vorhaben"), ("steuerung", "zeitplan"), ("steuerung", "finanzen"), ("steuerung", "grundlagen"),
+                ("anreisen", "checkliste")}                     # 2.8: Umschalter in „Zuteilen“
 
 
 def test_jede_ansicht_erreichbar():

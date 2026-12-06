@@ -116,6 +116,29 @@ def _bezeichnung(z: zp.Zimmer) -> str:
     return z.kurz + (" · DZ" if z.betten > 1 else "")
 
 
+_ZEILEN_JE_STAND = None                                  # 2.8: je geladenem Planstand (siehe zeilen_gemerkt)
+
+
+def zeilen_gemerkt(stand: zp.Planstand, kennung: str | None, heute: date | None = None) -> list[Zeile]:
+    """2.8: wie ``zeilen`` – aber je Planstand nur einmal gerechnet (Cockpit-Meldungen und Wochenübersicht fragen
+    dieselben Anreisetage ab; jede Zimmerwahl rechnet 30 Zimmer × alle Personen durch). Nur für lesende Anzeigen:
+    nach jeder Änderung wird ein neuer Planstand geladen, der Zwischenspeicher gilt dann nicht mehr."""
+    import weakref
+
+    global _ZEILEN_JE_STAND
+    if _ZEILEN_JE_STAND is None:
+        _ZEILEN_JE_STAND = weakref.WeakKeyDictionary()
+    heute = heute or date.today()
+    try:
+        je = _ZEILEN_JE_STAND.setdefault(stand, {})
+    except TypeError:                          # nicht schwach referenzierbar (z. B. Test-Attrappe) – einfach rechnen
+        return zeilen(stand, kennung, heute)
+    k = (kennung, heute)
+    if k not in je:
+        je[k] = zeilen(stand, kennung, heute)
+    return je[k]
+
+
 def zeilen(stand: zp.Planstand, kennung: str | None, heute: date | None = None) -> list[Zeile]:
     """Alle Personen einer Anreise mit gespeichertem Zimmer, Status und Vorschlag (Logik des Hauptprogramms)."""
     if not kennung:
@@ -781,7 +804,7 @@ def _karte(v, stand: zp.Planstand | None) -> Karte:
     art = v.id.split(":")[0]
     if art == "anreise" and stand is not None:
         kennung = v.id.split(":", 1)[1]
-        alle = zeilen(stand, kennung)
+        alle = zeilen_gemerkt(stand, kennung)          # 2.8: mit der Wochenübersicht geteilt
         try:
             b = bereitschaft(stand, alle, date.fromisoformat(kennung))
             k.detail += f" · {b.bereit} von {b.n} Zimmern bezugsfertig"

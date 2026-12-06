@@ -82,7 +82,7 @@ def _woche(stand, heute: date) -> list[dict]:
         bereit = None
         if n and i <= 3:                       # bezugsfertig nur für die nächsten 3 Tage (teure Prüfung, dort zählt es)
             try:
-                b = kern.bereitschaft(stand, kern.zeilen(stand, tag.isoformat(), heute), tag)
+                b = kern.bereitschaft(stand, kern.zeilen_gemerkt(stand, tag.isoformat(), heute), tag)   # 2.8
                 bereit = (b.bereit, b.n)
             except Exception:                  # noqa: BLE001 – Zusatzinfo
                 bereit = None

@@ -37,6 +37,9 @@ class AnreisenMixin:
         if _mbu.werkzeuge_oben(self):                       # 1.00: Office-Gruppen im Menüband
             return self._anreisen_band()
         with self.werkzeuge:
+            from . import anreise_checkliste_ui
+
+            anreise_checkliste_ui.umschalter(self, "zuteilen")          # 2.8: Zimmer zuteilen | Checkliste
             optionen = {a.kennung: a.text for a in self.anreisen}
             # Sprung mit neuer Anreise (z. B. aus dem Canvas): vor dem Laden ist sie evtl. noch nicht in der Liste
             wahl = ui.select(optionen, value=self.kennung if self.kennung in optionen else None,
@@ -204,6 +207,10 @@ class AnreisenMixin:
                     if z.schluessel in self.neu:
                         badge_neu(self.neu[z.schluessel])
                     self._hinweise(z)
+                    if (e := (getattr(self, "cl_je", None) or {}).get(z.schluessel)) is not None:   # 2.8
+                        from . import anreise_checkliste_ui
+
+                        anreise_checkliste_ui.plakette(self, e)
                 if z.zweite:
                     ui.label(z.zweite).classes("m-zweite")
             ui.label(z.gruppe).classes("m-mono")

@@ -331,8 +331,7 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                 p("Teilnehmer­liste", "teilnehmer", S("anreisen", "personen"),
                                   "Alle Personen mit Zimmer, Hinweisen und Suche"),
                                 p("Abreisen", "abreisen", S("anreisen", "abreisen"), "Abreisen und frei werdende Zimmer"),
-                                p("Checkliste", "a_alle_ok", S("anreisen", "checkliste"),           # 2.5
-                                  "Was vor der Zimmerübergabe erledigt sein muss – mit Erinnerung am Vortag"),
+                                # 2.8: „Checkliste“ ist ein Umschalter in „Zuteilen“ (kein eigener Knopf mehr)
                                 p("Wieder­kehrende Anreise", "serie", A("serie"),                  # 1.82
                                   "Personen oder Gruppen, die in festen Abständen kommen, von Hand eintragen")]),
             # 2.0: drei Abgleiche unter einem Knopf – öffnet eine Auswahl (kein versteckter Pfeil)
@@ -611,6 +610,8 @@ def aktiv(p: Punkt, seite: str, ansicht_von, heute_ansicht: str = "postfach") ->
         return (ans is None or ans == ansicht_von(s)) and zustand["mn_ansicht"] == ansicht_von("mn_ansicht")
     if s == "heute":                                # 1.39: „Nachrichten“ ist ein Sprung ins Cockpit, kein eigener Ort
         return "pf_auswahl" not in zustand and zustand.get("heute_ansicht", "postfach") == heute_ansicht
+    if s == "anreisen" and ans == "zuteilen" and ansicht_von(s) == "checkliste":   # 2.8: Checkliste gehört zu Zuteilen
+        return True
     return ans is None or ans == ansicht_von(s)
 
 

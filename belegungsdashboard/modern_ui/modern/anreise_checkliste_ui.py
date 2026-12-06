@@ -12,15 +12,49 @@ from . import anreise_checkliste as ac
 from .ui_bausteine import attr, knopf, leer, segmente
 
 TAGE = {0: "Heute", 1: "Bis morgen", 7: "7 Tage"}
+MODI = {"zuteilen": "Zimmer zuteilen", "checkliste": "Checkliste"}     # 2.8: Umschalter in „Zuteilen“
 WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 # Spalten der Tabelle: die Pflichtpunkte (kurz) – nur die, die bei den gezeigten Anreisen vorkommen
 SPALTEN = {"zimmer": "Zimmer eingetragen", "defekt": "Ohne Defekt", "bereit": "Gereinigt & Wäsche",
            "abnahme": "Zimmerabnahme", "stammblatt": "Stammblätter", "pforte": "Schlüssel Pforte"}
 
 
+def _anreisetag(a) -> date | None:
+    try:
+        return date.fromisoformat(getattr(a, "kennung", "") or "")
+    except ValueError:
+        return None
+
+
 def daten(a) -> None:
-    tage = getattr(a, "cl_tage", 1)
+    """2.8: Standard ist „Diese Anreise“ – die in „Zuteilen“ gewählte; sonst Heute / Bis morgen / 7 Tage."""
+    tage = getattr(a, "cl_tage", "anreise")
+    tag = _anreisetag(a)
+    if tage == "anreise" and tag is not None:
+        a.daten = {"eintraege": ac.aus_stand(a.stand, tag, tage=0)}
+        return
     a.daten = {"eintraege": ac.aus_stand(a.stand, a.heute, tage=tage if tage in TAGE else 1)}
+
+
+def umschalter(a, aktiv: str) -> None:
+    """2.8: „Zimmer zuteilen | Checkliste“ – dieselbe Anreise, zwei Arbeitsschritte. Zur Checkliste: „Diese Anreise“."""
+    segmente(MODI, aktiv, lambda v: a.oeffnen("anreisen", v, **({"cl_tage": "anreise"} if v == "checkliste" else {})),
+             sofort=True)
+
+
+def plakette(a, e: ac.Eintrag) -> None:
+    """2.8: „Checkliste 3/6“ in der Zuteil-Tabelle – Klick: die Punkte der Person (Gäste: direkt die Zimmerabnahme)."""
+    fertig, gesamt = e.stand
+    offen = e.pflicht_offen
+    gast = next((p for p in offen if p.teile), None)
+    farbe = "ok" if not offen else "krit" if gast else "warn"
+    with ui.element("span").classes(f"m-badge {farbe} m-cl-plakette") as k:
+        ui.icon("fact_check")
+        ui.label(f"{fertig}/{gesamt}")
+    attr(k, title=("Checkliste vollständig" if not offen else
+                   "Offen: " + ", ".join(p.text for p in offen[:3]) + (" …" if len(offen) > 3 else ""))
+         + " – Klick: Checkliste dieser Person")
+    k.on("click.stop", lambda: abnahme_panel(a, e, gast) if gast else details_panel(a, e.schluessel))
 
 
 def tag_text(t: date, heute: date) -> str:
@@ -51,9 +85,13 @@ def zeichnen(a) -> None:
     es: list[ac.Eintrag] = a.daten["eintraege"]
     nur_offen = bool(getattr(a, "cl_offen", False))
     offen = [e for e in es if e.pflicht_offen]
+    tag = _anreisetag(a)
+    tage = getattr(a, "cl_tage", "anreise")
+    with a.werkzeuge:
+        umschalter(a, "checkliste")
     with a.leiste:
-        segmente(TAGE, getattr(a, "cl_tage", 1) if getattr(a, "cl_tage", 1) in TAGE else 1,
-                 lambda v: a.setzen(cl_tage=v), sofort=True)
+        wahl = ({"anreise": f"Diese Anreise ({tag_text(tag, a.heute)})"} if tag else {}) | TAGE
+        segmente(wahl, tage if tage in wahl else next(iter(wahl)), lambda v: a.setzen(cl_tage=v), sofort=True)
         segmente({False: "Alle", True: "Nur mit Offenem"}, nur_offen, lambda v: a.setzen(cl_offen=v, laden=False),
                  sofort=True)
         ui.label(f"{len(es)} Anreise{'n' if len(es) != 1 else ''} · {len(offen)} mit offenen Pflichtpunkten").classes(
@@ -113,7 +151,11 @@ def _zeile(a, e: ac.Eintrag, ids: list, sp: str, kurz, dringend: bool) -> None:
 
 
 def _eintrag_frisch(a, k: str) -> ac.Eintrag | None:
-    return next((x for x in ac.aus_stand(a.stand, a.heute, tage=ac.VORSCHAU_TAGE) if x.schluessel == k), None)
+    try:
+        tag = date.fromisoformat(k.rsplit("|", 1)[-1])            # 2.8: auch Anreisen weiter in der Zukunft
+    except ValueError:
+        tag = a.heute
+    return next((x for x in ac.aus_stand(a.stand, tag, tage=0) if x.schluessel == k), None)
 
 
 def details_panel(a, k: str) -> None:
@@ -219,4 +261,5 @@ CSS = r"""
 .m-cl-text { flex: 1; min-width: 0; }
 .m-cl-titel { white-space: normal; }
 .m-cl-nn { opacity: .75; font-size: 12px !important; }
+.m-cl-plakette { cursor: pointer; margin-left: 6px; }
 """

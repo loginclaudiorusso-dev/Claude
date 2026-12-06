@@ -234,6 +234,14 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
                 self.np = kern.nach_planung(self.stand, self.heute, 12)
             except Exception:                  # noqa: BLE001 – Kennzahl darf das Zuteilen nie blockieren
                 self.np = None
+            try:                               # 2.8: Checkliste je Person (Plakette in der Zuteil-Tabelle)
+                from . import anreise_checkliste as _ac
+
+                self.cl_je = ({e.person: e for e in _ac.aus_stand(self.stand, date.fromisoformat(self.kennung), tage=0)}
+                              if self.kennung else {})
+            except Exception:                  # noqa: BLE001 – Zusatz
+                log.exception("Checkliste")
+                self.cl_je = {}
         else:
             register.SEITEN[self.seite][0](self)
 
@@ -975,7 +983,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             await self.oeffnen("anreisen", ansicht="zuteilen", kennung=ziel, filter="alle")
             return
         seite, _, ansicht = ziel.partition("/")
-        zustand = {"zl_schnell": {"maengel"}} if ziel == "zimmer/liste" else {}
+        zustand = {"zl_schnell": {"maengel"}} if ziel == "zimmer/liste" else {"cl_tage": 1} if ziel == "anreisen/checkliste" \
+            else {}
         await self.oeffnen(seite, ansicht=ansicht or None, **zustand)
 
     async def rueckgaengig(self) -> None:
