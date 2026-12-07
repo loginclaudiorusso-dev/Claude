@@ -116,27 +116,34 @@ def _bezeichnung(z: zp.Zimmer) -> str:
     return z.kurz + (" · DZ" if z.betten > 1 else "")
 
 
-_ZEILEN_JE_STAND = None                                  # 2.8: je geladenem Planstand (siehe zeilen_gemerkt)
-
-
 def zeilen_gemerkt(stand: zp.Planstand, kennung: str | None, heute: date | None = None) -> list[Zeile]:
     """2.8: wie ``zeilen`` – aber je Planstand nur einmal gerechnet (Cockpit-Meldungen und Wochenübersicht fragen
     dieselben Anreisetage ab; jede Zimmerwahl rechnet 30 Zimmer × alle Personen durch). Nur für lesende Anzeigen:
-    nach jeder Änderung wird ein neuer Planstand geladen, der Zwischenspeicher gilt dann nicht mehr."""
-    import weakref
-
-    global _ZEILEN_JE_STAND
-    if _ZEILEN_JE_STAND is None:
-        _ZEILEN_JE_STAND = weakref.WeakKeyDictionary()
+    nach jeder Änderung am Plan wird ein neuer Planstand geladen, der Zwischenspeicher gilt dann nicht mehr.
+    3.3: am Planstand selbst gemerkt – der bisherige WeakKeyDictionary-Schlüssel ging nicht (Planstand ist als
+    Datenklasse nicht hashbar), es wurde also jedes Mal neu gerechnet."""
     heute = heute or date.today()
     try:
-        je = _ZEILEN_JE_STAND.setdefault(stand, {})
-    except TypeError:                          # nicht schwach referenzierbar (z. B. Test-Attrappe) – einfach rechnen
+        je = stand.__dict__.setdefault("_m_zeilen", {})
+    except AttributeError:                     # Test-Attrappe ohne __dict__ – einfach rechnen
         return zeilen(stand, kennung, heute)
-    k = (kennung, heute)
+    k = (kennung, heute, _maengel_stempel())
     if k not in je:
         je[k] = zeilen(stand, kennung, heute)
     return je[k]
+
+
+def _maengel_stempel():
+    """Was die Zeilen außer dem Planstand lesen (Mängel, Einstellungen, „gleiche Person“, Allergie-Bestätigungen):
+    ändert sich davon etwas, neu rechnen – der Planstand bleibt derselbe."""
+    from belegung import maengel as mg
+    from belegung import speicher
+
+    from . import gleiche_person, hinweise_kern
+    from .planstand_merken import stempel
+
+    return stempel([speicher.pfad(n) for n in (mg.DATEI, speicher.EINSTELLUNGEN, gleiche_person.DATEI,
+                                                hinweise_kern.BESTAETIGT)])
 
 
 def zeilen(stand: zp.Planstand, kennung: str | None, heute: date | None = None) -> list[Zeile]:

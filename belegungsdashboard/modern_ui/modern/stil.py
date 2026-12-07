@@ -913,6 +913,7 @@ CSS += """
   font-size: 13px; cursor: pointer; }
 .m-xg-standzeile:hover { background: var(--fl2, #eef1f1); color: var(--text, #222); }
 .m-xg-standzeile .q-icon { font-size: 16px; }
+.m-xg-standzeile.m-xg-pivot-alt { color: var(--orange, #b45309); border-color: var(--orange, #b45309); }
 .m-xg-aendern { color: var(--akzent, #007f7f); font-weight: 600; }
 .m-xg-status.aus:empty { display: none; }
 .m-xg-filter-rechts .m-segm button { padding-left: 11px; padding-right: 11px; }

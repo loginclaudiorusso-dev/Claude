@@ -43,7 +43,7 @@ def test_leitungsansicht_reichlich_platz():
     assert "wird nicht erreicht" in g.untertitel and g.warn == pytest.approx(765)
     assert [z.titel for z in g.zahlen] == ["Heute belegt", "Nächster Monat erwartet", "Knappster Monat",
                                            "So gut lag die Prognose bisher"]
-    assert g.zahlen[3].wert == "± 11" and g.zahlen[1].zusatz.startswith("wahrscheinlich zwischen")
+    assert g.zahlen[3].wert == "± 11" and g.zahlen[1].zusatz.startswith("mit 80 % Wahrscheinlichkeit zwischen")
     assert any("Sommertief" in m.unter for m in g.marken)
     assert g.luft is not None and g.luft > 0
 

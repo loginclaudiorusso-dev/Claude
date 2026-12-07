@@ -271,18 +271,30 @@ def eintragen_zeichnen(a) -> None:
             for t in ("", "Anreise", "Name", "Maßnahme", "Zimmer", "Zeitraum"):
                 ui.label(t)
         for z in (zs if a.ein_alle else offen):
-            with ui.element("div").classes("m-raster m-zeile" + (" fertig" if z.haken else "")).style(f"grid-template-columns:{sp}"):
+            with ui.element("div").classes("m-raster m-zeile" + (" fertig" if z.haken else "")).style(
+                    f"grid-template-columns:{sp}") as zeile:
                 with ui.element("div"):
                     b = ui.element("button").classes("m-haken" + (" an" if z.haken else ""))
                     attr(b, title="Im Belegungssystem eingetragen", aria_pressed=str(z.haken).lower())
                     with b:
                         ui.icon("check")
-                    b.on("click", lambda z=z: a.aendern(ank.eintragen_setzen, [z.schluessel], not z.haken, a.heute, a.ein_tage))
+                    b.on("click", lambda z=z, zeile=zeile, b=b: _haken(a, z, zeile, b))
                 ui.label(f"{z.von:%d.%m.%Y}").classes("m-mono")
                 ui.label(z.name).classes("m-name")
                 ui.label(z.massnahme).classes("m-zweite")
                 ui.label(z.zimmer).classes("m-mono")
                 ui.label(f"{z.von:%d.%m.%Y} – {z.bis:%d.%m.%Y}").classes("m-mono")
+
+
+async def _haken(a, z, zeile, b) -> None:
+    """3.3: sofort sichtbar – die Zeile verschwindet (bzw. wird abgehakt), bevor gespeichert ist; Speichern und das
+    Neuladen laufen danach. Schlägt das Speichern fehl, baut ``aendern`` die Seite ohnehin neu auf."""
+    if not z.haken and not a.ein_alle:
+        zeile.set_visibility(False)
+    else:
+        zeile.classes(toggle="fertig")
+        b.classes(toggle="an")
+    await a.aendern(ank.eintragen_setzen, [z.schluessel], not z.haken, a.heute, a.ein_tage)
 
 
 # ---- 0.55: Abtipp-Modus ------------------------------------------------------------------

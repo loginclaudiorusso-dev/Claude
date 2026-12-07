@@ -192,8 +192,6 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self.stempel = stempel
 
     def _voll_laden(self) -> None:
-        from belegung import zimmerplan as zp
-
         alt_heute, self.heute = self.heute, date.today()
         if self.heute != alt_heute and getattr(self, "zu_tag", None) == alt_heute:
             self.zu_tag = self.heute           # 1.79: über Mitternacht offen – die Zimmerübersicht wandert mit
@@ -203,7 +201,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             ampel_anwenden()
         except Exception:                      # noqa: BLE001
             log.exception("Ampel-Grenzen")
-        self.stand = zp.laden()
+        from . import planstand_merken
+
+        self.stand = planstand_merken.laden()          # 3.3: unverändert → derselbe Planstand (schnell)
         try:
             from . import regeln_kern
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import weakref
+from dataclasses import replace
 
 log = logging.getLogger(__name__)
 _STAND: dict = {"ok": False}
@@ -47,18 +48,23 @@ def installieren() -> None:
     merk: dict = {}
 
     def nach_planung(stand, heute=None, wochen: int = 12):
-        schluessel = (heute, wochen)
+        # 3.3: einmal für mindestens 12 Wochen rechnen – kürzere Zeiträume (Cockpit-Meldung: 5 Wochen) sind dieselben
+        # ersten Wochen (Anreisen danach belegen in diesen Wochen nichts). Vorher lief die Simulation zweimal.
+        voll = max(wochen, 12)
+        schluessel = (heute, voll)
         ref, wert = merk.get(schluessel, (None, None))
-        if ref is not None and ref() is stand:
-            return wert
-        wert = alt_np(stand, heute, wochen)
+        if ref is None or ref() is not stand:
+            wert = None
+        if wert is not None:
+            return wert if wochen == voll else replace(wert, wochen=wert.wochen[:wochen])
+        wert = alt_np(stand, heute, voll)
         try:
             for k in [k for k, (r, _w) in merk.items() if r() is not stand]:
                 del merk[k]                                # nur den jüngsten Stand behalten
             merk[schluessel] = (weakref.ref(stand), wert)
         except TypeError:                                  # Stand ohne weakref (Test-Attrappe): nicht merken
             pass
-        return wert
+        return wert if wochen == voll else replace(wert, wochen=wert.wochen[:wochen])
     nach_planung.__wrapped__ = alt_np
     eintragen.nach_planung = nach_planung
     _STAND["ok"] = True

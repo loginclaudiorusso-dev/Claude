@@ -34,12 +34,16 @@ def test_nach_planung_je_stand_nur_einmal(monkeypatch):
     import modern.leistung_kern as lk
 
     lk._STAND["ok"] = False
-    monkeypatch.setattr(eintragen, "nach_planung", lambda st, h=None, w=12: zaehler.append((st, w)) or (st, w))
+    from belegung.eintragen import NachPlanung
+
+    monkeypatch.setattr(eintragen, "nach_planung",
+                        lambda st, h=None, w=12: zaehler.append((st, w)) or NachPlanung(st, 0, 0, list(range(w))))
     lk.installieren()
-    assert eintragen.nach_planung(s1, None, 5) == (s1, 5) and eintragen.nach_planung(s1, None, 5) == (s1, 5)
-    assert eintragen.nach_planung(s1, None, 12) == (s1, 12)
-    assert eintragen.nach_planung(s2, None, 5) == (s2, 5)
-    assert len(zaehler) == 3
+    # 3.3: einmal für 12 Wochen gerechnet – 5 Wochen sind die ersten 5 davon (vorher lief die Simulation zweimal)
+    assert eintragen.nach_planung(s1, None, 5).wochen == [0, 1, 2, 3, 4]
+    assert eintragen.nach_planung(s1, None, 12).wochen == list(range(12))
+    assert eintragen.nach_planung(s2, None, 5).lage is s2
+    assert zaehler == [(s1, 12), (s2, 12)]
 
 
 def test_seitenwechsel_laedt_nur_bei_aenderung():

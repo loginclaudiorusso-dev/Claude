@@ -392,6 +392,8 @@ def gf(monate_: list[date], werte: list[float | None], ist: list[bool], stand: d
                    f"von {zahl(k)} Plätzen belegt")          # 1.58: dieselbe Zahl wie die Beschriftung „höchster Wert“
     else:
         g.titel = f"Voraussichtlich bis zu {zahl(werte[hoch])} Plätze belegt"
+    if oben80 and (h80 := max(o(i) for i in prog)) is not None and round(h80) > round(werte[hoch]):
+        g.titel += f" – mit 80 % Wahrscheinlichkeit höchstens {zahl(h80)}"      # 3.3: wieder mit 80-%-Grenze
     satz = (f"In den nächsten {len(prog)} Monaten schwankt die Belegung zwischen {zahl(werte[tief])} im "
             f"{lang(monate_[tief], stand)} und {zahl(werte[hoch])} im {lang(monate_[hoch], stand)}.")
     if g.warn is not None:
@@ -408,7 +410,7 @@ def gf(monate_: list[date], werte: list[float | None], ist: list[bool], stand: d
                                                      if round(d) else "so viele wie vor einem Jahr")))
     i0 = prog[0]
     g.zahlen.append(GfZahl("Nächster Monat erwartet", zahl(werte[i0]), f"· {round(100 * werte[i0] / k)} %" if k else "Plätze",
-                           f"wahrscheinlich zwischen {zahl(u(i0))} und {zahl(o(i0))}"))
+                           f"mit 80 % Wahrscheinlichkeit zwischen {zahl(u(i0))} und {zahl(o(i0))}"))
     if k:
         g.zahlen.append(GfZahl("Knappster Monat", zahl(max(k - werte[hoch], 0)), "frei",
                                f"{lang(monate_[hoch], stand)} · sonst immer mehr"))

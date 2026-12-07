@@ -899,6 +899,7 @@ def _stand_zeile(a, jetzt: str) -> None:
         ui.icon("tune")
         ui.label(" · ".join(t for t in teile if t))
         ui.label("ändern").classes("m-xg-aendern")
+    _pivot_stand(a, nur_alt=True)                  # oben nur, wenn veraltet – sonst steht er unter dem Diagramm
 
     async def oeffnen():
         from . import menueband_ui
@@ -907,6 +908,33 @@ def _stand_zeile(a, jetzt: str) -> None:
         a._ob_seite = a.seite
         menueband_ui.fuellen(a, erzwingen=True)
     b.on("click", oeffnen)
+
+
+def pivot_stand_text(stichtag, abruf, heute) -> tuple[str, bool]:
+    """3.3: („Pivot-Stand 13.11.2026“, veraltet?) – veraltet ab 2 Tagen Abstand zu heute. Rein."""
+    tag = abruf or stichtag
+    if tag is None:
+        return "Pivot: Stand unbekannt", True
+    return f"Pivot {tag:%d.%m.%Y}", (heute - tag).days >= 2
+
+
+def _pivot_stand(a, nur_alt: bool = False) -> None:
+    """3.3: Wann ist die Pivot zuletzt aktualisiert? Ein Klick führt zu „Daten einlesen“ (neue Datei wählen oder vom
+    Server aktualisieren) – vorher war nicht zu sehen, warum die Prognose bei einem alten Tag stehen blieb."""
+    ds = (a.daten or {}).get("ds")
+    abruf = getattr(getattr(ds, "pivot", None), "abrufdatum", None)
+    text, alt = pivot_stand_text(a.daten.get("stichtag") if a.daten else None, abruf, a.heute)
+    if nur_alt and not alt:
+        return
+    b = ui.element("button").classes("m-xg-standzeile" + (" m-xg-pivot-alt" if alt else ""))
+    attr(b, title="Pivot aktualisieren: Verwaltung → Daten einlesen → Pivot – neue Datei wählen („Andere Pivot-Datei …“) "
+                  "oder „Vom Server aktualisieren“. In Excel vorher die Pivot aktualisieren und speichern.")
+    with b:
+        ui.icon("update" if not alt else "warning_amber")
+        ui.label(text)
+        if alt:                                    # nur wenn veraltet – sonst bricht die Kopfzeile um
+            ui.label("aktualisieren").classes("m-xg-aendern")
+    b.on("click", lambda: a.oeffnen("daten"))
 
 
 def _optionen(a, pg, backtest_moeglich: bool, graph_wechsel) -> None:

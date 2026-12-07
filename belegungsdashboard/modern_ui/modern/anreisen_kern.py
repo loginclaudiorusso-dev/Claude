@@ -98,7 +98,9 @@ def eintragen_liste(stand: zp.Planstand, heute: date, tage: int = 14) -> list[EZ
 
 @unter_sperre                                  # 1.26: Laden, Prüfen und Speichern unter einer Sperre
 def eintragen_setzen(schluessel: list[str], an: bool, heute: date, tage: int = 14) -> str:
-    stand = zp.laden()
+    from . import planstand_merken
+
+    stand = planstand_merken.laden()               # 3.3: unveränderter Plan wird nicht neu gelesen
     zs = [z for z in eintragen.offen(stand.lage, heute, heute + timedelta(days=tage)) if z.schluessel in set(schluessel)]
     if not zs:
         raise ValueError("Diese Einträge gibt es nicht mehr.")

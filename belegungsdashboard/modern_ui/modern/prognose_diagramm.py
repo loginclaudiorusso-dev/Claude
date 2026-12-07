@@ -322,6 +322,9 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
                 .classes("m-gf-fuss")
             knopf("„fast sicher“ ausblenden" if gf95 else "auch „fast sicher“ (19 von 20) zeigen",
                   lambda: (setattr(a, "gf_95", not gf95), neu_zeichnen(False)), "leise")
+            from .seite_prognose import _pivot_stand                # 3.3: Pivot-Stand, Klick → Daten einlesen
+
+            _pivot_stand(a)
             bt = bool(getattr(a, "aw_backtest", False))           # 1.59: Rückblick hier ein- und ausschalten
             knopf("Backtest ausblenden" if bt else "Backtest: Wie genau war die Prognose?",
                   lambda: (setattr(a, "aw_backtest", not bt), neu_zeichnen(False)), "leise", "history", BACKTEST_TIPP)
