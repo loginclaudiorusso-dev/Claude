@@ -71,7 +71,7 @@ def test_versandprotokoll_eintrag_und_filter():
 def test_oberflaeche_verdrahtet():
     sp = (MOD / "seite_prognose.py").read_text(encoding="utf-8")
     assert "_zusatz_planen(a, extra, alles_neu)" in sp and "Szenarien schließen" in sp
-    assert 'a.setzen(aw_bereich="dashboard" if a.aw_bereich == k_ else k_' in sp and '"Rückblick", "history"' in sp
+    assert 'a.setzen(aw_bereich="dashboard" if a.aw_bereich == k_ else k_' in sp and '"Backtest", "history"' in sp
     assert 'graph_zeichnen(False)' in sp
     assert "vp.eintragen" in (MOD / "seite_heute.py").read_text(encoding="utf-8")
     assert "vp.eintragen" in (MOD / "outlook_kern.py").read_text(encoding="utf-8")

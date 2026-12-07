@@ -251,9 +251,9 @@ def zeichnen(a) -> None:
                              an=a.aw_bereich == k_,
                              tipp=(f"{BEREICHE.get(k_, k_)} – nochmal klicken: zurück zum Dashboard"
                                    if k_ != "dashboard" else "Dashboard"))
-                bu.gross("Rückblick", "history", "amber",
+                bu.gross("Backtest", "history", "amber",
                          lambda: a.setzen(aw_backtest=not a.aw_backtest, laden=False), an=bool(a.aw_backtest),
-                         tipp="Rückblick (Backtest) ein/aus: so lag die Vorhersage einen Monat vorher")
+                         tipp="Backtest ein/aus: so lag die Vorhersage einen Monat vorher (Prognosegenauigkeit)")
             if TEILNEHMER_PROGNOSE:                         # 2.7: ausgeblendet
                 with bu.gruppe("Wechsel"):
                     bu.gross("Teilnehmer je Maßnahme", "people_team", "blau",

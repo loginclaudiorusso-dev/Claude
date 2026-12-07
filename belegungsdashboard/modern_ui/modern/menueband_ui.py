@@ -203,14 +203,32 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
         await (a.design_setzen(dg_anteil_zeit=wert) if wert in ("saeule100", "flaeche100") else a.design_setzen(dg_anteil=wert))
     elif name.startswith("aw:"):                            # 0.96: Filter der Prognose im Menüband
         key, wert = mb.aw_wert(name[3:])
-        if key == "aw_chart" and wert != "trend":           # Ansichten gibt es nur bei „Trend & Prognose“
+        if key == "aw_chart" and _einfach(a):               # 3.2: Leitungsansicht – jeder Knopf wirkt sichtbar
+            if wert == "jahr" and a.aw_chart == "jahr":     # „Vorjahr“ ist ein Schalter (Linie ein/aus)
+                wert = "trend"
+            elif wert in ("reserve", "rechnung"):           # nur in der Diagramm-Karte – also Details öffnen
+                a.dg_details = True
+        elif key == "aw_chart" and wert != "trend":         # Ansichten gibt es nur bei „Trend & Prognose“
             a.aw_status = a.aw_parallel = False
         await a.setzen(nur_seite=True, **{key: wert})
     elif name.startswith("awt:"):
         key = name[4:]
+        if key == "aw_status" and _einfach(a):              # 3.2: Leitungsansicht zählt Bewohner (Schalter „nur TN“)
+            from .prognose_diagramm import alle_bewohner
+
+            await a.setzen(nur_seite=True, aw_status=False, aw_nur_tn=alle_bewohner(a))
+            return
+        if key == "aw_95" and _einfach(a):                  # 3.2: die Leitungsansicht hat ihren eigenen 95-%-Schalter
+            await a.setzen(nur_seite=True, gf_95=not getattr(a, "gf_95", False))
+            return
         neu = {key: not getattr(a, key, False)}
         if key in ("aw_status", "aw_parallel") and neu[key]:          # eine der beiden Ansichten, nur bei „Trend“
-            neu.update({"aw_status": False, "aw_parallel": False, key: True, "aw_chart": "trend"})
+            neu.update({"aw_status": False, "aw_parallel": False, key: True,
+                        "aw_chart": "jahr" if _einfach(a) and a.aw_chart == "jahr" else "trend"})
+            if key == "aw_parallel":                        # 3.2: „Standorte einzeln“ gibt es nur bei „Gesamt“
+                from belegung import konfig
+
+                neu["aw_standort"] = konfig.GESAMT
         await a.setzen(nur_seite=True, **neu)
     elif name.startswith("foto"):                           # 0.96: Bildschirmfoto
         await bildschirmfoto(a, ausschnitt=name == "foto:ausschnitt")
@@ -468,6 +486,12 @@ def _menue_an(a, q: mb.Punkt) -> bool:
         if z[1].startswith("aw:"):
             key, wert = mb.aw_wert(z[1][3:])
             return getattr(a, key, None) == wert
+        if z[1] == "awt:aw_status" and _einfach(a):         # 3.2: Haken = es werden alle Bewohner gezählt
+            from .prognose_diagramm import alle_bewohner
+
+            return alle_bewohner(a)
+        if z[1] == "awt:aw_95" and _einfach(a):
+            return bool(getattr(a, "gf_95", False))
         if z[1].startswith("awt:"):
             return bool(getattr(a, z[1][4:], False))
         if z[1].startswith("dg_anteil:"):
@@ -550,6 +574,13 @@ def _split(a, p: mb.Punkt) -> None:
                 ui.label(p.text)
                 ui.icon("expand_more").classes("m-ob-pfeil")
             _menue(a, p.menue)
+
+
+def _einfach(a) -> bool:
+    """3.2: Belegungsprognose in der Leitungsansicht („Einfach“)?"""
+    from . import diagramm_karte
+
+    return getattr(a, "seite", "") == "auswertung" and diagramm_karte.modus() == "einfach"
 
 
 def diagramm_ohne_wirkung(a, reiter: str, gruppe: str) -> bool:

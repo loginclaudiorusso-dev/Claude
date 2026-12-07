@@ -24,9 +24,9 @@ ARTEN = {"Reha": "Reha", "RVT": "Reha", "RVL": "Reha", "ASS": "EMR/Assessment", 
 
 ABNAHME = [("bett", "Bett frisch bezogen"), ("bad", "Bad und WC sauber"), ("dusche", "Dusche ohne Haare und Kalk"),
            ("boden", "Boden gesaugt und gewischt"), ("muell", "Mülleimer leer"),
-           ("kuehlschrank", "Kühlschrank leer und sauber"), ("fenster", "Fenster und Spiegel sauber"),
+           ("kuehlschrank", "Kühlschrank leer und sauber (falls vorhanden)"), ("fenster", "Fenster und Spiegel sauber"),
            ("lueften", "Zimmer gelüftet"), ("fundsachen", "Keine Fundsachen vom Vorgänger"),
-           ("technik", "Licht, Fernbedienung und Heizung funktionieren")]
+           ("technik", "Licht und Heizung funktionieren")]
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,7 @@ class Punkt:
     auto: bool = False
     hinweis: str = ""                  # z. B. Mangel im Zimmer, „4 von 10 geprüft“
     teile: list = field(default_factory=list)      # [(id, text, am, wer)]
+    vorbehalt: list = field(default_factory=list)  # 3.2: freigegeben, obwohl diese Teilpunkte nicht abgehakt waren
 
     @property
     def erledigt(self) -> bool:
@@ -141,9 +142,14 @@ def punkte(art: str, standort: str, eintrag: dict | None, zimmer: str = "", mang
                 if n == len(p.teile):
                     letzte = max(p.teile, key=lambda x: x[2])
                     p.am, p.wer = letzte[2], letzte[3]
+                    p.hinweis = f"{n} von {len(p.teile)} geprüft"
+                elif h.get("freigabe") and h.get("am"):   # 3.2: trotzdem freigegeben – offene Punkte bleiben sichtbar
+                    p.vorbehalt = [t for _i, t, am_, _w in p.teile if not am_]
+                    p.hinweis = (f"freigegeben – {len(p.vorbehalt)} "
+                                 f"{'Punkt' if len(p.vorbehalt) == 1 else 'Punkte'} nicht abgehakt")
                 else:
                     p.am, p.wer = "", ""
-                p.hinweis = f"{n} von {len(p.teile)} geprüft"
+                    p.hinweis = f"{n} von {len(p.teile)} geprüft"
         erg.append(p)
     return erg
 
@@ -290,6 +296,21 @@ def teil_setzen(k: str, pid: str, tid: str, an: bool, name: str = "") -> str:
         _speichern(d)
     _schritt(f"Zimmerabnahme {name or k}", tun, [DATEI])
     return (f"{name}: " if name else "") + ("abgehakt" if an else "wieder offen")
+
+
+def freigeben(k: str, pid: str, offen: list, name: str = "") -> str:
+    """3.2: Zimmerabnahme abschließen, auch wenn nicht alle Teilpunkte abgehakt sind. Die Liste ist eine Hilfe zur
+    Selbstkontrolle – das Zimmer wird freigegeben, festgehalten werden Zeit, Person und die offenen Punkte."""
+    from .kern import _schritt
+
+    def tun():
+        d = laden()
+        d.setdefault(k, {}).setdefault("haken", {})[pid] = {"am": _jetzt(), "wer": _wer(), "freigabe": True,
+                                                            "offen": list(offen)}
+        _speichern(d)
+    _schritt(f"Zimmerabnahme {name or k}", tun, [DATEI])
+    return (f"{name}: " if name else "") + ("freigegeben" if not offen else
+                                            f"freigegeben – {len(offen)} nicht abgehakt")
 
 
 def aufraeumen(heute: date, tage: int = 90) -> int:

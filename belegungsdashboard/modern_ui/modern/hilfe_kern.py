@@ -62,7 +62,7 @@ SEITEN = {
         "Für Mieter gilt die Trennung nach Geschlecht bei den Zimmern in Haus 6 nicht.",
     ]),
     "auswertung": ("Auswertung", "Kennzahlen, Belegung und Prognosen – für alle Standorte.", [
-        "Die Prognose zeigt den erwarteten Verlauf mit 80-%- und 95-%-Spanne; „Prognose-Genauigkeit“ zeigt, wie gut sie "
+        "Die Prognose zeigt den erwarteten Verlauf mit 80-%- und 95-%-Spanne; der „Backtest“ (Prognosegenauigkeit) zeigt, wie gut sie "
         "früher getroffen hätte. Beides steht in der Registerkarte „Prognose“.",
         "Diagrammtyp, Legende und Elemente stehen in der Registerkarte „Diagramm“.",
     ]),

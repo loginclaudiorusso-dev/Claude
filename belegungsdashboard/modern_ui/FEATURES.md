@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 3.1)
+# INNternat – Feature-Liste (neue Oberfläche, Version 3.2)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -340,3 +340,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Schnellere Seitenwechsel (volles Laden erst nach 15 Min.), Vorladen erst in Ruhe, Cockpit-Klick ohne Listen-Neuaufbau; Belegungsprognose mit Vorjahr durchgezogen, Heute-Datum, Endbeschriftung, Kennzahl „Gegenüber Vorjahr“; Checkliste-Zähler und Hinweisbalken in „Zuteilen“ (2.9)
 - QR-Meldungen mit Ampel (grün, orange ab 3 Tagen, rot nach einer Arbeitswoche), „beantwortet“-Haken, erneute Meldungen erkannt; Belegungsprognose mit Rückblick 12/24/36/alles und Monat/Quartal/Jahr, eine Kopfleiste weniger (3.0)
 - QR-Meldungen als Ticket-Arbeitsliste: Priorität 3/5/7 Tage (Notfall 1/3, einstellbar), Bearbeiter mit Übernehmen/Zuweisen, abgeleiteter Status, Verlauf und Notiz, Filter Meine/Ohne Bearbeiter/Überfällig (3.1)
+- Zimmerabnahme: Freigabe auch mit offenen Punkten (Warnung, offene Punkte festgehalten); Prognose: Vorjahr nur auf Wunsch, Standorte einzeln als Linien, Backtest (3.2)

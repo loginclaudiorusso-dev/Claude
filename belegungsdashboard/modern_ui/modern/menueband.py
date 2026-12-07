@@ -456,7 +456,8 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                              Punkt("Standorte einzeln", "haken", A("awt:aw_parallel"), False),
                              Punkt("Sicherheit", "kopf", None, False),
                              Punkt("95-%-Band", "haken", A("awt:aw_95"), False),
-                             Punkt("Prognose-Genauigkeit (frühere Vorhersagen)", "haken", A("awt:aw_backtest"), False)])]),
+                             Punkt("Backtest (Prognosegenauigkeit)", "haken", A("awt:aw_backtest"), False,
+                                   "Was hat die Prognose einen Monat vorher vorhergesagt? Rauten neben der Ist-Linie")])]),
             _diagramm_kompakt(),                         # 1.61: Diagramm-Einstellungen hier statt eigener Registerkarte
         ],
             kontext=("auswertung",), ohne=tuple(("auswertung", k) for k in ("lage", "belegung", "massnahmen", "zimmer"))),

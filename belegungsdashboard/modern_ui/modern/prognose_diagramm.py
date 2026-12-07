@@ -17,7 +17,7 @@ from .ui_bausteine import knopf, segmente
 
 BACKTEST_FARBE = {True: "#B35C00", False: "#FFB347"}        # 0.97: Bernstein – hell / dunkel, je ≥ 3:1
 VORJAHR_FARBE = {True: "#7B3FB5", False: "#C39BFF"}
-BACKTEST_EINFACH = "so lag die Vorhersage 1 Monat vorher"
+BACKTEST_EINFACH = "Backtest: Vorhersage 1 Monat vorher"            # 3.2: „Backtest“ statt „Rückblick“
 
 
 def _t() -> dict:
@@ -291,7 +291,9 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
         takt = getattr(a, "aw_takt", "monat")
         takt = takt if takt in TAKTE else "monat"
         with ui.element("div").classes("m-gf-legendenzeile"):          # 3.0: Legende links, Zeitraum/Darstellung rechts
-            ui.html(gf_legende_html(hell_, gf95, g.warn is not None and bool(kap), bool(szen), bool(blind)), sanitize=False)
+            vj_an, st_ = vorjahr_an(a), (standorte_einzeln(a) if not kompakt else None)
+            ui.html(gf_legende_html(hell_, gf95, g.warn is not None and bool(kap), bool(szen), bool(blind), vj_an, st_),
+                    sanitize=False)
             if not kompakt:
                 with ui.element("div").classes("m-gf-wahl"):
                     segmente({k: ("zurück: " + t if k == 12 else t) for k, t in RUECKBLICK.items()}, rueck,
@@ -300,7 +302,7 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
         with ui.element("div").classes("m-gf-reihe" + (" kompakt" if kompakt else "")):
             ui.echart(_gf_option(zs, werte, ist, g, kap, a.daten["stichtag"], blind, gf95, None, kompakt, szen,
                                  rueck if not kompakt else 12, int(getattr(a, "aw_horizont", 12) or 12),
-                                 takt if not kompakt else "monat"),
+                                 takt if not kompakt else "monat", vj_an, st_),
                       renderer="svg").classes("m-gf-chart")
             ab = gf_ausblick(zs, ist, a.daten["stichtag"]) if kompakt else None    # 2.9: sonst steht es am Kurvenende
             if ab:                                         # 1.58: rechts neben dem letzten Monat
@@ -321,9 +323,8 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
             knopf("„fast sicher“ ausblenden" if gf95 else "auch „fast sicher“ (19 von 20) zeigen",
                   lambda: (setattr(a, "gf_95", not gf95), neu_zeichnen(False)), "leise")
             bt = bool(getattr(a, "aw_backtest", False))           # 1.59: Rückblick hier ein- und ausschalten
-            knopf("Rückblick ausblenden" if bt else "Rückblick: so lag die Vorhersage",
-                  lambda: (setattr(a, "aw_backtest", not bt), neu_zeichnen(False)), "leise", "history",
-                  "Zeigt, was die Prognose einen Monat vorher für jeden Monat vorhergesagt hat (Backtest)")
+            knopf("Backtest ausblenden" if bt else "Backtest: Wie genau war die Prognose?",
+                  lambda: (setattr(a, "aw_backtest", not bt), neu_zeichnen(False)), "leise", "history", BACKTEST_TIPP)
     if (vz := vorjahr_zahl(monate_, werte, ist, a.daten["stichtag"])) is not None:     # 2.9
         g.zahlen.append(vz)
     with ui.element("div").classes("m-gf-zahlen"):
@@ -371,7 +372,48 @@ GF_LEGENDE = {"ist": "Ist", "prognose": "Prognose", "band80": "sehr wahrscheinli
               "szenario": "Szenario (Simulation)"}
 
 
-def gf_legende_html(hell: bool, b95: bool, eng: bool, szen: bool, backtest: bool) -> str:
+BACKTEST_TIPP = ("Backtest = Probe aufs Exempel: Für jeden vergangenen Monat zeigt eine Raute, was die Prognose einen "
+                 "Monat vorher vorhergesagt hat. Je näher die Rauten an der Ist-Linie liegen, desto genauer ist die Prognose.")
+
+
+def vorjahr_an(a) -> bool:
+    """3.2: Die Vorjahreslinie erscheint im Leitungsdiagramm nur, wenn „Vorjahr“ im Menüband gewählt ist."""
+    return getattr(a, "aw_chart", "trend") == "jahr"
+
+
+def standorte_einzeln(a) -> list | None:
+    """3.2: „Standorte einzeln“ (nur bei „Gesamt“) – je Standort eine Linie im Leitungsdiagramm."""
+    if getattr(a, "aw_parallel", False) and getattr(a, "aw_standort", None) == konfig.GESAMT:
+        return [v for v in ((a.daten or {}).get("sv") or []) if getattr(v, "verlauf", None)] or None
+    return None
+
+
+def standort_reihe(verlauf, zs, takt: str = "monat") -> tuple[list, list]:
+    """3.2: Monatswerte eines Standorts (Monat, Wert, ist?) auf die Abschnitte des Diagramms legen – (Ist, Prognose);
+    je Quartal/Jahr gemittelt. Der letzte Ist-Wert beginnt auch die Prognose (lückenlos). Rein."""
+    je: dict = {}
+    for m, w, ist_ in verlauf:
+        if w is not None:
+            je.setdefault(periode(m, takt), []).append((float(w), bool(ist_)))
+    ist_r, prog_r = [], []
+    for z in zs:
+        xs = je.get(periode(z.monat, takt))
+        if not xs:
+            ist_r.append(None)
+            prog_r.append(None)
+            continue
+        w = round(sum(x for x, _i in xs) / len(xs), 1)
+        alle_ist = all(i for _x, i in xs)
+        ist_r.append(w if alle_ist else None)
+        prog_r.append(None if alle_ist else w)
+    for i in range(len(zs) - 1):                       # Übergang: letzter Ist-Wert verbindet die Prognose
+        if ist_r[i] is not None and ist_r[i + 1] is None and prog_r[i + 1] is not None:
+            prog_r[i] = ist_r[i]
+    return ist_r, prog_r
+
+
+def gf_legende_html(hell: bool, b95: bool, eng: bool, szen: bool, backtest: bool, vorjahr: bool = True,
+                    standorte: list | None = None) -> str:
     """1.59: Legende als HTML – Symbol = Form im Diagramm; bricht bei schmaler Spalte um statt das Diagramm zu überdecken."""
     f = _ds.prognose_farben(hell)
     linie = lambda farbe, art="solid", b=3: (f'<i class="m-gfl-linie" style="border-top:{b}px {art} {farbe}"></i>')  # noqa: E731
@@ -380,7 +422,10 @@ def gf_legende_html(hell: bool, b95: bool, eng: bool, szen: bool, backtest: bool
              (feld(f["band80"]), GF_LEGENDE["band80"])]
     if b95:
         teile.append((feld(f["band95"]), GF_LEGENDE["band95"]))
-    teile.append((linie(f["vorjahr"], "solid", 2), GF_LEGENDE["vorjahr"]))     # 2.9: durchgezogen (nicht wie Raster)
+    if vorjahr:                                    # 3.2: nur, wenn „Vorjahr“ gewählt ist
+        teile.append((linie(f["vorjahr"], "solid", 2), GF_LEGENDE["vorjahr"]))     # 2.9: durchgezogen (nicht wie Raster)
+    for v in standorte or []:                      # 3.2: Standorte einzeln
+        teile.append((linie(an.STANDORT_FARBEN[hell].get(v.standort, f["vorjahr"]), "solid", 2), v.name))
     # 2.9: „Eng-Zone“ nicht mehr in der Legende – „voll: … Plätze“ und „eng ab … (85 %)“ stehen direkt an den Linien
     if szen:
         teile.append((linie(f["szenario"], "dashed"), GF_LEGENDE["szenario"]))
@@ -479,7 +524,7 @@ def heute_belegt(a, nur_tn: bool) -> float | None:
 
 def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95: bool = False,
                hell: bool | None = None, kompakt: bool = False, szen: list | None = None, zurueck: int = 12,
-               vor: int = 12, takt: str = "monat") -> dict:
+               vor: int = 12, takt: str = "monat", vorjahr: bool = True, standorte: list | None = None) -> dict:
     """1.58: Belegungsprognose für Laien – feste Farben (``DIAGRAMM_FARBEN``, nie aus dem Farbschema), jede Farbe genau
     eine Bedeutung; 80-%-Band als Fläche (95 % auf Wunsch), Vorjahr gepunktet, Eng-Zone mit Kanten, höchstens fünf
     Beschriftungen in ganzen Zahlen; 12 Monate zurück, 12 voraus; Heute-Linie mit „so war es“ / „so wird es
@@ -573,7 +618,7 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
         {"name": GF_LEGENDE["band80"], "type": "line", "data": br, "stack": "b80", "symbol": "none", "silent": True,
          "lineStyle": {"width": 0}, "areaStyle": {"color": f["band80"], "opacity": 1}, "itemStyle": {"color": f["band80"]},
          "z": 2},
-        {"name": GF_LEGENDE["vorjahr"], "type": "line", "data": vj, "symbol": "none", "z": 3,     # 2.9: durchgezogen
+        {"name": GF_LEGENDE["vorjahr"], "type": "line", "data": vj if vorjahr else [], "symbol": "none", "z": 3,
          "lineStyle": {"color": f["vorjahr"], "width": 2, "type": "solid"}, "itemStyle": {"color": f["vorjahr"]},
          "endLabel": {"show": True, "formatter": "Vorjahr", **schrift, "color": f["vorjahr"], "distance": 6}},
         {"name": GF_LEGENDE["ist"], "type": "line", "data": ist_r, "symbol": "none", "z": 4,
@@ -584,6 +629,16 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
          "lineStyle": {"color": f["prognose"], "width": 3, "type": "dashed"}, "itemStyle": {"color": f["prognose"]},
          "markPoint": {"silent": True, "data": marken}},
     ]
+    st_tip = []
+    for v in standorte or []:                      # 3.2: Standorte einzeln – dünne Linien in den Standortfarben
+        fa = an.STANDORT_FARBEN[hell].get(v.standort, f["vorjahr"])
+        s_ist, s_prog = standort_reihe(v.verlauf, zs, takt)
+        reihen += [{"name": v.name, "type": "line", "data": s_ist, "symbol": "none", "z": 3,
+                    "lineStyle": {"color": fa, "width": 2}, "itemStyle": {"color": fa}},
+                   {"name": v.name + " (Prognose)", "type": "line", "data": s_prog, "symbol": "none", "z": 3,
+                    "lineStyle": {"color": fa, "width": 2, "type": [6, 4]}, "itemStyle": {"color": fa}}]
+        # (Namen stehen in der Legende – Endbeschriftungen lagen bei ähnlichen Werten übereinander)
+        st_tip.append([v.name, fa, [a_ if a_ is not None else b_ for a_, b_ in zip(s_ist, s_prog)]])
     if szen:                                       # 1.59: Szenario (Simulation) als eigene Kurve – violett, gestrichelt
         sz = szen[an_:en]
         reihen.append({"name": GF_LEGENDE["szenario"], "type": "line", "z": 6, "symbol": "none",
@@ -595,8 +650,8 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
         reihen.append({"name": BACKTEST_EINFACH, "type": "line", "symbol": "diamond", "symbolSize": 7, "z": 6,
                        "data": [r1(blind[z.monat]) if z.monat in blind else None for z in zs],
                        "color": bt, "itemStyle": {"color": bt}, "lineStyle": {"color": bt, "width": 1.5, "type": [3, 3]}})
-    tip = {"labels": labels, "ist": ist_r, "prog": prog_r, "lo": lo, "br": br, "lo95": lo95, "br95": br95, "vj": vj,
-           "h": h, "kap": kap or 0}
+    tip = {"labels": labels, "ist": ist_r, "prog": prog_r, "lo": lo, "br": br, "lo95": lo95, "br95": br95, "vj": vj if vorjahr else [],
+           "h": h, "kap": kap or 0, "st": st_tip}
     formatter = ("(ps) => { const d = " + json.dumps(tip) + "; const i = ps[0].dataIndex; "
                  "const z = v => v == null ? '–' : v.toLocaleString('de-DE', {maximumFractionDigits: 1}); "
                  "let s = '<b>' + d.labels[i] + '</b>' + (i === d.h ? ' · laufender Monat' : '') + '<br>'; "
@@ -608,6 +663,7 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
                  "if (w != null && d.vj[i]) { const df = w - d.vj[i]; s += ' · <b>' + (df >= 0 ? '+' : '−') + z(Math.abs(df)) "
                  "+ '</b> (' + (df >= 0 ? '+' : '−') + Math.abs(Math.round(1000 * df / d.vj[i]) / 10).toLocaleString('de-DE') + ' %)'; } "
                  "s += '<br>'; } "
+                 "for (const [n, fa, w] of d.st) if (w[i] != null) s += '<span style=\"color:' + fa + '\">●</span> ' + n + ': ' + z(w[i]) + '<br>'; "
                  "if (d.kap) { const w = (i < d.h ? d.ist[i] : d.prog[i]); "
                  "if (w != null) s += 'frei: ' + z(d.kap - w) + ' von ' + z(d.kap); } return s; }")
     return {"m_eigen": True, "animation": False, "backgroundColor": f["grund"],

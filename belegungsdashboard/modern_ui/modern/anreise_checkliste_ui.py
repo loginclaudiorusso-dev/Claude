@@ -235,18 +235,27 @@ def _punkt(a, e: ac.Eintrag, p: ac.Punkt, dringend: bool, nachher) -> None:
                  title="Zählt als erledigt – z. B. wenn es für diese Anreise nicht zutrifft")
 
 
-def abnahme_panel(a, e: ac.Eintrag, p: ac.Punkt) -> None:
-    """Zimmerabnahme eines Gastzimmers – jeder Teilpunkt einzeln (der Internatsdienst geht durchs Zimmer)."""
+def abnahme_panel(a, e: ac.Eintrag, p: ac.Punkt, warnen: bool = False) -> None:
+    """Zimmerabnahme eines Gastzimmers – Teilpunkte zur Selbstkontrolle. 3.2: Freigeben geht immer; sind nicht alle
+    Punkte abgehakt, kommt erst eine Warnung, und festgehalten wird, welche Punkte offen waren."""
     from .kern import kurz
 
     def bauen():
         ui.label(f"{e.name} · {kurz(e.zimmer) if e.zimmer else 'noch kein Zimmer'} · Anreise "
                  f"{e.anreise:%d.%m.%Y}").classes("m-name")
-        ui.label("Bitte im Zimmer prüfen und jeden Punkt einzeln abhaken. Erledigt ist die Abnahme erst, wenn alle "
-                 "Punkte abgehakt sind.").classes("m-ptext").style("white-space:normal")
+        ui.label("Die Punkte helfen dir bei der Kontrolle im Zimmer. Freigeben kannst du das Zimmer auch, wenn nicht "
+                 "alles abgehakt ist – dann wird festgehalten, welche Punkte offen waren.").classes(
+            "m-ptext").style("white-space:normal")
         aktuell = _abnahme_stand(e, p)
-        ui.label(aktuell.hinweis + (" – Abnahme vollständig" if aktuell.erledigt else "")).classes(
-            "m-zweite" if not aktuell.erledigt else "m-name")
+        offen = [t for _i, t, am, _w in aktuell.teile if not am]
+        if aktuell.vorbehalt:
+            with ui.element("div").classes("m-cl-balken"):
+                ui.icon("warning_amber")
+                ui.label(f"Freigegeben ({wann_text(aktuell.am, aktuell.wer)}) – nicht abgehakt: "
+                         + ", ".join(aktuell.vorbehalt)).style("white-space:normal")
+        else:
+            ui.label(aktuell.hinweis + (" – Abnahme vollständig" if aktuell.erledigt else "")).classes(
+                "m-zweite" if not aktuell.erledigt else "m-name")
         for tid, text, am, wer in aktuell.teile:
             with ui.element("div").classes("m-cl-punkt" + (" fertig" if am else "")):
                 async def um(ev, tid=tid):
@@ -257,8 +266,32 @@ def abnahme_panel(a, e: ac.Eintrag, p: ac.Punkt) -> None:
                     ui.label(text).classes("m-cl-titel")
                     if am:
                         ui.label(wann_text(am, wer)).classes("m-zweite")
+
+        async def freigeben():
+            if await a.aendern_leicht(ac.freigeben, e.schluessel, p.id, offen, e.name):
+                a.panel_zu()
+
+        async def zuruecknehmen():
+            if await a.aendern_leicht(ac.setzen, e.schluessel, p.id, False, False, e.name):
+                abnahme_panel(a, e, p)
+
+        if warnen and offen:
+            with ui.element("div").classes("m-cl-balken krit"):
+                ui.icon("warning_amber")
+                ui.label(f"Nicht abgehakt: {', '.join(offen)}. Trotzdem freigeben? Bei einer späteren Beschwerde ist "
+                         "nachvollziehbar, welche Punkte nicht geprüft wurden.").style("white-space:normal")
         with ui.element("div").classes("m-paktionen"):
-            knopf("Fertig", a.panel_zu, "primaer", "check")
+            if aktuell.erledigt and not aktuell.vorbehalt:
+                knopf("Fertig", a.panel_zu, "primaer", "check")
+            elif warnen and offen:
+                knopf("Trotzdem freigeben", freigeben, "primaer", "warning_amber")
+                knopf("Weiter prüfen", lambda: abnahme_panel(a, e, p), "leise")
+            elif aktuell.vorbehalt:
+                knopf("Schließen", a.panel_zu, "primaer", "check")
+                knopf("Freigabe zurücknehmen", zuruecknehmen, "leise", "undo")
+            else:
+                knopf("Zimmer freigeben", lambda: abnahme_panel(a, e, p, True), "primaer", "check")
+                knopf("Später weiter", a.panel_zu, "leise")
 
     a.panel("Zimmerabnahme", bauen)
 
