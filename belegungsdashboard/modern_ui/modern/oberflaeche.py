@@ -484,6 +484,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         from . import anreise_checkliste_ui
 
         ui.add_css(anreise_checkliste_ui.CSS)   # 2.5: Anreise-Checkliste
+        from . import qr_ui as _qr_ui
+
+        ui.add_css(_qr_ui.CSS)                  # 3.1: Ticket-Übersicht
         from . import anteile_ui
 
         ui.add_css(anteile_ui.CSS)             # 0.96: Anteils-Diagramme (Ring, Kreis, 100 %)

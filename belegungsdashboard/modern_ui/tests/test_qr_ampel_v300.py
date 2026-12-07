@@ -21,16 +21,19 @@ def leer(tmp_path, monkeypatch):
 
 
 def _m(zeit, **k):
-    return qm.Meldung(k.pop("id", "x"), zeit, "2-101", "GS-2-101", "Heizung", "kalt", "heizung", **k)
+    art = k.pop("art", "moebel")                       # 3.1: keine Notfall-Art (Heizung wäre Notfall)
+    return qm.Meldung(k.pop("id", "x"), zeit, "2-101", "GS-2-101", "Möbel", "Schrank klemmt", art, **k)
 
 
-def test_arbeitstage_und_ampel():
-    assert qm.arbeitstage(date(2026, 12, 4), MO) == 1                       # Fr → Mo: ein Arbeitstag
-    assert qm.ampel(_m("2026-12-06T10:00"), MO, {}) == "gruen"
-    assert qm.ampel(_m("2026-12-04T10:00"), MO, {}) == "orange"             # 3 Tage, 1 Arbeitstag
-    assert qm.ampel(_m("2026-11-30T10:00"), MO, {}) == "rot"                # Mo → Mo: 5 Arbeitstage
+def test_arbeitstage_und_stufen():
+    assert qm.arbeitstage(date(2026, 12, 4), MO) == 1                       # (Hilfsfunktion bleibt)
+    assert qm.ampel(_m("2026-12-06T10:00"), MO, {}) == "normal"
+    assert qm.ampel(_m("2026-12-04T10:00"), MO, {}) == "bald"               # 3 Tage
+    assert qm.ampel(_m("2026-12-02T10:00"), MO, {}) == "dringend"           # 5 Tage
+    assert qm.ampel(_m("2026-11-30T10:00"), MO, {}) == "ueberfaellig"       # 7 Tage
     assert qm.ampel(_m("2026-11-30T10:00", beantwortet="2026-12-01"), MO, {}) == ""
     assert qm.ampel(_m("2026-11-30T10:00", status="verworfen"), MO, {}) == ""
+    assert qm.ampel(_m("2026-12-06T10:00", art="heizung"), MO, {}) == "dringend"     # Notfall-Art: ab Tag 1
     assert qm.alter_text(_m("2026-12-04T10:00"), MO) == "3 Tage"
 
 
@@ -44,7 +47,7 @@ def test_wiederholung_zaehlt_ab_der_ersten():
     assert "erneut gemeldet – zuerst Nr. 12 vom 27.11." in neu["hinweis"] and "als beantwortet abgehakt" in neu["hinweis"]
     assert "wiederholt" not in anders and "laut Formular schon einmal gemeldet" in anders["hinweis"]
     m = qm.Meldung("b", neu["zeit"], "2-101", "GS-2-101", "", "", "heizung", wiederholt=12, seit=neu["seit"])
-    assert qm.ampel(m, MO, {}) == "rot"                                      # neu eingegangen – aber schon rot
+    assert qm.ampel(m, MO, {}) == "ueberfaellig"                             # neu eingegangen – aber schon überfällig
 
 
 def test_beantworten_und_formularspalte(leer):

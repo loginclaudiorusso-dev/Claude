@@ -150,6 +150,10 @@ class Meldung:
     wiederholt: int = 0          # 3.0: erneut gemeldet – Nummer der früheren Meldung (gleiches Zimmer, gleiche Sache)
     seit: str = ""               # 3.0: Beginn für die Ampel (bei Wiederholung: Eingang der ersten Meldung)
     erneut: str = ""             # 3.0: Antwort auf „Schon einmal gemeldet?“ im Formular (wie eingegeben)
+    bearbeiter: str = ""         # 3.1: zuständig – Anmeldename des Kontos oder „fm“ (leer = nicht zugewiesen)
+    bearbeiter_name: str = ""    # 3.1: Anzeigename dazu (bleibt lesbar, auch wenn das Konto später gelöscht wird)
+    notiz: str = ""              # 3.1: interne Notiz („FM kommt Donnerstag“)
+    verlauf: list = field(default_factory=list)   # 3.1: [{zeit, wer, was}] – wird nur ergänzt, nie überschrieben
 
     @property
     def nr_text(self) -> str:
@@ -174,6 +178,30 @@ class Meldung:
             return f"{datetime.fromisoformat(self.zeit):%d.%m. %H:%M}"
         except ValueError:
             return self.zeit
+
+
+def aus_dict(x: dict) -> Meldung:
+    """Gespeicherte Meldung → Meldung; fehlende (neuere) Felder bekommen ihre Vorgabe – alte Daten bleiben gültig."""
+    vorgabe = {"nr": 0, "verlauf": []}
+    return Meldung(**{k: x.get(k, vorgabe.get(k, "")) for k in Meldung.__dataclass_fields__})
+
+
+def _wer() -> str:
+    try:
+        from . import benutzer_kern, netz_kern
+
+        return benutzer_kern.anzeige() or netz_kern.wer()
+    except Exception:                                  # noqa: BLE001
+        return ""
+
+
+def _verlauf(x: dict, was: str) -> None:
+    """3.1: Eintrag im Bearbeitungsverlauf des Tickets (Zeit, Person, was) – nur anhängen."""
+    v = x.get("verlauf")
+    if not isinstance(v, list):
+        v = []
+    v.append({"zeit": datetime.now().isoformat(timespec="minutes"), "wer": _wer(), "was": was[:200]})
+    x["verlauf"] = v
 
 
 # ---- Speicher ----------------------------------------------------------------------------------------------------
@@ -255,7 +283,7 @@ def _meldungen(status: str | None = None) -> list[Meldung]:
     nummerieren(roh)                                    # 1.86: ältere ohne Nummer – deterministisch wie beim Speichern
     for x in roh:
         try:
-            m = Meldung(**{k: x.get(k, 0 if k == "nr" else "") for k in Meldung.__dataclass_fields__})
+            m = aus_dict(x)
         except TypeError:
             continue
         if status is None or (status == ARCHIV and m.archiviert) or (m.status == status and not m.archiviert):
@@ -285,7 +313,9 @@ def fm_vermerken(mid: str, heute: date | None = None) -> str:
 
     def aktion():
         d = _lesen()
-        _finden(d, mid)["fm"] = heute.isoformat()
+        x = _finden(d, mid)
+        x["fm"] = heute.isoformat()
+        _verlauf(x, "an FM weitergeleitet")
         _schreiben(d)
     _schritt("QR-Meldung an FM", aktion, [DATEI])
     return "Als „an FM weitergeleitet“ vermerkt"
@@ -305,6 +335,7 @@ def archivieren(mids: list[str], an: bool = True, heute: date | None = None) -> 
             if an and x.get("status") == "neu":
                 continue
             x["archiviert"] = heute.isoformat() if an else ""
+            _verlauf(x, "archiviert" if an else "aus dem Archiv zurückgeholt")
             n["z"] += 1
         _schreiben(d)
     if not mids:
@@ -702,12 +733,14 @@ def uebernehmen(mid: str, art: str, zimmer: str, heute: date | None = None) -> s
         if x.get("status") != "neu":
             raise ValueError("Diese Meldung wurde schon bearbeitet.")
         nummerieren(d.get("meldungen") or [])
-        alt = Meldung(**{k: x.get(k, 0 if k == "nr" else "") for k in Meldung.__dataclass_fields__})
+        alt = aus_dict(x)
         notiz = f"QR-Meldung {alt.nr_text} vom {alt.zeit_text}: " \
                 f"{x.get('text') or x.get('art_text') or ''}".strip()
         neu = mg.setzen(zimmer, art, True, heute=heute, notiz=notiz[:300])
         x.update(status="uebernommen", erledigt=heute.isoformat(), zimmer=zimmer, art=art,
                  hinweis="" if neu else "Mangel war schon offen")
+        _verlauf(x, f"als Mangel übernommen ({mg.NAMEN.get(art, art)})")
+        _selbst_zuweisen(x)                             # 3.1: Regel – wer übernimmt, ist zuständig (falls noch niemand)
         erg["neu"] = neu
         _schreiben(d)
     _schritt("QR-Meldung übernommen", aktion, [DATEI, mg.DATEI])
@@ -724,6 +757,7 @@ def verwerfen(mid: str, heute: date | None = None) -> str:
         d = _lesen()
         x = _finden(d, mid)
         x.update(status="verworfen", erledigt=heute.isoformat())
+        _verlauf(x, "verworfen")
         _schreiben(d)
     _schritt("QR-Meldung verworfen", aktion, [DATEI])
     return "Meldung verworfen"
@@ -733,11 +767,47 @@ def verwerfen(mid: str, heute: date | None = None) -> str:
 
 # ---- 3.0: Ampel nach Alter, „beantwortet“, erneut gemeldet ----------------------------------------------------------
 
-AMPEL_ORANGE_TAGE = 3                  # ab 3 Tagen ohne Antwort orange
-AMPEL_ROT_ARBEITSTAGE = 5              # nach einer Arbeitswoche (5 Arbeitstage) ohne Antwort rot
+# 3.1: Stufen nach Kalendertagen seit Eingang (Ortszeit) – einstellbar unter „Einrichten“; Notfälle („Sofort“, Rauchmelder,
+# dringende Mangelart ohne Angabe) gehen schneller. Wochenenden zählen mit: Meldungen kommen auch am Wochenende.
+FRISTEN = {"bald": 3, "dringend": 5, "ueberfaellig": 7, "notfall_dringend": 1, "notfall_ueberfaellig": 3}
+FRISTEN_TEXT = {"bald": "bald fällig ab Tag", "dringend": "dringend ab Tag", "ueberfaellig": "überfällig ab Tag",
+                "notfall_dringend": "Notfall: dringend ab Tag", "notfall_ueberfaellig": "Notfall: überfällig ab Tag"}
+STUFEN = ("ueberfaellig", "dringend", "bald", "normal")
+STUFE_TEXT = {"normal": "Normal", "bald": "Bald fällig", "dringend": "Dringend", "ueberfaellig": "Überfällig"}
+AMPEL_TEXT = STUFE_TEXT                 # (3.0: hieß „Ampel“)
 WIEDERHOLUNG_TAGE = 60                 # so weit zurück wird eine frühere Meldung zur selben Sache gesucht
-AMPEL_TEXT = {"gruen": "neu", "orange": "seit 3 Tagen offen", "rot": "über eine Woche offen"}
 JA = ("ja", "yes", "schon", "bereits", "erneut", "mehrmals", "wiederholt")
+FM = "fm"                              # 3.1: Bearbeiter „FM / Hausmeister“ (kein Konto)
+
+
+def fristen(d: dict | None = None) -> dict:
+    roh = (d if d is not None else _lesen()).get("fristen") or {}
+    erg = dict(FRISTEN)
+    for k in FRISTEN:
+        try:
+            if k in roh:
+                erg[k] = max(0, int(roh[k]))
+        except (TypeError, ValueError):
+            pass
+    return erg
+
+
+def fristen_setzen(werte: dict) -> str:
+    """3.1: Schwellen ändern (Tage seit Eingang). Reihenfolge muss stimmen: bald < dringend < überfällig."""
+    from .kern import _schritt
+
+    neu = {k: int(werte.get(k, FRISTEN[k])) for k in FRISTEN}
+    if not (0 < neu["bald"] < neu["dringend"] < neu["ueberfaellig"]):
+        raise ValueError("Bitte steigend: bald fällig < dringend < überfällig (in Tagen).")
+    if not (0 <= neu["notfall_dringend"] < neu["notfall_ueberfaellig"]):
+        raise ValueError("Notfall: „dringend“ muss vor „überfällig“ liegen.")
+
+    def aktion():
+        d = _lesen()
+        d["fristen"] = neu
+        _schreiben(d)
+    _schritt("Fristen der QR-Meldungen", aktion, [DATEI])
+    return "Fristen gespeichert"
 
 
 def arbeitstage(von: date, bis: date) -> int:
@@ -761,18 +831,138 @@ def abgeschlossen(m: Meldung, offene: dict | None = None) -> bool:
     return bool(m.beantwortet or m.archiviert) or stand(m, offene) in ("verworfen", "erledigt")
 
 
-def ampel(m: Meldung, heute: date | None = None, offene: dict | None = None) -> str:
-    """3.0: "" (abgeschlossen) | gruen | orange (ab 3 Tagen) | rot (ab 5 Arbeitstagen) – solange nicht beantwortet.
-    Bei einer Wiederholung zählt der Eingang der ersten Meldung."""
+def tage_offen(m: Meldung, heute: date | None = None) -> int | None:
+    start = _datum_von(m.seit or m.zeit)
+    return None if start is None else max(0, ((heute or date.today()) - start).days)
+
+
+def prioritaet(m: Meldung, heute: date | None = None, offene: dict | None = None, fr: dict | None = None) -> str:
+    """3.1: "" (abgeschlossen) | normal | bald | dringend | ueberfaellig – nach Tagen seit Eingang (bei Wiederholung:
+    seit der ersten Meldung). Notfälle mit eigenen, kürzeren Fristen."""
     if abgeschlossen(m, offene):
         return ""
-    heute = heute or date.today()
-    start = _datum_von(m.seit or m.zeit)
-    if start is None:
-        return "gruen"
-    if arbeitstage(start, heute) >= AMPEL_ROT_ARBEITSTAGE:
-        return "rot"
-    return "orange" if (heute - start).days >= AMPEL_ORANGE_TAGE else "gruen"
+    t = tage_offen(m, heute)
+    if t is None:
+        return "normal"
+    fr = fr or FRISTEN
+    if m.dringend:
+        if t >= fr["notfall_ueberfaellig"]:
+            return "ueberfaellig"
+        if t >= fr["notfall_dringend"]:
+            return "dringend"
+        return "bald"
+    if t >= fr["ueberfaellig"]:
+        return "ueberfaellig"
+    if t >= fr["dringend"]:
+        return "dringend"
+    return "bald" if t >= fr["bald"] else "normal"
+
+
+def ampel(m: Meldung, heute: date | None = None, offene: dict | None = None, fr: dict | None = None) -> str:
+    """(3.0) – seit 3.1 dieselben vier Stufen wie ``prioritaet``."""
+    return prioritaet(m, heute, offene, fr)
+
+
+def fortschritt(m: Meldung, heute: date | None = None, fr: dict | None = None) -> float:
+    """Anteil der Frist bis „überfällig“ (0…1) – für den Zeitbalken. Rein."""
+    fr = fr or FRISTEN
+    t = tage_offen(m, heute) or 0
+    ende = fr["notfall_ueberfaellig"] if m.dringend else fr["ueberfaellig"]
+    return min(1.0, t / ende) if ende else 1.0
+
+
+def status(m: Meldung, offene: dict | None = None) -> str:
+    """3.1: Status aus dem, was es schon gibt (kein zweites System): neu | zugewiesen | arbeit | beantwortet |
+    erledigt | verworfen."""
+    st = stand(m, offene)
+    if st in ("verworfen", "erledigt"):
+        return st
+    if m.beantwortet:
+        return "beantwortet"
+    if st == "arbeit":
+        return "arbeit"
+    return "zugewiesen" if m.bearbeiter else "neu"
+
+
+STATUS_TEXT = {"neu": "Neu", "zugewiesen": "Zugewiesen", "arbeit": "In Bearbeitung", "beantwortet": "Beantwortet",
+               "erledigt": "Erledigt", "verworfen": "Verworfen"}
+
+
+def bearbeiter_liste() -> list[tuple[str, str]]:
+    """(Kennung, Name) der aktiven Konten, dazu „FM / Hausmeister“."""
+    try:
+        from . import benutzer_kern
+
+        ks = [(k.kennung, k.name or k.kennung) for k in benutzer_kern.konten() if k.aktiv]
+    except Exception:                                  # noqa: BLE001
+        ks = []
+    return sorted(ks, key=lambda x: x[1].lower()) + [(FM, "FM / Hausmeister")]
+
+
+def ich() -> tuple[str, str]:
+    """(Kennung, Name) des angemeldeten Kontos – ohne Konten: ("", "")."""
+    try:
+        from . import benutzer_kern
+
+        k = benutzer_kern.aktuell()
+        return (k.kennung, k.name or k.kennung) if k else ("", "")
+    except Exception:                                  # noqa: BLE001
+        return ("", "")
+
+
+def initialen(name: str) -> str:
+    teile = [t for t in re.split(r"[\s,./-]+", name or "") if t]
+    if not teile:
+        return "?"
+    if "," in (name or "") and len(teile) >= 2:        # „Muster, Mia“ → MM
+        return (teile[1][0] + teile[0][0]).upper()
+    return (teile[0][0] + (teile[-1][0] if len(teile) > 1 else "")).upper()
+
+
+def _selbst_zuweisen(x: dict) -> None:
+    """3.1: Regel – wer ein Ticket übernimmt, ist zuständig, sofern noch niemand eingetragen ist."""
+    if x.get("bearbeiter"):
+        return
+    k, n = ich()
+    if k:
+        x["bearbeiter"], x["bearbeiter_name"] = k, n
+        _verlauf(x, f"zuständig: {n} (hat übernommen)")
+
+
+def zuweisen(mid: str, kennung: str, name: str = "") -> str:
+    """3.1: Bearbeiter setzen bzw. wechseln ("" = Zuweisung aufheben) – jeder Wechsel steht im Verlauf."""
+    from .kern import _schritt
+
+    namen = dict(bearbeiter_liste())
+    if kennung and kennung not in namen and not name:
+        raise ValueError("Unbekannter Bearbeiter.")
+    name = name or namen.get(kennung, "")
+
+    def aktion():
+        d = _lesen()
+        x = _finden(d, mid)
+        alt = x.get("bearbeiter_name") or ""
+        x["bearbeiter"], x["bearbeiter_name"] = kennung, name if kennung else ""
+        _verlauf(x, (f"Bearbeiter gewechselt: {alt} → {name}" if alt and kennung else f"zugewiesen an {name}" if kennung
+                     else f"Zuweisung aufgehoben (war {alt})"))
+        _schreiben(d)
+    _schritt("QR-Meldung zugewiesen", aktion, [DATEI])
+    return f"Zuständig: {name}" if kennung else "Zuweisung aufgehoben"
+
+
+def notiz_setzen(mid: str, text: str) -> str:
+    from .kern import _schritt
+
+    text = " ".join((text or "").split())[:300]
+
+    def aktion():
+        d = _lesen()
+        x = _finden(d, mid)
+        x["notiz"] = text
+        _verlauf(x, f"Notiz: {text}" if text else "Notiz gelöscht")
+        _schreiben(d)
+    _schritt("QR-Meldung Notiz", aktion, [DATEI])
+    return "Notiz gespeichert"
 
 
 def alter_text(m: Meldung, heute: date | None = None) -> str:
@@ -780,7 +970,7 @@ def alter_text(m: Meldung, heute: date | None = None) -> str:
     if start is None:
         return ""
     t = ((heute or date.today()) - start).days
-    return "heute" if t <= 0 else "1 Tag" if t == 1 else f"{t} Tage"
+    return "heute" if t <= 0 else "1 Tag" if t == 1 else f"{t} Tage"      # Kalendertage seit Eingang
 
 
 def _gleiche_sache(a: dict, b: dict) -> bool:
@@ -831,18 +1021,20 @@ def beantworten(mid: str, an: bool = True, heute: date | None = None) -> str:
         d = _lesen()
         x = _finden(d, mid)
         x["beantwortet"] = heute.isoformat() if an else ""
+        _verlauf(x, "als beantwortet abgehakt" if an else "wieder geöffnet (doch nicht beantwortet)")
         _schreiben(d)
     _schritt("QR-Meldung beantwortet" if an else "QR-Meldung wieder offen", aktion, [DATEI])
     return "Als beantwortet abgehakt – die Ampel bleibt stehen" if an else "Wieder offen – die Ampel läuft weiter"
 
 
 def ampel_offen(heute: date | None = None, offene: dict | None = None) -> dict[str, list[Meldung]]:
-    """{"rot": […], "orange": […], "gruen": […]} – alle nicht beantworteten Meldungen nach Ampel."""
+    """{"ueberfaellig": […], "dringend": […], "bald": […], "normal": […]} – alle nicht abgeschlossenen Meldungen."""
     heute = heute or date.today()
     offene = mg.offen_je_zimmer() if offene is None else offene
-    erg: dict[str, list[Meldung]] = {"rot": [], "orange": [], "gruen": []}
+    fr = fristen()
+    erg: dict[str, list[Meldung]] = {k: [] for k in STUFEN}
     for m in _meldungen():
-        if (f := ampel(m, heute, offene)):
+        if (f := prioritaet(m, heute, offene, fr)):
             erg[f].append(m)
     return erg
 
@@ -887,6 +1079,7 @@ def rueckmeldung_vermerken(mid: str, stufe: str, heute: date | None = None) -> s
         d = _lesen()
         x = _finden(d, mid)
         x["rueckmeldung"] = f"{stufe}|{heute.isoformat()}"
+        _verlauf(x, f"Rückmeldung an die meldende Person: {STAND_TEXT[stufe]}")
         _schreiben(d)
     _schritt("Rückmeldung vermerkt", aktion, [DATEI])
     return f"Rückmeldung „{STAND_TEXT[stufe]}“ vermerkt"

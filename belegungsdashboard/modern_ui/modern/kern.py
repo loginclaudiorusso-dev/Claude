@@ -1060,8 +1060,8 @@ def mieter_auto_karte(heute: date) -> Karte | None:
 
 
 def qr_karte(heute: date | None = None) -> Karte | None:
-    """1.28: Neue Meldungen per QR-Code. 3.0: mit Ampel – nicht beantwortete Meldungen ab 3 Tagen orange (bald), nach
-    einer Arbeitswoche rot (dringend); neue mit dringender Art bleiben dringend."""
+    """1.28: Neue Meldungen per QR-Code. 3.0/3.1: mit Stufen – überfällig oder dringend → „Dringend“, bald fällig →
+    „Als Nächstes“; dazu, wie viele noch keinen Bearbeiter haben."""
     from . import qr_meldungen_kern as qm
 
     try:
@@ -1069,19 +1069,20 @@ def qr_karte(heute: date | None = None) -> Karte | None:
         amp = qm.ampel_offen(heute)
     except Exception:                          # noqa: BLE001 – Zusatz
         return None
-    rot, orange = amp["rot"], amp["orange"]
-    if not ms and not rot and not orange:
+    ueber, dringend, bald = amp["ueberfaellig"], amp["dringend"], amp["bald"]
+    offen = [m for k in qm.STUFEN for m in amp[k]]
+    ohne = [m for m in offen if not m.bearbeiter]
+    if not ms and not ueber and not dringend and not bald:
         return None
-    teile = ([f"{len(rot)} über eine Woche unbeantwortet"] if rot else []) + \
-            ([f"{len(orange)} seit 3 Tagen offen"] if orange else []) + \
-            ([f"{len(ms)} neu"] if ms else [])
-    zuerst = (rot or orange or ms)[:3]
-    return Karte("qr", "dringend" if rot or any(m.dringend for m in ms) else "bald",
-                 "QR-Meldungen: " + ", ".join(teile),
-                 "; ".join(f"{m.nr_text} {qm.kurztext(m, kurz)}" + (f" ({qm.alter_text(m, heute)})" if rot or orange else "")
-                           for m in zuerst) + (" …" if len(rot or orange or ms) > 3 else "")
-                 + (" – beantworten oder als Mangel übernehmen" if rot or orange else " – prüfen und als Mangel übernehmen"),
-                 zweite=Aktion("qr", "Prüfen", "zimmer/qr"))
+    teile = ([f"{len(ueber)} überfällig"] if ueber else []) + ([f"{len(dringend)} dringend"] if dringend else []) + \
+            ([f"{len(bald)} bald fällig"] if bald else []) + ([f"{len(ohne)} ohne Bearbeiter"] if ohne else [])
+    zuerst = (ueber + dringend + bald or ms)[:3]
+    return Karte("qr", "dringend" if ueber or dringend or any(m.dringend for m in ms) else "bald",
+                 "QR-Meldungen: " + (", ".join(teile) if teile else f"{len(ms)} neu"),
+                 "; ".join(f"{m.nr_text} {qm.kurztext(m, kurz)} ({qm.alter_text(m, heute)}"
+                           + (f", {m.bearbeiter_name}" if m.bearbeiter_name else ", ohne Bearbeiter") + ")"
+                           for m in zuerst) + (" …" if len(ueber + dringend + bald or ms) > 3 else ""),
+                 zweite=Aktion("qr", "Zu den Tickets", "zimmer/qr"))
 
 
 def allergie_karte(stand: zp.Planstand, heute: date) -> Karte | None:
@@ -1198,9 +1199,10 @@ ANLEITUNG = {
             "der Schlüssel ausgegeben wurde. Stimmt INNternat, kommt der Fall auf die Liste „in RIOS ändern“.",
     "allergie": "Allergiker gehören auf die Allergiker-Etage. Zimmer dort zuteilen – oder, wenn es schon stimmt bzw. "
                 "bewusst anders ist, „Passt so“ wählen. Dann verschwindet die Meldung für alle.",
-    "qr": ("Gäste haben per QR-Code etwas gemeldet. Prüfen und als Mangel übernehmen oder verwerfen. Solange eine Meldung "
-           "nicht beantwortet ist: grün, ab 3 Tagen orange, nach einer Arbeitswoche rot – „Als beantwortet abhaken“ "
-           "stoppt die Ampel. Meldet jemand dieselbe Sache erneut, zählt sie ab der ersten Meldung."),
+    "qr": ("Gäste haben per QR-Code etwas gemeldet. Jedes Ticket braucht einen Bearbeiter („Übernehmen“). Solange es "
+           "offen ist: normal, ab 3 Tagen bald fällig, ab 5 dringend, ab 7 überfällig (Notfälle schneller). "
+           "„Als beantwortet abhaken“, Verwerfen oder ein erledigter Mangel schließen es ab. Meldet jemand dieselbe "
+           "Sache erneut, zählt sie ab der ersten Meldung."),
     "eintragen": "Belegungen sind geplant, aber noch nicht im Gebäudeplan eingetragen. Im Gebäudeplan nachtragen.",
     "reinigung": "Diese Zimmer müssen vor dem nächsten Einzug gereinigt werden. Reinigung beauftragen und abhaken.",
     "abreisen": "Heute bzw. bald reisen Personen ab. Schlüssel zurücknehmen, Zimmer zur Reinigung geben.",

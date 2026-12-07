@@ -48,10 +48,16 @@ def knopf_leiste(a) -> None:
 
 # ---- 1.31: Unterpunkt „QR-Meldungen“ --------------------------------------------------------------------------------
 
-FILTER = {"offen": "unbeantwortet", "neu": "neu", "uebernommen": "übernommen", "verworfen": "verworfen",
-          qm.ARCHIV: "Archiv"}                                                    # 3.0: „unbeantwortet“ (Ampel)
-AMPEL_FARBE = {"gruen": "ok", "orange": "warn", "rot": "krit"}
-AMPEL_RANG = {"rot": 0, "orange": 1, "gruen": 2, "": 3}
+# 3.1: Arbeitsübersicht – Filter nach dem, was zu tun ist (die frühere Aufteilung neu/übernommen/verworfen steckt im
+# Status und in „Abgeschlossen“)
+FILTER = {"offen": "Offen", "meine": "Meine", "ohne": "Ohne Bearbeiter", "dringend": "Dringend",
+          "ueberfaellig": "Überfällig", "fertig": "Abgeschlossen", qm.ARCHIV: "Archiv"}
+STUFE_FARBE = {"normal": "neutral", "bald": "warn", "dringend": "krit", "ueberfaellig": "krit"}
+AMPEL_FARBE = STUFE_FARBE                                                          # (3.0)
+STUFE_RANG = {"ueberfaellig": 0, "dringend": 1, "bald": 2, "normal": 3, "": 4}
+AMPEL_RANG = STUFE_RANG
+STATUS_FARBE = {"neu": "warn", "zugewiesen": "blau", "arbeit": "blau", "beantwortet": "ok", "erledigt": "ok",
+                "verworfen": "neutral"}
 HAUSORDNUNG = "hausordnung"                         # 1.51: Bestätigungen der Hausordnung (eigener QR-Code)
 STUFE_SYMBOL = {"ok": ("check_circle", "m-ok"), "warn": ("warning_amber", "m-warn"), "krit": ("error", "m-krit"),
                 "info": ("info", "m-zweite")}
@@ -100,126 +106,241 @@ async def _jetzt_einlesen(a) -> None:
 
 
 def ansicht_zeichnen(a) -> None:
+    """3.1: Arbeits- und Prioritätenübersicht – was ist dringend, wer kümmert sich, was liegt herum."""
     d = a.daten or {}
     alle: list[qm.Meldung] = d.get("alle") or []
     diag: list[qm.Punkt] = d.get("diag") or []
-    filt = getattr(a, "qr_filter", "neu")
-    offene_ = d.get("offene") or {}
-    amp = {m.id: qm.ampel(m, a.heute, offene_) for m in alle}                  # 3.0
+    filt = getattr(a, "qr_filter", "offen")
+    if filt not in FILTER and filt != HAUSORDNUNG:
+        filt = "offen"
+    offene = d.get("offene") or {}
+    fr = qm.fristen()
+    prio = {m.id: qm.prioritaet(m, a.heute, offene, fr) for m in alle}
+    ich_k, _ich_n = qm.ich()
 
     def passt(m, k):
-        if k == "offen":
-            return bool(amp[m.id])
-        return bool(m.archiviert) if k == qm.ARCHIV else (m.status == k and not m.archiviert)
+        p = prio[m.id]
+        return {"offen": bool(p), "meine": bool(p) and bool(ich_k) and m.bearbeiter == ich_k,
+                "ohne": bool(p) and not m.bearbeiter, "dringend": p == "dringend", "ueberfaellig": p == "ueberfaellig",
+                "fertig": not p and not m.archiviert, qm.ARCHIV: bool(m.archiviert)}.get(k, False)
     n = {k: sum(1 for m in alle if passt(m, k)) for k in FILTER}
     ho = d.get("ho") or []
     ho_offen = [z for z in ho if not z.bestaetigt and z.von <= a.heute]
     with a.leiste:
-        rot = sum(1 for m in alle if amp[m.id] == "rot")
-        kennzahlen([("offen", n["offen"], "unbeantwortet" + (f" · {rot} rot" if rot else ""),
-                     "krit" if rot else "warn" if n["offen"] else "neutral"),
-                    ("neu", n["neu"], "neu", "warn" if n["neu"] else "neutral"),
-                    ("uebernommen", n["uebernommen"], "übernommen", "ok"),
-                    ("verworfen", n["verworfen"], "verworfen", "neutral"),
-                    (qm.ARCHIV, n[qm.ARCHIV], "Archiv", "neutral"),
-                    *([(HAUSORDNUNG, len(ho_offen), "Hausordnung offen", "warn" if ho_offen else "ok")]
-                      if d.get("ho_formular") else [])],                # 1.52: nur mit Bestätigungs-Formular
+        farbe = {"offen": "warn" if n["offen"] else "neutral", "meine": "blau", "ohne": "krit" if n["ohne"] else "ok",
+                 "dringend": "krit" if n["dringend"] else "ok", "ueberfaellig": "krit" if n["ueberfaellig"] else "ok",
+                 "fertig": "neutral", qm.ARCHIV: "neutral"}
+        kennzahlen([(k, n[k], t, farbe[k]) for k, t in FILTER.items() if k != "meine" or ich_k]
+                   + ([(HAUSORDNUNG, len(ho_offen), "Hausordnung offen", "warn" if ho_offen else "ok")]
+                      if d.get("ho_formular") else []),                # 1.52: nur mit Bestätigungs-Formular
                    filt, lambda k: a.setzen(qr_filter=k, laden=False))
-        a.status_info = f"{n['neu']} neue Meldung(en) per QR-Code"
+        a.status_info = f"{n['offen']} offene Meldung(en) · {n['ohne']} ohne Bearbeiter"
         knopf("Einrichten & Etiketten", lambda: fenster(a), "leise", "settings",
-              "Formular-Link, Eingang (Outlook oder Excel) auf diesem PC, Etiketten drucken")
+              "Formular-Link, Eingang, Fristen der Stufen, Etiketten drucken")
         knopf("Jetzt einlesen", lambda: _jetzt_einlesen(a), "primaer", "sync", "QR-Ordner, Outlook-Ordner bzw. Antwortdatei sofort lesen")
         with knopf("Rückmeldung", None, "leise", "campaign", "Den Meldenden zeigen, was erledigt ist (1.86)"):
             with ui.menu().props('dark class="m-menue"'):
                 ui.menu_item("Aushang „Stand der Meldungen“ drucken (Pforte/Flur)", lambda: _aushang(a, alle, d))
                 ui.menu_item("Rückmeldezettel für erledigte Meldungen drucken (ins Zimmer)", lambda: _zettel(a, alle, d))
-                offen_rm = [m for m in alle if qm.rueckmeldung_offen(m, d.get("offene") or {})]
+                offen_rm = [m for m in alle if qm.rueckmeldung_offen(m, offene)]
                 ui.menu_item(f"Offene E-Mail-Rückmeldungen ({len(offen_rm)})",
-                             lambda: a.setzen(qr_filter="uebernommen", laden=False))
-        if n["uebernommen"] + n["verworfen"]:
-            knopf(f"Erledigte archivieren ({n['uebernommen'] + n['verworfen']})",
-                  lambda: a.aendern(qm.archivieren, qm.erledigte_ids()), "leise", "inventory_2",
-                  "Übernommene und verworfene Meldungen ins Archiv legen (Rückgängig möglich)")
+                             lambda: a.setzen(qr_filter="fertig", laden=False))
+                if n["fertig"]:
+                    ui.menu_item(f"Abgeschlossene archivieren ({n['fertig']})",
+                                 lambda: a.aendern(qm.archivieren, qm.erledigte_ids()))
     if filt == HAUSORDNUNG:
         with a.inhalt:
             _hausordnung(a, ho)
         return
     with a.inhalt:
-        _pruefanzeige(diag)
-        zeigen = sorted((m for m in alle if passt(m, filt)),                    # 3.0: rot zuerst, dann orange …
-                        key=lambda m: (AMPEL_RANG[amp[m.id]], not (m.status == "neu" and m.dringend)))
-        ui.label(f"Meldungen – {FILTER[filt]} ({len(zeigen)})").classes("m-abschnitt")
+        _pruefanzeige(diag)                                  # 3.1: eingeklappt – eine Zeile
+        _zusatzfilter(a, alle)
+        zeigen = [m for m in alle if passt(m, filt) and _zusatz_passt(a, m, offene)]
+        zeigen.sort(key=lambda m: (STUFE_RANG[prio[m.id]], -(qm.tage_offen(m, a.heute) or 0), -m.nr))
         if not zeigen:
-            leer("Keine neuen Meldungen." if filt == "neu" else f"Keine Meldungen „{FILTER[filt]}“.")
+            leer({"offen": "Keine offenen Meldungen – alles bearbeitet.", "meine": "Dir ist gerade nichts zugewiesen.",
+                  "ohne": "Alle offenen Meldungen haben einen Bearbeiter.", "dringend": "Nichts Dringendes.",
+                  "ueberfaellig": "Nichts überfällig."}.get(filt, f"Keine Meldungen „{FILTER.get(filt, filt)}“."))
             return
-        sp = "64px 112px 110px minmax(220px, 2fr) minmax(150px, 1fr) 120px 130px"
-        offene = d.get("offene") or {}
+        sp = ("118px 104px 84px minmax(200px, 2fr) minmax(120px, 1fr) minmax(176px, 1.1fr) 112px 118px 82px")
         with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
-            for t in ("Nr.", "Eingang", "Zimmer", "Meldung", "Mangelart", "Offen seit", "Stand"):
+            for t in ("Priorität", "Eingang", "Zimmer", "Meldung", "Mangelart", "Bearbeiter", "Offen seit", "Status", ""):
                 ui.label(t)
         for m in zeigen:
-            z_ = ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp};cursor:pointer")
-            attr(z_, title="Klick: Details rechts")
-            with z_:
-                ui.label(str(m.nr or "–")).classes("m-mono m-name")         # 1.86: laufende Nummer
-                ui.label(m.zeit_text).classes("m-mono")
-                ui.label(zkurz(m.zimmer) if m.zimmer else f"„{m.zimmer_text or '?'}“").classes(
-                    "m-name" + ("" if m.zimmer else " m-warn"))
-                with ui.element("div"):
-                    ui.label(m.text or m.art_text or "(ohne Text)").classes("m-ptext" + (" m-warn" if m.dringend else ""))
-                    if m.wiederholt:                            # 3.0
+            _ticket_zeile(a, m, prio[m.id], sp, offene, fr)
+
+
+def _zusatz_passt(a, m: qm.Meldung, offene: dict) -> bool:
+    b, art, st = getattr(a, "qr_bearb", ""), getattr(a, "qr_art", ""), getattr(a, "qr_status", "")
+    q = (getattr(a, "qr_suche", "") or "").strip().lower()
+    if b and (m.bearbeiter or "-") != b:
+        return False
+    if art and m.art != art:
+        return False
+    if st and qm.status(m, offene) != st:
+        return False
+    if q and q not in f"{m.nr} {zkurz(m.zimmer) if m.zimmer else m.zimmer_text} {m.text} {m.art_text}".lower():
+        return False
+    return True
+
+
+def _zusatzfilter(a, alle: list) -> None:
+    """3.1: Bearbeiter, Mangelart, Status, Suche (Zimmer, Nr., Text) – eine schmale Zeile."""
+    bearb = {"": "alle Bearbeiter", "-": "ohne Bearbeiter"} | dict(qm.bearbeiter_liste())
+    arten = {"": "alle Mangelarten"} | {m.art: mg.NAMEN.get(m.art, m.art) for m in alle if m.art}
+    stati = {"": "alle Status"} | qm.STATUS_TEXT
+    with ui.element("div").classes("m-qr-filter"):
+        for feld, opts in (("qr_bearb", bearb), ("qr_art", arten), ("qr_status", stati)):
+            wert = getattr(a, feld, "") or ""
+            ui.select(opts, value=wert if wert in opts else "",
+                      on_change=lambda e, feld=feld: a.setzen(laden=False, **{feld: e.value or ""})).classes(
+                "m-feld").props('dense outlined dark options-dense popup-content-class="m-popup"').style("min-width:170px")
+        such = ui.input(placeholder="Zimmer, Nr. oder Text …", value=getattr(a, "qr_suche", "") or "").classes(
+            "m-feld m-qr-suche").props("dense outlined dark clearable").style("min-width:220px")
+        such.on("keydown.enter", lambda: a.setzen(qr_suche=such.value or "", laden=False))
+        such.on("clear", lambda: a.setzen(qr_suche="", laden=False))
+
+
+def avatar(name: str, kennung: str = "") -> None:
+    """Initialen-Kreis + Name."""
+    with ui.element("div").classes("m-qr-person"):
+        ui.label(qm.initialen(name)).classes("m-qr-avatar" + (" fm" if kennung == qm.FM else ""))
+        ui.label(name).classes("m-qr-pname")
+
+
+def _zuweisen_menue(a, m: qm.Meldung) -> None:
+    with ui.menu().props('dark class="m-menue"'):
+        ui.label("Zuweisen an").classes("m-menue-kopf")
+        for k, name in qm.bearbeiter_liste():
+            if k != m.bearbeiter:
+                ui.menu_item(name, lambda k=k, name=name: a.aendern(qm.zuweisen, m.id, k, name))
+        if m.bearbeiter:
+            ui.menu_item("Zuweisung aufheben", lambda: a.aendern(qm.zuweisen, m.id, "", ""))
+
+
+def _ticket_zeile(a, m: qm.Meldung, p: str, sp: str, offene: dict, fr: dict) -> None:
+    st = qm.status(m, offene)
+    z_ = ui.element("div").classes(f"m-raster m-zeile m-qr-zeile prio-{p or 'zu'}"
+                                   + (" ohne" if p and not m.bearbeiter else "")).style(
+        f"grid-template-columns:{sp};cursor:pointer")
+    with z_:
+        with ui.element("div"):                              # Priorität: Text + Farbe (nicht nur Farbe)
+            if p:
+                ui.label(("! " if p in ("dringend", "ueberfaellig") else "") + qm.STUFE_TEXT[p]).classes(
+                    f"m-qr-prio {p}")
+                if m.dringend:
+                    ui.label("Notfall-Frist").classes("m-zweite")
+            else:
+                ui.label("–").classes("m-zweite")
+        with ui.element("div"):
+            ui.label(m.zeit_text).classes("m-mono")
+            ui.label(m.nr_text).classes("m-zweite")
+        ui.label(zkurz(m.zimmer) if m.zimmer else f"„{m.zimmer_text or '?'}“").classes(
+            "m-name" + ("" if m.zimmer else " m-warn"))
+        with ui.element("div"):
+            ui.label(m.text or m.art_text or "(ohne Text)").classes("m-ptext")
+            if m.wiederholt or m.eile or m.notiz:
+                with ui.element("div").style("display:flex;gap:6px;align-items:center;flex-wrap:wrap"):
+                    if m.wiederholt:
                         ui.label(f"erneut gemeldet · zuerst Nr. {m.wiederholt}").classes("m-pille krit")
-                    if m.eile or m.art_text:                    # 1.81: Kategorie und Dringlichkeit aus dem Formular
-                        with ui.element("div").style("display:flex;gap:6px;align-items:center;flex-wrap:wrap"):
-                            if m.eile:
-                                ui.label(EILE_TEXT[m.eile]).classes(f"m-pille {EILE_FARBE[m.eile]}")
-                            if m.art_text and m.text:
-                                ui.label(m.art_text).classes("m-zweite")
-                    if m.hinweis:
-                        with ui.element("div").style("display:flex;gap:4px;align-items:center"):
-                            ui.icon("warning_amber").classes("m-warn")
-                            ui.label(m.hinweis).classes("m-zweite m-warn").style("white-space:normal")
-                ui.label(mg.NAMEN.get(m.art, m.art)).classes("m-zweite")
-                f_ = amp[m.id]                                   # 3.0: Ampel nach Alter, solange nicht beantwortet
-                if f_:
-                    attr(ui.label(qm.alter_text(m, a.heute)).classes(f"m-pille {AMPEL_FARBE[f_]}"),
-                         title="grün = neu · orange = ab 3 Tagen ohne Antwort · rot = nach einer Arbeitswoche"
-                               + (" · zählt ab der ersten Meldung" if m.wiederholt else ""))
+                    if m.eile:
+                        ui.label(EILE_TEXT[m.eile]).classes(f"m-pille {EILE_FARBE[m.eile]}")
+                    if m.notiz:
+                        attr(ui.label("✎ " + m.notiz[:40] + ("…" if len(m.notiz) > 40 else "")).classes("m-zweite"),
+                             title=m.notiz)
+        ui.label(mg.NAMEN.get(m.art, m.art)).classes("m-zweite")
+        zelle = ui.element("div").classes("m-qr-bearb")
+        zelle.on("click.stop", lambda: None)                 # Klick hier öffnet nicht das Ticket
+        with zelle:
+            if m.bearbeiter:
+                avatar(m.bearbeiter_name or m.bearbeiter, m.bearbeiter)
+                with knopf("", None, "leise m-qr-mini", "expand_more", "Anderen Bearbeiter wählen"):
+                    _zuweisen_menue(a, m)
+            elif p:
+                ich_k, ich_n = qm.ich()
+                if ich_k:
+                    knopf("Übernehmen", lambda: a.aendern(qm.zuweisen, m.id, ich_k, ich_n), "m-qr-uebern", "add",
+                          f"Ich ({ich_n}) kümmere mich darum")
                 else:
-                    ui.label("beantwortet ✓" if m.beantwortet else "–").classes("m-zweite")
-                st = qm.stand(m, offene)
-                with ui.element("div"):
-                    ui.label("prüfen ›" if st == "neu" else qm.STAND_TEXT[st]).classes(
-                        "m-link" if st == "neu" else f"m-pille {STAND_FARBE[st]}")
-                    extra = (["FM ✓"] if m.fm else []) + (["✉ Rückmeldung offen"] if qm.rueckmeldung_offen(m, offene) else
-                                                          ["✉ zurückgemeldet"] if m.rueckmeldung else [])
-                    if extra:
-                        ui.label(" · ".join(extra)).classes("m-zweite")
-            z_.on("click", lambda m=m: meldung_panel(a, m))
+                    ui.label("nicht zugewiesen").classes("m-zweite m-warn")
+                with knopf("", None, "leise m-qr-mini", "expand_more", "An jemand anderen zuweisen"):
+                    _zuweisen_menue(a, m)
+            else:
+                ui.label("–").classes("m-zweite")
+        with ui.element("div"):
+            ui.label(qm.alter_text(m, a.heute) if p else "–").classes("m-mono" if p else "m-zweite")
+            if p:
+                with ui.element("div").classes("m-qr-balken"):
+                    ui.element("div").classes(f"m-qr-balken-f {p}").style(
+                        f"width:{round(100 * qm.fortschritt(m, a.heute, fr))}%")
+        ui.label(qm.STATUS_TEXT[st]).classes(f"m-pille {STATUS_FARBE[st]}")
+        ui.label("Öffnen ›").classes("m-link")
+    z_.on("click", lambda m=m: meldung_panel(a, m))
 
 
 STAND_FARBE = {"neu": "warn", "arbeit": "blau", "erledigt": "ok", "verworfen": "neutral"}
 
 
 def _beantwortet_block(a, m: qm.Meldung) -> None:
-    """3.0: Ampel und Haken „beantwortet“. Solange nicht beantwortet: grün, ab 3 Tagen orange, nach einer Arbeitswoche
-    rot. Kommt danach zur selben Sache eine neue Meldung, ist sie „erneut gemeldet“ und zählt ab der ersten."""
-    f_ = qm.ampel(m, a.heute)
+    """3.1: Bearbeitung – Priorität (mit Frist), Bearbeiter, Notiz, „beantwortet“ und der Verlauf des Tickets."""
+    fr = qm.fristen()
+    p = qm.prioritaet(m, a.heute, None, fr)
     ui.label("Bearbeitung").classes("m-abschnitt")
     with ui.element("div").classes("m-paktionen").style("align-items:center"):
+        if p:
+            ui.label(qm.STUFE_TEXT[p]).classes(f"m-qr-prio {p}")
+            ui.label(f"offen seit {qm.alter_text(m, a.heute)}" + (" (ab der ersten Meldung)" if m.wiederholt else "")) \
+                .classes("m-zweite")
+        ui.label(qm.STATUS_TEXT[qm.status(m)]).classes(f"m-pille {STATUS_FARBE[qm.status(m)]}")
+    if p:
+        g = ("notfall_dringend", "notfall_ueberfaellig") if m.dringend else ("dringend", "ueberfaellig")
+        ui.label(("Notfall-Frist" if m.dringend else f"Bald fällig ab Tag {fr['bald']}") +
+                 f" · dringend ab Tag {fr[g[0]]} · überfällig ab Tag {fr[g[1]]} (Kalendertage seit Eingang)") \
+            .classes("m-zweite")
+    if m.wiederholt:
+        ui.label(f"Erneut gemeldet – dieselbe Sache wie Nr. {m.wiederholt}. Die Frist zählt ab der ersten Meldung.") \
+            .classes("m-zweite m-warn").style("white-space:normal")
+    # Bearbeiter
+    namen = dict(qm.bearbeiter_liste())
+    with ui.element("div").classes("m-paktionen").style("align-items:center"):
+        wahl = ui.select({"": "– nicht zugewiesen –"} | namen, value=m.bearbeiter if m.bearbeiter in namen else "",
+                         label="Bearbeiter").classes("m-feld").props(POPUP).style("min-width:220px")
+
+        async def zuweisen_():
+            if (wahl.value or "") != m.bearbeiter and await a.aendern(qm.zuweisen, m.id, wahl.value or "",
+                                                                      namen.get(wahl.value or "", "")):
+                a.panel_zu()
+        knopf("Zuweisen", zuweisen_, "", "person_add")
+        ich_k, ich_n = qm.ich()
+        if ich_k and m.bearbeiter != ich_k:
+            async def ich_():
+                if await a.aendern(qm.zuweisen, m.id, ich_k, ich_n):
+                    a.panel_zu()
+            knopf("Ich übernehme", ich_, "primaer" if not m.bearbeiter else "leise", "front_hand")
+    notiz = ui.input("Notiz (intern)", value=m.notiz).classes("m-feld w-full").props("dense outlined dark")
+
+    async def notiz_():
+        if (notiz.value or "") != m.notiz and await a.aendern(qm.notiz_setzen, m.id, notiz.value or ""):
+            a.panel_zu()
+    notiz.on("keydown.enter", notiz_)
+    with ui.element("div").classes("m-paktionen").style("align-items:center"):
+        knopf("Notiz speichern", notiz_, "leise", "edit_note")
         if m.beantwortet:
             ui.label(f"Beantwortet am {_datum(m.beantwortet)}").classes("m-pille ok")
             knopf("Doch nicht beantwortet", lambda: _beantworten(a, m, False), "leise", "undo")
         else:
-            if f_:
-                ui.label(f"offen seit {qm.alter_text(m, a.heute)}"
-                         + (" (ab der ersten Meldung)" if m.wiederholt else "")).classes(f"m-pille {AMPEL_FARBE[f_]}")
-            knopf("Als beantwortet abhaken", lambda: _beantworten(a, m, True), "primaer" if f_ in ("orange", "rot") else "",
-                  "task_alt", "Die meldende Person hat eine Antwort bekommen bzw. es ist geklärt – die Ampel bleibt stehen. "
-                              "Meldet sie dieselbe Sache erneut, erscheint die neue Meldung als „erneut gemeldet“.")
-    if m.wiederholt:
-        ui.label(f"Erneut gemeldet – dieselbe Sache wie Nr. {m.wiederholt}. Die Ampel zählt ab der ersten Meldung.") \
-            .classes("m-zweite m-warn").style("white-space:normal")
+            knopf("Als beantwortet abhaken", lambda: _beantworten(a, m, True), "primaer" if p in ("dringend", "ueberfaellig")
+                  else "", "task_alt", "Die meldende Person hat eine Antwort bekommen bzw. es ist geklärt – das Ticket "
+                                       "ist abgeschlossen. Meldet sie dieselbe Sache erneut, erscheint die neue Meldung "
+                                       "als „erneut gemeldet“.")
+    # Verlauf
+    with ui.expansion(f"Verlauf ({len(m.verlauf) + 1})", icon="history").classes("m-feld w-full"):
+        for zeit, wer, was in [(m.zeit, "", "Meldung eingegangen" + (" (per QR-Code)" if m.code else ""))] + \
+                [(v.get("zeit", ""), v.get("wer", ""), v.get("was", "")) for v in m.verlauf if isinstance(v, dict)]:
+            with ui.element("div").classes("m-qr-verlauf"):
+                ui.label(_zeit(zeit)).classes("m-mono")
+                ui.label(was).classes("m-ptext").style("white-space:normal")
+                ui.label(wer.split(" an ")[0]).classes("m-zweite")
 
 
 async def _beantworten(a, m: qm.Meldung, an: bool) -> None:
@@ -258,17 +379,17 @@ async def rueckmelden(a, m: qm.Meldung, stufe: str) -> None:
 
 
 def _pruefanzeige(diag: list) -> None:
-    """Kommt alles an? – jeder Punkt mit Ampel. Ist alles grün, nur eine Zeile."""
+    """Kommt alles an? – 3.1: „Systemstatus“ als EINE Zeile (eingeklappt); Details auf Klick."""
     probleme = [p for p in diag if p.stufe in ("warn", "krit")]
     kasten = ui.element("details").classes("m-qr-pruef")
-    if probleme:
-        kasten.props("open")                           # bei Problemen gleich aufgeklappt
     with kasten:
-        with ui.element("summary").style("cursor:pointer;padding:6px 0"):
+        with ui.element("summary").style("cursor:pointer;padding:4px 0"):
             sym, kl = STUFE_SYMBOL["krit" if any(p.stufe == "krit" for p in probleme) else "warn" if probleme else "ok"]
             ui.icon(sym).classes(kl)
-            ui.label("Verbindung prüfen: " + (f"{len(probleme)} Punkt(e) beachten" if probleme else "alles in Ordnung")) \
-                .classes("m-ptext").style("display:inline;margin-left:6px")
+            ui.label("Systemstatus: " + (f"{len(probleme)} Hinweis{'e' if len(probleme) > 1 else ''} ("
+                                         + ", ".join(p.titel for p in probleme[:2]) + (" …" if len(probleme) > 2 else "")
+                                         + ") · Details" if probleme else "Eingang läuft") ) \
+                .classes("m-zweite").style("display:inline;margin-left:6px")
         for p in diag:
             sym, kl = STUFE_SYMBOL.get(p.stufe, STUFE_SYMBOL["info"])
             with ui.element("div").style("display:flex;gap:8px;align-items:flex-start;padding:3px 0 3px 4px"):
@@ -583,7 +704,60 @@ def fenster(a) -> None:
         ui.label("Tipp: Die Links lassen sich zusätzlich in die Beschreibung des Mängel-Formulars setzen – dann sind "
                  "die Ordnungen auch über das Etikett am Zimmer erreichbar.").classes("m-zweite")
 
+        _fristen_abschnitt(a)                              # 3.1
+
     a.panel("QR-Codes: Mängel und Hausordnung", bauen)
+
+
+def _fristen_abschnitt(a) -> None:
+    """3.1: Ab wie vielen Tagen eine offene Meldung bald fällig, dringend bzw. überfällig ist (gilt für alle PCs)."""
+    ui.label("5 · Fristen der Tickets (gilt für alle PCs)").classes("m-abschnitt")
+    ui.label("Kalendertage seit Eingang, solange ein Ticket offen ist. Notfälle („Sofort“ im Formular, Rauchmelder) "
+             "haben eigene, kürzere Fristen.").classes("m-ptext")
+    fr = qm.fristen()
+    felder = {}
+    with ui.element("div").classes("m-zweispaltig"):
+        for k, t in qm.FRISTEN_TEXT.items():
+            felder[k] = ui.number(t, value=fr[k], min=0, max=60, step=1, format="%d").classes("m-feld").props(
+                "dense outlined dark")
+
+    async def speichern():
+        await a.aendern(qm.fristen_setzen, {k: int(f.value or 0) for k, f in felder.items()})
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Fristen speichern", speichern, "", "check")
+
+
+CSS = r"""
+.m-qr-zeile { border-left: 4px solid transparent; }
+.m-qr-zeile.prio-bald { border-left-color: var(--orange); }
+.m-qr-zeile.prio-dringend { border-left-color: var(--rot, #dc2626); }
+.m-qr-zeile.prio-ueberfaellig { border-left-color: var(--rot, #dc2626);
+  background: color-mix(in srgb, var(--rot, #dc2626) 6%, transparent); }
+.m-qr-prio { display: inline-block; padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 12.5px;
+  border: 1px solid var(--rand); color: var(--text2); white-space: nowrap; }
+.m-qr-prio.bald { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--text);
+  border-color: var(--orange); }
+.m-qr-prio.dringend { background: var(--rot, #dc2626); color: #fff; border-color: var(--rot, #dc2626); }
+.m-qr-prio.ueberfaellig { background: #7f1d1d; color: #fff; border-color: #7f1d1d; }
+.m-qr-bearb { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.m-qr-person { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.m-qr-avatar { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 11px; font-weight: 700; background: var(--akzent); color: #fff; flex: none; }
+.m-qr-avatar.fm { background: var(--text2); }
+.m-qr-pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-qr-zeile.ohne .m-qr-uebern { border: 1.5px dashed var(--rot, #dc2626) !important; }
+.m-qr-mini { min-width: 0 !important; padding: 0 4px !important; }
+.m-qr-balken { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text2) 18%, transparent);
+  margin-top: 4px; overflow: hidden; width: 90px; }
+.m-qr-balken-f { height: 100%; background: var(--akzent); }
+.m-qr-balken-f.bald { background: var(--orange); }
+.m-qr-balken-f.dringend, .m-qr-balken-f.ueberfaellig { background: var(--rot, #dc2626); }
+.m-qr-filter { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
+.m-qr-filter > .m-feld { flex: 0 0 190px; width: 190px !important; max-width: 190px; }
+.m-qr-filter > .m-feld.m-qr-suche { flex: 0 1 260px; width: 260px !important; max-width: 260px; }
+.m-qr-verlauf { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0;
+  border-bottom: 1px solid var(--rand); align-items: baseline; }
+"""
 
 
 async def takt() -> None:
