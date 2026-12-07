@@ -11,11 +11,11 @@ from modern import prognose_diagramm as pd_
 
 
 def test_vorjahr_zahl():
-    m = [date(2025, 12, 1), date(2026, 6, 1), date(2026, 12, 1)]
-    z = pd_.vorjahr_zahl(m, [200.0, 180.0, 230.0], [True, True, False], date(2026, 12, 6))
+    m = [date(2025, 11, 1), date(2026, 6, 1), date(2026, 11, 1), date(2026, 12, 1)]
+    z = pd_.vorjahr_zahl(m, [200.0, 180.0, 230.0, 300.0], [True, True, True, False], date(2026, 12, 6))
     assert z.titel == "Gegenüber Vorjahr" and z.wert == "+30" and z.einheit == "Plätze · +15,0 %"
-    assert "230 statt 200" in z.zusatz
-    assert pd_.vorjahr_zahl(m[1:], [180.0, 230.0], [True, False], date(2026, 12, 6)) is None    # Vorjahr fehlt
+    assert "November: 230 statt 200" in z.zusatz                     # 3.0: letzter abgeschlossener Monat
+    assert pd_.vorjahr_zahl(m[1:], [180.0, 230.0, 300.0], [True, True, False], date(2026, 12, 6)) is None
 
 
 def test_diagramm_menue_nur_wo_es_wirkt(monkeypatch):

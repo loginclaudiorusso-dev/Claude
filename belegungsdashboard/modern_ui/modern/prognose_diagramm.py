@@ -12,7 +12,7 @@ from . import analytik_kern as an
 from . import auswertung_kern as ak
 from . import diagramm_stil as _ds
 from . import themes
-from .ui_bausteine import knopf
+from .ui_bausteine import knopf, segmente
 
 
 BACKTEST_FARBE = {True: "#B35C00", False: "#FFB347"}        # 0.97: Bernstein – hell / dunkel, je ≥ 3:1
@@ -286,9 +286,21 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
             szen = [None if z.art == "ist" else z.erwartet + p_ for z, p_ in zip(ak.szenario(pg, kap, offset), plus)]
         hell_ = not _ds.dunkel(themes.farben(themes.AKTIV))
         gf95 = bool(getattr(a, "gf_95", False))
-        ui.html(gf_legende_html(hell_, gf95, g.warn is not None and bool(kap), bool(szen), bool(blind)), sanitize=False)
+        rueck = getattr(a, "aw_rueck", 12)
+        rueck = rueck if rueck in RUECKBLICK else 12
+        takt = getattr(a, "aw_takt", "monat")
+        takt = takt if takt in TAKTE else "monat"
+        with ui.element("div").classes("m-gf-legendenzeile"):          # 3.0: Legende links, Zeitraum/Darstellung rechts
+            ui.html(gf_legende_html(hell_, gf95, g.warn is not None and bool(kap), bool(szen), bool(blind)), sanitize=False)
+            if not kompakt:
+                with ui.element("div").classes("m-gf-wahl"):
+                    segmente({k: ("zurück: " + t if k == 12 else t) for k, t in RUECKBLICK.items()}, rueck,
+                             lambda v: (setattr(a, "aw_rueck", v), neu_zeichnen(False)), sofort=True)
+                    segmente(TAKTE, takt, lambda v: (setattr(a, "aw_takt", v), neu_zeichnen(False)), sofort=True)
         with ui.element("div").classes("m-gf-reihe" + (" kompakt" if kompakt else "")):
-            ui.echart(_gf_option(zs, werte, ist, g, kap, a.daten["stichtag"], blind, gf95, None, kompakt, szen),
+            ui.echart(_gf_option(zs, werte, ist, g, kap, a.daten["stichtag"], blind, gf95, None, kompakt, szen,
+                                 rueck if not kompakt else 12, int(getattr(a, "aw_horizont", 12) or 12),
+                                 takt if not kompakt else "monat"),
                       renderer="svg").classes("m-gf-chart")
             ab = gf_ausblick(zs, ist, a.daten["stichtag"]) if kompakt else None    # 2.9: sonst steht es am Kurvenende
             if ab:                                         # 1.58: rechts neben dem letzten Monat
@@ -304,7 +316,8 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
                             sanitize=False)
         with ui.element("div").classes("m-zeile-flex"):
             ui.label("Das Band wird breiter: je weiter in der Zukunft, desto unsicherer. · Durchschnittlich belegte "
-                     "Plätze je Monat · Achse ab 0, damit der Füllstand stimmt").classes("m-gf-fuss")
+                     f"Plätze je {TAKTE[takt] if not kompakt else 'Monat'} · Achse ab 0, damit der Füllstand stimmt")\
+                .classes("m-gf-fuss")
             knopf("„fast sicher“ ausblenden" if gf95 else "auch „fast sicher“ (19 von 20) zeigen",
                   lambda: (setattr(a, "gf_95", not gf95), neu_zeichnen(False)), "leise")
             bt = bool(getattr(a, "aw_backtest", False))           # 1.59: Rückblick hier ein- und ausschalten
@@ -335,11 +348,13 @@ def _einfach(a, pg, kap: int, ort: str, neu_zeichnen, offset: float = 0.0, kompa
 
 
 def vorjahr_zahl(monate_, werte, ist, stichtag):
-    """2.9: Kennzahl „Gegenüber Vorjahr“ – laufender Monat gegen denselben Monat ein Jahr vorher. Rein (bis auf GfZahl)."""
+    """2.9: Kennzahl „Gegenüber Vorjahr“ – 3.0: letzter ABGESCHLOSSENER Monat (der laufende enthält schon Geplantes)
+    gegen denselben Monat ein Jahr vorher. Rein (bis auf GfZahl)."""
     from . import blick_kern as bk
 
     je = {m: w for m, w in zip(monate_, werte)}
-    jetzt = next((m for m in monate_ if m.year == stichtag.year and m.month == stichtag.month), None)
+    jetzt = max((m for m, i in zip(monate_, ist) if i and (m.year, m.month) < (stichtag.year, stichtag.month)),
+                default=None)
     if jetzt is None or je.get(jetzt) is None:
         return None
     vor = je.get(jetzt.replace(year=jetzt.year - 1))
@@ -377,13 +392,66 @@ _ICON = {"linie": "path://M0,4h26v3H0z", "strich": "path://M0,4h7v3H0zM10,4h7v3h
          "punkt": "path://M0,4h2v2H0zM6,4h2v2H6zM12,4h2v2h-2zM18,4h2v2h-2zM24,4h2v2h-2z", "feld": "rect"}
 
 
-def gf_fenster(zs, ist: list[bool], stichtag, zurueck: int = 12, vor: int = 12) -> tuple[int, int, int]:
+TAKTE = {"monat": "Monat", "quartal": "Quartal", "jahr": "Jahr"}               # 3.0: Darstellung
+RUECKBLICK = {12: "12 Monate", 24: "24 Monate", 36: "36 Monate", 0: "alles"}      # 3.0: so weit zurück (0 = alles)
+
+
+def periode(d, takt: str = "monat") -> tuple:
+    """Schlüssel des Zeitabschnitts eines Monats. Rein."""
+    if takt == "quartal":
+        return (d.year, (d.month - 1) // 3)
+    if takt == "jahr":
+        return (d.year,)
+    return (d.year, d.month)
+
+
+def periode_text(d, takt: str = "monat", kurz: bool = False) -> str:
+    from . import blick_kern as bk
+
+    if takt == "quartal":
+        return f"Q{(d.month - 1) // 3 + 1} {str(d.year)[2:] if kurz else d.year}"
+    if takt == "jahr":
+        return str(d.year)
+    return f"{bk.MONATE_KURZ[d.month - 1]} {str(d.year)[2:] if kurz else d.year}"
+
+
+def verdichten(zs, werte, ist, takt: str):
+    """3.0: Monate zu Quartalen bzw. Jahren zusammenfassen – Mittelwert der belegten Plätze (wie die Monatswerte:
+    durchschnittlich belegte Plätze), Spannen gemittelt. Ein Abschnitt mit Prognose-Monaten zählt als Prognose. Rein."""
+    from types import SimpleNamespace as NS
+
+    if takt == "monat":
+        return zs, werte, ist
+    gruppen: dict = {}
+    for z, w, i in zip(zs, werte, ist):
+        gruppen.setdefault(periode(z.monat, takt), []).append((z, w, i))
+    def mittel(xs):
+        xs = [x for x in xs if x is not None]
+        return sum(xs) / len(xs) if xs else None
+    zs2, w2, i2 = [], [], []
+    for _k, g in gruppen.items():
+        alle_ist = all(i for _z, _w, i in g)
+        erste = g[0][0].monat.replace(day=1)
+        art = "ist" if alle_ist else ("laufend" if any(i for _z, _w, i in g) else "prognose")
+        voll = art == "prognose"                    # laufender Abschnitt (halb Ist): ohne Band – es passte nicht zum Mittel
+        zs2.append(NS(monat=erste, art=art, erwartet=mittel(w for _z, w, _i in g),
+                      lo80=mittel(z.lo80 for z, _w, _i in g) if voll else None,
+                      hi80=mittel(z.hi80 for z, _w, _i in g) if voll else None,
+                      lo95=mittel(z.lo95 for z, _w, _i in g) if voll else None,
+                      hi95=mittel(z.hi95 for z, _w, _i in g) if voll else None))
+        w2.append(mittel(w for _z, w, _i in g))
+        i2.append(alle_ist)
+    return zs2, w2, i2
+
+
+def gf_fenster(zs, ist: list[bool], stichtag, zurueck: int = 12, vor: int = 12, takt: str = "monat") -> tuple[int, int, int]:
     """(Anfang, Heute-Index, Ende exkl.): 12 Monate zurück, 12 voraus. „Heute“ = der laufende Monat (enthält den
-    Stichtag) – dort treffen sich Ist und Prognose; ohne ihn der letzte Ist-Monat."""
-    h = next((i for i, z in enumerate(zs) if z.monat.year == stichtag.year and z.monat.month == stichtag.month), None)
+    Stichtag) – dort treffen sich Ist und Prognose; ohne ihn der letzte Ist-Monat. 3.0: auch je Quartal/Jahr;
+    ``zurueck`` = 0 → alles."""
+    h = next((i for i, z in enumerate(zs) if periode(z.monat, takt) == periode(stichtag, takt)), None)
     if h is None:
         h = max((i for i, x in enumerate(ist) if x), default=0)
-    return max(0, h - zurueck), h, min(len(zs), h + vor + 1)
+    return (0 if zurueck == 0 else max(0, h - zurueck)), h, min(len(zs), h + vor + 1)
 
 
 def alle_bewohner(a) -> bool:
@@ -410,7 +478,8 @@ def heute_belegt(a, nur_tn: bool) -> float | None:
 
 
 def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95: bool = False,
-               hell: bool | None = None, kompakt: bool = False, szen: list | None = None) -> dict:
+               hell: bool | None = None, kompakt: bool = False, szen: list | None = None, zurueck: int = 12,
+               vor: int = 12, takt: str = "monat") -> dict:
     """1.58: Belegungsprognose für Laien – feste Farben (``DIAGRAMM_FARBEN``, nie aus dem Farbschema), jede Farbe genau
     eine Bedeutung; 80-%-Band als Fläche (95 % auf Wunsch), Vorjahr gepunktet, Eng-Zone mit Kanten, höchstens fünf
     Beschriftungen in ganzen Zahlen; 12 Monate zurück, 12 voraus; Heute-Linie mit „so war es“ / „so wird es
@@ -420,13 +489,20 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
     if hell is None:
         hell = not _ds.dunkel(themes.farben(themes.AKTIV))
     f = _ds.prognose_farben(hell)
-    an_, h, en = gf_fenster(zs, ist, stichtag)
+    monatlich = takt == "monat"
+    if not monatlich:                                          # 3.0: je Quartal / Jahr (Mittelwerte)
+        zs, werte, ist = verdichten(zs, werte, ist, takt)
+        teiler = 3 if takt == "quartal" else 12
+        zurueck = zurueck if zurueck == 0 else max(1, -(-zurueck // teiler))
+        vor = max(1, -(-vor // teiler))
+        szen, blind = None, None                                # Szenario und Rückblick nur je Monat
+    an_, h, en = gf_fenster(zs, ist, stichtag, zurueck, vor, takt)
     alle = {z.monat: w for z, w in zip(zs, werte)}             # auch vor dem Fenster – für „Vorjahr“
     zs, werte, ist = zs[an_:en], werte[an_:en], ist[an_:en]
     h -= an_
-    marken_g = [(m.index - an_, m) for m in g.marken if an_ <= m.index < en]
-    labels = [f"{bk.MONATE_KURZ[z.monat.month - 1]} {z.monat.year}" for z in zs]
-    kurz_ = [f"{bk.MONATE_KURZ[z.monat.month - 1]} {str(z.monat.year)[2:]}" for z in zs]     # Achse: „Feb 26“
+    marken_g = [(m.index - an_, m) for m in g.marken if an_ <= m.index < en] if monatlich else []
+    labels = [periode_text(z.monat, takt) for z in zs]
+    kurz_ = [periode_text(z.monat, takt, True) for z in zs]     # Achse: „Feb 26“
     r1 = lambda x: None if x is None else round(float(x), 1)          # noqa: E731 – Tooltip: eine Nachkommastelle
     ist_r = [r1(w) if (ist[i] or i == h) else None for i, w in enumerate(werte)]
     prog_r = [r1(w) if i >= h else None for i, w in enumerate(werte)]
@@ -537,14 +613,14 @@ def _gf_option(zs, werte, ist, g, kap, stichtag, blind: dict | None = None, b95:
     return {"m_eigen": True, "animation": False, "backgroundColor": f["grund"],
             "textStyle": {"fontFamily": "Segoe UI, Inter, sans-serif", "fontSize": 13, "color": f["text"]},
             # 1.59: Legende steht als HTML über dem Diagramm (bricht bei schmaler Spalte sauber um)
-            "grid": {"left": 48, "right": 104 if kompakt else 150, "top": 34, "bottom": 34},
+            "grid": {"left": 48, "right": 104 if kompakt else 200, "top": 34, "bottom": 34},    # 3.0: Platz fürs Endlabel
             "legend": {"show": False},
             "tooltip": {"trigger": "axis", "confine": True, ":formatter": formatter, "backgroundColor": f["grund"],
                         "borderColor": f["achse"], "textStyle": {"color": f["text"], "fontSize": 13},
                         "axisPointer": {"type": "line", "lineStyle": {"color": f["achse"], "type": "dashed"}}},
             "xAxis": {"type": "category", "data": labels, "boundaryGap": False,
                       "axisLabel": {"color": f["achse"], "fontSize": 12 if kompakt else 13, "hideOverlap": True,
-                                    "interval": 3 if kompakt else 2,
+                                    "interval": (3 if kompakt else 2 if len(labels) <= 26 else 5) if monatlich else 0,
                                     **({":formatter": "(v) => v.slice(0, -4) + v.slice(-2)"} if kompakt else {})},
                       "axisLine": {"lineStyle": {"color": f["achse"]}}, "axisTick": {"show": False}},
             "yAxis": {"type": "value", "min": 0, "max": ymax, "interval": schritt,

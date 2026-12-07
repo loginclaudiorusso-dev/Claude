@@ -350,6 +350,8 @@ body.m-dk-vollbild { overflow: hidden; }
 .m-gf-reihe .m-gf-chart { flex: 1 1 560px; }
 .m-gf-reihe.kompakt .m-gf-chart { height: 400px !important; }
 .m-gf-reihe.kompakt .m-gf-ausblick { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; gap: 6px 18px; }
+.m-gf-legendenzeile { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; }
+.m-gf-wahl { display: flex; gap: 8px; flex-wrap: wrap; }
 .m-gf-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 13px; color: var(--text); }
 .m-gf-legende span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .m-gfl-linie { display: inline-block; width: 24px; height: 0; }

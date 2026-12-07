@@ -48,7 +48,10 @@ def knopf_leiste(a) -> None:
 
 # ---- 1.31: Unterpunkt „QR-Meldungen“ --------------------------------------------------------------------------------
 
-FILTER = {"neu": "neu", "uebernommen": "übernommen", "verworfen": "verworfen", qm.ARCHIV: "Archiv"}
+FILTER = {"offen": "unbeantwortet", "neu": "neu", "uebernommen": "übernommen", "verworfen": "verworfen",
+          qm.ARCHIV: "Archiv"}                                                    # 3.0: „unbeantwortet“ (Ampel)
+AMPEL_FARBE = {"gruen": "ok", "orange": "warn", "rot": "krit"}
+AMPEL_RANG = {"rot": 0, "orange": 1, "gruen": 2, "": 3}
 HAUSORDNUNG = "hausordnung"                         # 1.51: Bestätigungen der Hausordnung (eigener QR-Code)
 STUFE_SYMBOL = {"ok": ("check_circle", "m-ok"), "warn": ("warning_amber", "m-warn"), "krit": ("error", "m-krit"),
                 "info": ("info", "m-zweite")}
@@ -101,13 +104,21 @@ def ansicht_zeichnen(a) -> None:
     alle: list[qm.Meldung] = d.get("alle") or []
     diag: list[qm.Punkt] = d.get("diag") or []
     filt = getattr(a, "qr_filter", "neu")
+    offene_ = d.get("offene") or {}
+    amp = {m.id: qm.ampel(m, a.heute, offene_) for m in alle}                  # 3.0
+
     def passt(m, k):
+        if k == "offen":
+            return bool(amp[m.id])
         return bool(m.archiviert) if k == qm.ARCHIV else (m.status == k and not m.archiviert)
     n = {k: sum(1 for m in alle if passt(m, k)) for k in FILTER}
     ho = d.get("ho") or []
     ho_offen = [z for z in ho if not z.bestaetigt and z.von <= a.heute]
     with a.leiste:
-        kennzahlen([("neu", n["neu"], "neu", "warn" if n["neu"] else "neutral"),
+        rot = sum(1 for m in alle if amp[m.id] == "rot")
+        kennzahlen([("offen", n["offen"], "unbeantwortet" + (f" · {rot} rot" if rot else ""),
+                     "krit" if rot else "warn" if n["offen"] else "neutral"),
+                    ("neu", n["neu"], "neu", "warn" if n["neu"] else "neutral"),
                     ("uebernommen", n["uebernommen"], "übernommen", "ok"),
                     ("verworfen", n["verworfen"], "verworfen", "neutral"),
                     (qm.ARCHIV, n[qm.ARCHIV], "Archiv", "neutral"),
@@ -135,15 +146,16 @@ def ansicht_zeichnen(a) -> None:
         return
     with a.inhalt:
         _pruefanzeige(diag)
-        zeigen = sorted((m for m in alle if passt(m, filt)), key=lambda m: not (m.status == "neu" and m.dringend))
+        zeigen = sorted((m for m in alle if passt(m, filt)),                    # 3.0: rot zuerst, dann orange …
+                        key=lambda m: (AMPEL_RANG[amp[m.id]], not (m.status == "neu" and m.dringend)))
         ui.label(f"Meldungen – {FILTER[filt]} ({len(zeigen)})").classes("m-abschnitt")
         if not zeigen:
             leer("Keine neuen Meldungen." if filt == "neu" else f"Keine Meldungen „{FILTER[filt]}“.")
             return
-        sp = "64px 112px 110px minmax(220px, 2fr) minmax(150px, 1fr) 130px"
+        sp = "64px 112px 110px minmax(220px, 2fr) minmax(150px, 1fr) 120px 130px"
         offene = d.get("offene") or {}
         with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
-            for t in ("Nr.", "Eingang", "Zimmer", "Meldung", "Mangelart", "Stand"):
+            for t in ("Nr.", "Eingang", "Zimmer", "Meldung", "Mangelart", "Offen seit", "Stand"):
                 ui.label(t)
         for m in zeigen:
             z_ = ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp};cursor:pointer")
@@ -155,6 +167,8 @@ def ansicht_zeichnen(a) -> None:
                     "m-name" + ("" if m.zimmer else " m-warn"))
                 with ui.element("div"):
                     ui.label(m.text or m.art_text or "(ohne Text)").classes("m-ptext" + (" m-warn" if m.dringend else ""))
+                    if m.wiederholt:                            # 3.0
+                        ui.label(f"erneut gemeldet · zuerst Nr. {m.wiederholt}").classes("m-pille krit")
                     if m.eile or m.art_text:                    # 1.81: Kategorie und Dringlichkeit aus dem Formular
                         with ui.element("div").style("display:flex;gap:6px;align-items:center;flex-wrap:wrap"):
                             if m.eile:
@@ -166,6 +180,13 @@ def ansicht_zeichnen(a) -> None:
                             ui.icon("warning_amber").classes("m-warn")
                             ui.label(m.hinweis).classes("m-zweite m-warn").style("white-space:normal")
                 ui.label(mg.NAMEN.get(m.art, m.art)).classes("m-zweite")
+                f_ = amp[m.id]                                   # 3.0: Ampel nach Alter, solange nicht beantwortet
+                if f_:
+                    attr(ui.label(qm.alter_text(m, a.heute)).classes(f"m-pille {AMPEL_FARBE[f_]}"),
+                         title="grün = neu · orange = ab 3 Tagen ohne Antwort · rot = nach einer Arbeitswoche"
+                               + (" · zählt ab der ersten Meldung" if m.wiederholt else ""))
+                else:
+                    ui.label("beantwortet ✓" if m.beantwortet else "–").classes("m-zweite")
                 st = qm.stand(m, offene)
                 with ui.element("div"):
                     ui.label("prüfen ›" if st == "neu" else qm.STAND_TEXT[st]).classes(
@@ -178,6 +199,32 @@ def ansicht_zeichnen(a) -> None:
 
 
 STAND_FARBE = {"neu": "warn", "arbeit": "blau", "erledigt": "ok", "verworfen": "neutral"}
+
+
+def _beantwortet_block(a, m: qm.Meldung) -> None:
+    """3.0: Ampel und Haken „beantwortet“. Solange nicht beantwortet: grün, ab 3 Tagen orange, nach einer Arbeitswoche
+    rot. Kommt danach zur selben Sache eine neue Meldung, ist sie „erneut gemeldet“ und zählt ab der ersten."""
+    f_ = qm.ampel(m, a.heute)
+    ui.label("Bearbeitung").classes("m-abschnitt")
+    with ui.element("div").classes("m-paktionen").style("align-items:center"):
+        if m.beantwortet:
+            ui.label(f"Beantwortet am {_datum(m.beantwortet)}").classes("m-pille ok")
+            knopf("Doch nicht beantwortet", lambda: _beantworten(a, m, False), "leise", "undo")
+        else:
+            if f_:
+                ui.label(f"offen seit {qm.alter_text(m, a.heute)}"
+                         + (" (ab der ersten Meldung)" if m.wiederholt else "")).classes(f"m-pille {AMPEL_FARBE[f_]}")
+            knopf("Als beantwortet abhaken", lambda: _beantworten(a, m, True), "primaer" if f_ in ("orange", "rot") else "",
+                  "task_alt", "Die meldende Person hat eine Antwort bekommen bzw. es ist geklärt – die Ampel bleibt stehen. "
+                              "Meldet sie dieselbe Sache erneut, erscheint die neue Meldung als „erneut gemeldet“.")
+    if m.wiederholt:
+        ui.label(f"Erneut gemeldet – dieselbe Sache wie Nr. {m.wiederholt}. Die Ampel zählt ab der ersten Meldung.") \
+            .classes("m-zweite m-warn").style("white-space:normal")
+
+
+async def _beantworten(a, m: qm.Meldung, an: bool) -> None:
+    if await a.aendern(qm.beantworten, m.id, an):
+        a.panel_zu()
 
 
 def _aushang(a, alle, d) -> None:
@@ -303,6 +350,7 @@ async def meldung_panel(a, m: qm.Meldung) -> None:
                 knopf("Verwerfen", verwerfen, "leise", "close", "Spaß, doppelt oder schon erledigt")
         if m.fm:
             ui.label(f"An FM weitergeleitet am {_datum(m.fm)}").classes("m-zweite").style("margin-top:6px")
+        _beantwortet_block(a, m)                          # 3.0: Haken „beantwortet“ und Ampel
         st = qm.stand(m)                                 # 1.86: Stand und Rückmeldung an die meldende Person
         ui.label("Rückmeldung").classes("m-abschnitt")
         ui.label(f"Stand: {qm.STAND_TEXT[st]}" + (f" · zuletzt zurückgemeldet: {qm.STAND_TEXT.get(m.rueckmeldung.split('|')[0], '')}"

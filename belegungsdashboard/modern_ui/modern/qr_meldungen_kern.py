@@ -118,6 +118,7 @@ SPALTEN = {
     "zimmer": ("zimmer", "raum", "room", "zimmernummer"),
     "code": ("code", "prüfcode", "pruefcode"),
     "kontakt": ("rückmeldung", "rueckmeldung", "e-mail für", "email für", "mail für", "kontakt"),   # 1.86
+    "erneut": ("schon einmal", "schon gemeldet", "bereits gemeldet", "erneut", "wiederholt", "zum wiederholten"),  # 3.0
     "dringlichkeit": ("wie dringend", "dringlichkeit", "dringend", "eilig", "urgency", "priorität", "prioritaet"),
     "art": ("art", "kategorie", "was ist", "worum", "thema", "category", "type", "betroffen"),
     "text": ("beschreib", "was ist passiert", "nachricht", "hinweis", "bemerk", "details", "kommentar", "description",
@@ -145,6 +146,10 @@ class Meldung:
     nr: int = 0                  # 1.86: laufende Nummer (fest, je Standort fortlaufend)
     kontakt: str = ""            # 1.86: freiwillige E-Mail-Adresse für eine Rückmeldung
     rueckmeldung: str = ""       # 1.86: zuletzt zurückgemeldet „Stufe|ISO-Datum“
+    beantwortet: str = ""        # 3.0: Haken „beantwortet“ am (ISO-Datum) – die Ampel bleibt stehen
+    wiederholt: int = 0          # 3.0: erneut gemeldet – Nummer der früheren Meldung (gleiches Zimmer, gleiche Sache)
+    seit: str = ""               # 3.0: Beginn für die Ampel (bei Wiederholung: Eingang der ersten Meldung)
+    erneut: str = ""             # 3.0: Antwort auf „Schon einmal gemeldet?“ im Formular (wie eingegeben)
 
     @property
     def nr_text(self) -> str:
@@ -386,7 +391,7 @@ def spalten_finden(kopf: list) -> dict[str, int]:
                 erg[feld] = i
     fest = set(erg.values()) | {i for i, t in enumerate(k) if t in ("e-mail", "email", "name", "zeitpunkt der letzten änderung",
                                                                      "last modified time")}
-    for feld in ("kontakt", "zimmer", "code", "dringlichkeit", "text", "art"):
+    for feld in ("kontakt", "erneut", "zimmer", "code", "dringlichkeit", "text", "art"):
         for i, t in enumerate(k):
             if i in fest or i in erg.values():
                 continue
@@ -425,6 +430,7 @@ class Roh:
     code: str = ""
     dringlichkeit: str = ""      # 1.81
     kontakt: str = ""            # 1.86
+    erneut: str = ""             # 3.0
 
 
 @dataclass
@@ -476,7 +482,7 @@ def lesen_xlsx(pfad: Path) -> Ergebnis:
         erg.zeilen.append(Roh(f"{rid}|{_zeit(wert(z, 'start'))}", zeit, str(wert(z, "zimmer") or "").strip(),
                               str(wert(z, "art") or "").strip(), str(wert(z, "text") or "").strip(),
                               str(wert(z, "code") or "").strip(), str(wert(z, "dringlichkeit") or "").strip(),
-                              str(wert(z, "kontakt") or "").strip()))
+                              str(wert(z, "kontakt") or "").strip(), str(wert(z, "erneut") or "").strip()))
     return erg
 
 
@@ -544,13 +550,17 @@ def zusammenfuehren(d: dict, zeilen: list[Roh], aus_text, codes: dict[str, str] 
         m = Meldung(r.id, r.zeit, r.zimmer_text[:60], zid, r.art_text[:80], r.text[:1000],
                     art_aus(r.art_text, r.text), hinweis=hinweis, code=code_norm(r.code)[:12], etikett=etikett,
                     dringlichkeit=_auswahl(getattr(r, "dringlichkeit", ""))[:80],
-                    kontakt=kontakt_norm(getattr(r, "kontakt", "")))
+                    kontakt=kontakt_norm(getattr(r, "kontakt", "")), erneut=_auswahl(getattr(r, "erneut", ""))[:40])
         neu.append(m)
     if neu:
         d.setdefault("meldungen", []).extend(asdict(m) for m in neu)
     nummerieren(d.get("meldungen") or [])
     for m in neu:
         m.nr = next((x.get("nr", 0) for x in d["meldungen"] if x.get("id") == m.id), 0)
+    wiederholungen_markieren(d.get("meldungen") or [], [m.id for m in neu])          # 3.0
+    for m in neu:
+        x = next(x for x in d["meldungen"] if x.get("id") == m.id)
+        m.wiederholt, m.seit, m.hinweis = x.get("wiederholt", 0), x.get("seit", ""), x.get("hinweis", "")
     return neu
 
 
@@ -720,6 +730,122 @@ def verwerfen(mid: str, heute: date | None = None) -> str:
 
 
 # ---- 1.86: Bearbeitungsstand und Rückmeldung an die meldende Person ----------------------------------------------
+
+# ---- 3.0: Ampel nach Alter, „beantwortet“, erneut gemeldet ----------------------------------------------------------
+
+AMPEL_ORANGE_TAGE = 3                  # ab 3 Tagen ohne Antwort orange
+AMPEL_ROT_ARBEITSTAGE = 5              # nach einer Arbeitswoche (5 Arbeitstage) ohne Antwort rot
+WIEDERHOLUNG_TAGE = 60                 # so weit zurück wird eine frühere Meldung zur selben Sache gesucht
+AMPEL_TEXT = {"gruen": "neu", "orange": "seit 3 Tagen offen", "rot": "über eine Woche offen"}
+JA = ("ja", "yes", "schon", "bereits", "erneut", "mehrmals", "wiederholt")
+
+
+def arbeitstage(von: date, bis: date) -> int:
+    """Arbeitstage (Mo–Fr) nach ``von`` bis einschließlich ``bis``. Rein."""
+    n, d = 0, von
+    while d < bis:
+        d += timedelta(days=1)
+        n += d.weekday() < 5
+    return n
+
+
+def _datum_von(iso: str) -> date | None:
+    try:
+        return datetime.fromisoformat(str(iso)).date()
+    except ValueError:
+        return None
+
+
+def abgeschlossen(m: Meldung, offene: dict | None = None) -> bool:
+    """Keine Ampel mehr: beantwortet (Haken), verworfen, Mangel erledigt oder archiviert."""
+    return bool(m.beantwortet or m.archiviert) or stand(m, offene) in ("verworfen", "erledigt")
+
+
+def ampel(m: Meldung, heute: date | None = None, offene: dict | None = None) -> str:
+    """3.0: "" (abgeschlossen) | gruen | orange (ab 3 Tagen) | rot (ab 5 Arbeitstagen) – solange nicht beantwortet.
+    Bei einer Wiederholung zählt der Eingang der ersten Meldung."""
+    if abgeschlossen(m, offene):
+        return ""
+    heute = heute or date.today()
+    start = _datum_von(m.seit or m.zeit)
+    if start is None:
+        return "gruen"
+    if arbeitstage(start, heute) >= AMPEL_ROT_ARBEITSTAGE:
+        return "rot"
+    return "orange" if (heute - start).days >= AMPEL_ORANGE_TAGE else "gruen"
+
+
+def alter_text(m: Meldung, heute: date | None = None) -> str:
+    start = _datum_von(m.seit or m.zeit)
+    if start is None:
+        return ""
+    t = ((heute or date.today()) - start).days
+    return "heute" if t <= 0 else "1 Tag" if t == 1 else f"{t} Tage"
+
+
+def _gleiche_sache(a: dict, b: dict) -> bool:
+    if a.get("zimmer") and a.get("zimmer") == b.get("zimmer"):
+        return (a.get("art") == b.get("art") or (a.get("art_text") and a.get("art_text") == b.get("art_text")))
+    return False
+
+
+def wiederholungen_markieren(liste: list[dict], neue_ids: list[str]) -> int:
+    """3.0: Neue Meldung zur selben Sache (gleiches Zimmer, gleiche Art) wie eine frühere aus den letzten
+    ``WIEDERHOLUNG_TAGE`` Tagen → „erneut gemeldet“: Verweis auf die frühere Nummer, die Ampel zählt ab deren Eingang.
+    Sagt das Formular „schon gemeldet“, ohne dass eine frühere passt, steht nur der Hinweis da. Gibt die Anzahl zurück."""
+    n = 0
+    for x in liste:
+        if x.get("id") not in neue_ids:
+            continue
+        d = _datum_von(x.get("zeit", ""))
+        frueher = [y for y in liste if y is not x and str(y.get("zeit", "")) < str(x.get("zeit", "")) and _gleiche_sache(x, y)
+                   and d is not None and (_datum_von(y.get("zeit", "")) or d) >= d - timedelta(days=WIEDERHOLUNG_TAGE)]
+        formular = any(w in str(x.get("erneut", "")).lower() for w in JA)
+        if frueher:
+            y = max(frueher, key=lambda y: str(y.get("zeit", "")))
+            x["wiederholt"] = int(y.get("nr") or 0)
+            x["seit"] = y.get("seit") or y.get("zeit", "")
+            zusatz = (f"erneut gemeldet – zuerst Nr. {y.get('nr')} vom {_kurzdatum(x['seit'])}"
+                      + (f", dort am {_kurzdatum(y['beantwortet'])} als beantwortet abgehakt" if y.get("beantwortet") else ""))
+            x["hinweis"] = (x.get("hinweis", "") + " · " if x.get("hinweis") else "") + zusatz
+            n += 1
+        elif formular:
+            x["hinweis"] = (x.get("hinweis", "") + " · " if x.get("hinweis") else "") + \
+                "laut Formular schon einmal gemeldet – frühere Meldung nicht gefunden (anderes Zimmer oder älter)"
+            n += 1
+    return n
+
+
+def _kurzdatum(iso: str) -> str:
+    d = _datum_von(iso)
+    return f"{d:%d.%m.}" if d else str(iso)
+
+
+def beantworten(mid: str, an: bool = True, heute: date | None = None) -> str:
+    """3.0: Haken „beantwortet“ setzen bzw. entfernen – die Ampel bleibt stehen bzw. läuft weiter."""
+    from .kern import _schritt
+
+    heute = heute or date.today()
+
+    def aktion():
+        d = _lesen()
+        x = _finden(d, mid)
+        x["beantwortet"] = heute.isoformat() if an else ""
+        _schreiben(d)
+    _schritt("QR-Meldung beantwortet" if an else "QR-Meldung wieder offen", aktion, [DATEI])
+    return "Als beantwortet abgehakt – die Ampel bleibt stehen" if an else "Wieder offen – die Ampel läuft weiter"
+
+
+def ampel_offen(heute: date | None = None, offene: dict | None = None) -> dict[str, list[Meldung]]:
+    """{"rot": […], "orange": […], "gruen": […]} – alle nicht beantworteten Meldungen nach Ampel."""
+    heute = heute or date.today()
+    offene = mg.offen_je_zimmer() if offene is None else offene
+    erg: dict[str, list[Meldung]] = {"rot": [], "orange": [], "gruen": []}
+    for m in _meldungen():
+        if (f := ampel(m, heute, offene)):
+            erg[f].append(m)
+    return erg
+
 
 STAND_TEXT = {"neu": "eingegangen", "arbeit": "in Bearbeitung", "erledigt": "erledigt", "verworfen": "geprüft – kein Auftrag"}
 
@@ -1036,7 +1162,8 @@ MAIL_KENNUNG = "INNTERNAT-QR"
 EINSTELLUNG_OUTLOOK = "qr_outlook_ordner"          # je PC (Outlook-Profil), z. B. „Internatsdienst/Posteingang/QR-Meldungen“
 MAIL_FELDER = {"id": "id", "zeit": "zeit", "zimmer": "zimmer", "code": "code", "art": "art", "beschreibung": "text",
                "dringlichkeit": "dringlichkeit", "dringend": "dringlichkeit",           # 1.81
-               "kontakt": "kontakt", "e-mail": "kontakt", "email": "kontakt", "rückmeldung": "kontakt"}   # 1.86
+               "kontakt": "kontakt", "e-mail": "kontakt", "email": "kontakt", "rückmeldung": "kontakt",   # 1.86
+               "erneut": "erneut", "schon gemeldet": "erneut"}                                    # 3.0
 
 
 def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime | None = None) -> Roh | None:
@@ -1047,7 +1174,7 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         return None
     if MAIL_KENNUNG not in t.upper() and MAIL_KENNUNG not in str(betreff or "").upper():
         return None
-    schluessel = r"(?:ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend|Kontakt|E-?Mail|Rückmeldung)\s*:"
+    schluessel = r"(?:ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend|Kontakt|E-?Mail|Rückmeldung|Erneut|Schon gemeldet)\s*:"
     if len(re.findall(rf"(?im)^\s*{schluessel}", t)) < 2:      # 1.45: alles in einer Zeile → an den Wörtern trennen
         t = re.sub(rf"\s+(?={schluessel}|ENDE\s*$)", "\n", t, flags=re.I)
     werte: dict[str, str] = {}
@@ -1056,7 +1183,8 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         z = zeile.strip()
         if z.upper() == "ENDE":
             break
-        m = re.match(r"^(ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend|Kontakt|E-?Mail|Rückmeldung)\s*:\s*(.*)$",
+        m = re.match(r"^(ID|Zeit|Zimmer|Code|Art|Beschreibung|Dringlichkeit|Dringend|Kontakt|E-?Mail|Rückmeldung|Erneut|"
+                     r"Schon gemeldet)\s*:\s*(.*)$",
                      z, re.I)
         if m:
             feld = MAIL_FELDER.get(m.group(1).lower(), "kontakt")
@@ -1070,7 +1198,8 @@ def mail_parsen(betreff: str, text: str, eintrag: str = "", empfangen: datetime 
         return None
     zeit = _pa_zeit(werte.get("zeit") or "") or (empfangen or datetime.now()).isoformat(timespec="minutes")
     return Roh(f"pa|{rid}", zeit, werte.get("zimmer", ""), _auswahl(werte.get("art", "")), werte.get("text", ""),
-               werte.get("code", ""), _auswahl(werte.get("dringlichkeit", "")), werte.get("kontakt", ""))
+               werte.get("code", ""), _auswahl(werte.get("dringlichkeit", "")), werte.get("kontakt", ""),
+               _auswahl(werte.get("erneut", "")))
 
 
 def _auswahl(t: str) -> str:

@@ -268,6 +268,7 @@ def zeichnen(a) -> None:
         with a.leiste:
             with ui.element("div").classes("m-xbereich"):
                 segmente(BEREICHE, a.aw_bereich, lambda v: a.setzen(aw_bereich=v, laden=False))
+            box["stand"] = ui.element("div").classes("m-xg-stand-leiste")   # 3.0: Einstellungen in dieser Zeile
             if not _mbu.band_sichtbar(a):   # 2.9: sonst doppelt (steht in der Registerkarte „Prognose“)
                 knopf("Berechnung", lambda: a.setzen(aw_chart="trend" if a.aw_chart == "rechnung" else "rechnung",
                                                      nur_seite=True), "leise", "functions",
@@ -443,7 +444,11 @@ def zeichnen(a) -> None:
             jetzt = "standorte" if parallel else "status" if a.aw_status else "kurve"
             attr(graph_box, data_tab=a.aw_chart, data_ansicht=jetzt, data_anim="1" if a.aw_anim and not a.weniger_bewegung else "0")
             with graph_box:
-                if not praes and oben:               # 0.96: Filter im Menüband – hier nur, was eingestellt ist
+                if not praes and oben and km == "einfach" and "stand" in box:   # 3.0: eine Leiste weniger
+                    box["stand"].clear()
+                    with box["stand"]:
+                        _stand_zeile(a, jetzt)
+                elif not praes and oben:             # 0.96: Filter im Menüband – hier nur, was eingestellt ist
                     with ui.element("div").classes("m-xg-filter m-xg-stand"):
                         _stand_zeile(a, jetzt)
                         with ui.element("div").classes("m-xg-filter-rechts"):

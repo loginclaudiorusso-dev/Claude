@@ -912,7 +912,7 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
             erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
     if "mieter_auto" not in weg and (k := mieter_auto_karte(heute)) is not None:
         erg.insert(len([x for x in erg if x.stufe == "dringend"]), k)
-    if "qr" not in weg and (k := qr_karte()) is not None:          # 1.28: Meldungen per QR-Code
+    if "qr" not in weg and (k := qr_karte(heute)) is not None:          # 1.28: Meldungen per QR-Code
         erg.insert(len([x for x in erg if x.stufe == "dringend"]) if k.stufe == "dringend" else len(erg), k)
     if stand is not None and "allergie" not in weg:
         k = allergie_karte(stand, heute)
@@ -1059,20 +1059,28 @@ def mieter_auto_karte(heute: date) -> Karte | None:
                  zweite=Aktion("mieter_auto", "Zu den Mietern", "mieter"))
 
 
-def qr_karte() -> Karte | None:
-    """1.28: Neue Meldungen per QR-Code – dringend, wenn eine davon eine dringende Mangelart betrifft."""
+def qr_karte(heute: date | None = None) -> Karte | None:
+    """1.28: Neue Meldungen per QR-Code. 3.0: mit Ampel – nicht beantwortete Meldungen ab 3 Tagen orange (bald), nach
+    einer Arbeitswoche rot (dringend); neue mit dringender Art bleiben dringend."""
     from . import qr_meldungen_kern as qm
 
     try:
         ms = qm.neue()
+        amp = qm.ampel_offen(heute)
     except Exception:                          # noqa: BLE001 – Zusatz
         return None
-    if not ms:
+    rot, orange = amp["rot"], amp["orange"]
+    if not ms and not rot and not orange:
         return None
-    return Karte("qr", "dringend" if any(m.dringend for m in ms) else "bald",
-                 f"{len(ms)} neue Meldung{'en' if len(ms) > 1 else ''} per QR-Code",
-                 "; ".join(qm.kurztext(m, kurz) for m in ms[:3]) + (" …" if len(ms) > 3 else "")
-                 + " – prüfen und als Mangel übernehmen",
+    teile = ([f"{len(rot)} über eine Woche unbeantwortet"] if rot else []) + \
+            ([f"{len(orange)} seit 3 Tagen offen"] if orange else []) + \
+            ([f"{len(ms)} neu"] if ms else [])
+    zuerst = (rot or orange or ms)[:3]
+    return Karte("qr", "dringend" if rot or any(m.dringend for m in ms) else "bald",
+                 "QR-Meldungen: " + ", ".join(teile),
+                 "; ".join(f"{m.nr_text} {qm.kurztext(m, kurz)}" + (f" ({qm.alter_text(m, heute)})" if rot or orange else "")
+                           for m in zuerst) + (" …" if len(rot or orange or ms) > 3 else "")
+                 + (" – beantworten oder als Mangel übernehmen" if rot or orange else " – prüfen und als Mangel übernehmen"),
                  zweite=Aktion("qr", "Prüfen", "zimmer/qr"))
 
 
@@ -1190,7 +1198,9 @@ ANLEITUNG = {
             "der Schlüssel ausgegeben wurde. Stimmt INNternat, kommt der Fall auf die Liste „in RIOS ändern“.",
     "allergie": "Allergiker gehören auf die Allergiker-Etage. Zimmer dort zuteilen – oder, wenn es schon stimmt bzw. "
                 "bewusst anders ist, „Passt so“ wählen. Dann verschwindet die Meldung für alle.",
-    "qr": "Gäste haben per QR-Code etwas gemeldet. Prüfen und als Mangel übernehmen oder verwerfen.",
+    "qr": ("Gäste haben per QR-Code etwas gemeldet. Prüfen und als Mangel übernehmen oder verwerfen. Solange eine Meldung "
+           "nicht beantwortet ist: grün, ab 3 Tagen orange, nach einer Arbeitswoche rot – „Als beantwortet abhaken“ "
+           "stoppt die Ampel. Meldet jemand dieselbe Sache erneut, zählt sie ab der ersten Meldung."),
     "eintragen": "Belegungen sind geplant, aber noch nicht im Gebäudeplan eingetragen. Im Gebäudeplan nachtragen.",
     "reinigung": "Diese Zimmer müssen vor dem nächsten Einzug gereinigt werden. Reinigung beauftragen und abhaken.",
     "abreisen": "Heute bzw. bald reisen Personen ab. Schlüssel zurücknehmen, Zimmer zur Reinigung geben.",
