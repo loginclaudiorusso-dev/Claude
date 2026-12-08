@@ -32,7 +32,8 @@ _ART_MUSTER = [("Duschhocker", r"duschhocker"), ("Duschstuhl", r"duschstuhl"), (
                ("Toilettensitzerhöhung", r"toilettensitzerh"), ("Pflegebett", r"pflegebett")]
 ZUSTAENDE = {"verfuegbar": "verfügbar", "ausgegeben": "ausgegeben", "aufbereitung": "in Aufbereitung",
              "defekt": "defekt", "ausgesondert": "ausgesondert"}
-GRUPPEN = ["Internat", "Pendler", "Mitarbeitende", "Gäste/Extern"]
+GRUPPEN = ["Internat", "Pendler", "Mitarbeitende", "Gäste/Extern", "Kurs (Arbeitsplatz)"]   # 3.4: Arbeitsplatz im Kurs
+KURS = "Kurs (Arbeitsplatz)"
 PRUEF_VORLAUF = 30          # Tage: Prüfung „bald fällig“
 
 
@@ -60,6 +61,8 @@ class Geraet:
     art: str
     bezeichnung: str = ""
     ort: str = ""             # Lagerort
+    haus: str = ""            # 3.4: Standort (Arbeitsplatz-Hilfsmittel in Schulungsräumen)
+    raum: str = ""
     zustand: str = "verfuegbar"
     pruef_bis: str = ""       # ISO: nächste Prüfung
     notiz: str = ""
@@ -172,7 +175,9 @@ def laden() -> dict:
          "geraete": [x for x in (roh.get("geraete") or []) if isinstance(x, dict)],
          "ausgaben": [x for x in (roh.get("ausgaben") or []) if isinstance(x, dict)],
          "anfragen": [x for x in (roh.get("anfragen") or []) if isinstance(x, dict)],
-         "namen": {str(k): str(v) for k, v in (roh.get("namen") or {}).items() if v}}   # 2.1: Rohname → einheitliche Art
+         "namen": {str(k): str(v) for k, v in (roh.get("namen") or {}).items() if v},   # 2.1: Rohname → einheitliche Art
+         "handy": dict(roh.get("handy") or {}),                                       # 3.4: Formular-Link, Geheimwert
+         "buchungen": [x for x in (roh.get("buchungen") or []) if isinstance(x, dict)]}  # 3.4: Handy-Buchungen
     _umwandeln(d)
     return d
 
@@ -321,8 +326,8 @@ def geraet_anlegen(art: str, bezeichnung: str = "", ort: str = "", pruef_bis: da
         d = laden()
         n = _naechste_nr(d)
         for i in range(int(anzahl)):
-            g = Geraet(uuid.uuid4().hex[:10], _nr(n + i), art, _text(bezeichnung), _text(ort), "verfuegbar",
-                       _iso(pruef_bis), (notiz or "").strip(), _iso(heute or date.today()))
+            g = Geraet(uuid.uuid4().hex[:10], _nr(n + i), art, _text(bezeichnung), _text(ort), zustand="verfuegbar",
+                       pruef_bis=_iso(pruef_bis), notiz=(notiz or "").strip(), angelegt=_iso(heute or date.today()))
             d["geraete"].append(asdict(g))
             nrs.append(g.nr)
         _speichern(d)
@@ -700,10 +705,33 @@ SPALTEN = {   # Kopfzeilen-Wörter → Feld (erste passende Spalte gewinnt; Reih
     "bezeichnung": ("modell", "typ", "hersteller", "fabrikat"),
     "anzahl": ("anzahl", "menge", "stück", "stueck", "stk", "bestand"),
     "nr": ("inventarnummer", "inventar-nr", "inventarnr", "inv.-nr", "inv-nr", "inv nr", "inv.nr", "nummer", "nr"),
-    "ort": ("lagerort", "lager", "standort", "ort", "raum", "zimmer"),
+    "ort": ("lagerort", "lager", "standort", "ort", "zimmer"),
+    "haus": ("haus", "gebäude", "gebaeude"),                      # 3.4
+    "raum": ("raum",),                                            # 3.4 („Raum“ allein ist der Raum, nicht der Lagerort)
+    "benutzer": ("benutzer", "ausgegeben an", "nutzer", "person"),  # 3.4: steht bei jemandem → laufende Ausgabe
+    "zustand": ("zustand",),                                      # 3.4: in Ordnung / Mängel / defekt
     "pruef": ("prüfung", "pruefung", "prüfdatum", "geprüft", "wartung", "tüv", "tuev"),
-    "notiz": ("bemerkung", "notiz", "hinweis", "zustand", "kommentar"),
+    "notiz": ("bemerkung", "notiz", "hinweis", "kommentar"),
 }
+_ZUSTAND_DEFEKT = re.compile(r"^\s*(-|mängel|maengel|defekt|kaputt|schlecht)", re.I)
+_ZUSTAND_OK = re.compile(r"^\s*(\+|ok|gut|in ordnung|nicht geprüft|neu)\s*$", re.I)
+_KEIN_BENUTZER = re.compile(r"raum|zubehör|ausstattung|nutzung|frei|leer|lager|platz", re.I)
+
+
+def zustand_aus(text: str) -> tuple[str, str]:
+    """3.4: Zustand aus der Liste → (Zustand, Zusatz für die Notiz). „Mängel“/„-“ → defekt; sonst verfügbar."""
+    t = (text or "").strip()
+    if not t or _ZUSTAND_OK.match(t):
+        return "verfuegbar", ""
+    if _ZUSTAND_DEFEKT.match(t):
+        return "defekt", f"Zustand laut Liste: {t}"
+    return "verfuegbar", f"Zustand laut Liste: {t}"
+
+
+def benutzer_aus(text: str) -> str:
+    """3.4: Steht das Gerät bei einer Person? „Raumausstattung“, „freier Platz“ … sind keine Personen."""
+    t = " ".join((text or "").split())
+    return "" if not t or _KEIN_BENUTZER.search(t) else t
 
 
 def _zellen_text(v) -> str:
@@ -783,8 +811,11 @@ def liste_lesen(pfad) -> dict:
         if pr is None and re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{2,4}", f("pruef")):
             t, m, j = f("pruef").split(".")
             pr = date(int(j) + (2000 if len(j) == 2 else 0), int(m), int(t))
+        haus, raum = f("haus"), f("raum")
+        ort = f("ort") or " · ".join(x for x in ((f"Haus {haus}" if haus else ""), (f"Raum {raum}" if raum else "")) if x)
         erg.append({"art": art, "bezeichnung": f("bezeichnung"), "anzahl": max(0, min(anzahl, 500)), "nr": f("nr"),
-                    "ort": f("ort"), "pruef": pr.isoformat() if pr else "", "notiz": f("notiz")})
+                    "ort": ort, "pruef": pr.isoformat() if pr else "", "notiz": f("notiz"),
+                    "haus": haus, "raum": raum, "benutzer": f("benutzer"), "zustand": f("zustand")})
     return {"spalten": {feld: kopf[i] for feld, i in spalten.items()}, "zeilen": erg}
 
 
@@ -799,9 +830,12 @@ def liste_vorschau(zeilen: list[dict], d: dict | None = None) -> list[dict]:
     return sorted(je.values(), key=lambda e: (bool(e["vorschlag"]), e["roh"].lower()))
 
 
-def liste_einlesen(zeilen: list[dict], zuordnung: dict[str, str], heute: date | None = None) -> str:
+def liste_einlesen(zeilen: list[dict], zuordnung: dict[str, str], heute: date | None = None,
+                   ausgaben_uebernehmen: bool = True, gruppe: str = KURS) -> str:
     """Geräte aus der Liste anlegen. ``zuordnung``: Rohname → einheitliche Art (wird gemerkt). Zeilen mit
-    Inventarnummer, die es schon gibt, werden aktualisiert statt doppelt angelegt."""
+    Inventarnummer, die es schon gibt, werden aktualisiert statt doppelt angelegt. 3.4: Haus/Raum und Zustand werden
+    übernommen; steht ein Gerät bei einer Person (Spalte „Benutzer“), wird es als ausgegeben eingetragen
+    (``ausgaben_uebernehmen``) – sonst stünden Geräte am Arbeitsplatz als „verfügbar“ in der Liste."""
     heute = heute or date.today()
     fehlt = sorted({z["art"] for z in zeilen if not _text(zuordnung.get(z["art"], ""))})
     if fehlt:
@@ -818,23 +852,41 @@ def liste_einlesen(zeilen: list[dict], zuordnung: dict[str, str], heute: date | 
         n = _naechste_nr(d)
         for z in zeilen:
             art = _text(zuordnung[z["art"]])
+            zst, zusatz = zustand_aus(z.get("zustand", ""))
+            notiz = "; ".join(x for x in ((z.get("notiz") or "").strip(), zusatz) if x)
             felder = {"art": art, "bezeichnung": _text(z.get("bezeichnung", "")), "ort": _text(z.get("ort", "")),
-                      "pruef_bis": z.get("pruef", ""), "notiz": (z.get("notiz") or "").strip()}
+                      "pruef_bis": z.get("pruef", ""), "notiz": notiz, "haus": _text(z.get("haus", "")),
+                      "raum": _text(z.get("raum", ""))}
+            wer = benutzer_aus(z.get("benutzer", "")) if ausgaben_uebernehmen else ""
+
+            def ausgabe(x, art=art, wer=wer, z=z):
+                if not wer or any(a.get("geraet") == x["id"] and not a.get("zurueck") for a in d["ausgaben"]):
+                    return
+                d["ausgaben"].append(asdict(Ausgabe(uuid.uuid4().hex[:10], art, wer, "", heute.isoformat(), "", "",
+                                                    "aus der Inventarliste" + (f" · {x['ort']}" if x.get("ort") else ""),
+                                                    x["id"], gruppe or KURS)))
+                info["aus"] = info.get("aus", 0) + 1
             if z.get("nr") and z["nr"] in je_nr:
                 x = je_nr[z["nr"]]
                 x.update({k: v for k, v in felder.items() if v})
+                if zst == "defekt":
+                    x["zustand"] = "defekt"
+                ausgabe(x)
                 akt += 1
                 continue
             for _i in range(max(1, int(z.get("anzahl") or 1)) if not z.get("nr") else 1):
                 nr = z["nr"] if z.get("nr") else _nr(n)
                 if not z.get("nr"):
                     n += 1
-                g = Geraet(uuid.uuid4().hex[:10], nr, art, felder["bezeichnung"], felder["ort"], "verfuegbar",
-                           felder["pruef_bis"], felder["notiz"] or "aus der Inventarliste", heute.isoformat())
+                g = Geraet(uuid.uuid4().hex[:10], nr, art, felder["bezeichnung"], felder["ort"], haus=felder["haus"],
+                           raum=felder["raum"], zustand=zst, pruef_bis=felder["pruef_bis"],
+                           notiz=felder["notiz"] or "aus der Inventarliste", angelegt=heute.isoformat())
                 d["geraete"].append(asdict(g))
                 je_nr[nr] = d["geraete"][-1]
+                ausgabe(d["geraete"][-1])
                 neu += 1
         info.update(neu=neu, akt=akt)
         _speichern(d)
     _schritt("Inventarliste eingelesen", aktion)
-    return f"Inventarliste eingelesen: {info['neu']} Geräte neu" + (f", {info['akt']} aktualisiert" if info["akt"] else "")
+    return (f"Inventarliste eingelesen: {info['neu']} Geräte neu" + (f", {info['akt']} aktualisiert" if info["akt"] else "")
+            + (f", {info['aus']} am Arbeitsplatz ausgegeben" if info.get("aus") else ""))

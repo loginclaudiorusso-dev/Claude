@@ -10,7 +10,8 @@ from nicegui import run, ui
 from . import hilfsmittel_kern as hk
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
-ANSICHTEN = {"uebersicht": "Start", "geraete": "Geräte", "ausgaben": "Ausgaben", "bedarf": "Bedarf & Reservierungen"}
+ANSICHTEN = {"uebersicht": "Start", "geraete": "Geräte", "ausgaben": "Ausgaben", "bedarf": "Bedarf & Reservierungen",
+             "handy": "Handy & Etiketten"}                     # 3.4
 PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
 FARBE = {"verfuegbar": "ok", "ausgegeben": "blau", "aufbereitung": "warn", "defekt": "krit", "ausgesondert": ""}
 
@@ -34,14 +35,23 @@ def _kurz(z: str) -> str:
 
 
 def _namen() -> list[str]:
-    """Namen aus der Anreiseliste (alle – auch Pendler) als Vorschläge; freie Eingabe bleibt möglich."""
+    """Namen aus der Anreiseliste (alle – auch Pendler) und – 3.4 – der Teilnehmerliste als Vorschläge; freie Eingabe
+    bleibt möglich."""
+    namen: set[str] = set()
     try:
         from belegung import anreiseliste
 
         personen, _ = anreiseliste.laden()
-        return sorted({p.name for p in personen if p.name}, key=str.lower)
+        namen |= {p.name for p in personen if p.name}
     except Exception:                                     # noqa: BLE001 – Vorschläge sind Komfort
-        return []
+        pass
+    try:
+        from . import teilnehmer_kern as tk
+
+        namen |= {p.name for p in tk.personen() if p.name}
+    except Exception:                                     # noqa: BLE001
+        pass
+    return sorted(namen, key=str.lower)
 
 
 # ---- Seite ----------------------------------------------------------------------------------------------------------
@@ -52,8 +62,12 @@ def daten(a) -> None:
         inv = hk.im_inventar()                          # 1.97: in INNternat auf Zimmer verteilte Hilfsmittel (nur lesen)
     except Exception:                                   # noqa: BLE001 – Inventar ist Zusatz
         inv = []
+    from . import hilfsmittel_handy as hh
+    from . import teilnehmer_kern as tk
+
     a.daten = {"d": d, "kz": hk.kennzahlen(a.heute, d), "verf": hk.verfuegbar(d),
-               "bedarf": hk.bedarf(a.stand, a.heute, 14, d=d) if a.stand is not None else [], "inventar": inv}
+               "bedarf": hk.bedarf(a.stand, a.heute, 14, d=d) if a.stand is not None else [], "inventar": inv,
+               "pruefen": hh.zu_pruefen(d), "tn": tk.laden()}                     # 3.4
 
 
 def zeichnen(a) -> None:
@@ -73,8 +87,8 @@ def zeichnen(a) -> None:
         elif ansicht == "bedarf":
             knopf("Neue Reservierung", lambda: anfrage_panel(a), "primaer", "event_available")
     with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
-        {"uebersicht": _uebersicht, "geraete": _geraete, "ausgaben": _ausgaben, "bedarf": _bedarf}.get(
-            ansicht, _uebersicht)(a)
+        {"uebersicht": _uebersicht, "geraete": _geraete, "ausgaben": _ausgaben, "bedarf": _bedarf,
+         "handy": _handy}.get(ansicht, _uebersicht)(a)
 
 
 def _uebersicht(a) -> None:
@@ -91,6 +105,12 @@ def _uebersicht(a) -> None:
         with ui.element("div"):
             ui.label("Zu tun").classes("m-abschnitt")
             leer_ = True
+            for b in a.daten.get("pruefen", [])[:8]:            # 3.4: Handy-Buchungen, die jemand klären muss
+                leer_ = False
+                _zeile(a, f"Handy: {b.get('nr')} {b.get('art', '')} – {b.get('grund')}",
+                       f"{_zeit_text(b.get('zeit'))} · {b.get('wer') or 'Handy'} · {hh_aktion(b)}"
+                       + (f" · „{b.get('person')}“" if b.get("person") else "") + f" · {b.get('text')}", "warn",
+                       "Geklärt", lambda b=b: a.aendern_leicht(_hh().erledigen, b["id"], a.heute))
             for x in hk.ueberfaellig(a.heute, d):
                 leer_ = False
                 _zeile(a, f"Überfällig: {x.art} bei {x.name}", f"zurück bis {_d(x.bis)}" + (
@@ -147,6 +167,25 @@ def _uebersicht(a) -> None:
                          "„Geräte“.").classes("m-zweite").style("white-space:normal")
             if not any(b or x for b, x, _v in a.daten["verf"].values()) and not in_zimmern:
                 leer("Noch keine Geräte – unter „Geräte“ → „Neues Gerät“ anlegen.")
+
+
+def _hh():
+    from . import hilfsmittel_handy as hh
+
+    return hh
+
+
+def hh_aktion(b: dict) -> str:
+    return _hh().AKTIONEN.get(b.get("aktion", ""), b.get("aktion_text") or "?")
+
+
+def _zeit_text(iso: str | None) -> str:
+    try:
+        from datetime import datetime
+
+        return f"{datetime.fromisoformat(str(iso)):%d.%m. %H:%M}"
+    except (TypeError, ValueError):
+        return str(iso or "")
 
 
 def _zeile(a, titel: str, zweite: str, farbe: str, knopf_text: str, aktion) -> None:
@@ -208,7 +247,7 @@ def _geraete(a) -> None:
         if not zeigen:
             leer("Kein Gerät passt zum Filter.")
             return
-        sp = "90px minmax(130px,1fr) minmax(130px,1fr) 120px 130px minmax(140px,1fr) 110px"
+        sp = "90px minmax(130px,1fr) minmax(120px,1fr) minmax(150px,170px) 130px minmax(140px,1fr) 110px"
         with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
             for x in ("Nr.", "Art", "Bezeichnung", "Lagerort", "Zustand", "bei", "Prüfung"):
                 ui.label(x)
@@ -580,6 +619,8 @@ async def import_panel(a, dateien) -> None:
     vorschau = hk.liste_vorschau(liste["zeilen"], d)
     bekannt = list(dict.fromkeys(list(hk.arten_im_einsatz(d)) + hk.ARTEN + [e["vorschlag"] for e in vorschau if e["vorschlag"]]))
     gesamt = sum(z["anzahl"] if not z["nr"] else 1 for z in liste["zeilen"])
+    bei_person = sum(1 for z in liste["zeilen"] if hk.benutzer_aus(z.get("benutzer", "")))       # 3.4
+    opt = {"aus": bei_person > 0}
 
     def bauen():
         sp = ", ".join(f"{k} = „{v}“" for k, v in liste["spalten"].items())
@@ -600,9 +641,15 @@ async def import_panel(a, dateien) -> None:
                 felder[e["roh"]] = ui.select(bekannt, value=e["vorschlag"] or None, new_value_mode="add-unique",
                                              with_input=True, label="Bezeichnung").classes("m-feld").props(PROP)
 
+        if bei_person:                              # 3.4: Spalte „Benutzer“ – Geräte stehen am Arbeitsplatz
+            ui.switch(f"{bei_person} Geräte stehen laut Liste bei einer Person – als ausgegeben übernehmen",
+                      value=True, on_change=lambda e: opt.update(aus=bool(e.value))).props("dense color=primary")
+            ui.label("„Raumausstattung“, „freier Platz“ u. Ä. zählen nicht als Person. Haus, Raum und Zustand werden "
+                     "übernommen („Mängel“ → defekt).").classes("m-zweite").style("white-space:normal")
+
         async def los():
             zuord = {roh: (f.value or "") for roh, f in felder.items()}
-            if await a.aendern_leicht(hk.liste_einlesen, liste["zeilen"], zuord, a.heute):
+            if await a.aendern_leicht(hk.liste_einlesen, liste["zeilen"], zuord, a.heute, opt["aus"]):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             knopf(f"{gesamt} Geräte einlesen", los, "primaer", "upload")
@@ -646,3 +693,129 @@ async def namen_panel(a) -> None:
         knopf("Zusammenführen", los, "primaer", "merge_type")
 
     a.panel("Namen vereinheitlichen", bauen)
+
+
+# ---- 3.4: Handy & Etiketten ------------------------------------------------------------------------------------------
+
+def _handy(a) -> None:
+    """Per Handy buchen: Formular einrichten, Antworten einlesen, Etiketten drucken, Teilnehmerliste, Buchungen."""
+    from . import hilfsmittel_handy as hh
+    from . import teilnehmer_kern as tk
+
+    d = a.daten["d"]
+    ui.label("Hilfsmittel per Handy buchen: Am Gerät klebt ein QR-Etikett. Die Handykamera öffnet ein Microsoft-"
+             "Formular mit schon eingetragenem Gerät – Ausgabe, Rückgabe, Defekt oder Raumwechsel auswählen, absenden. "
+             "INNternat liest die Antworten alle paar Minuten ein und bucht sie. Was nicht eindeutig ist, steht unter "
+             "„Start“ → „Zu tun“.").classes("m-ptext").style("white-space:normal;max-width:900px")
+
+    ui.label("1 · Formular in Microsoft Forms anlegen").classes("m-abschnitt")
+    with ui.element("div").classes("m-zweite").style("white-space:normal;max-width:900px;margin:0 0 6px"):
+        for i, t in enumerate(("Neues Formular „Hilfsmittel“. Einstellungen: „Nur Personen in meiner Organisation können antworten“ "
+                  "und „Namen erfassen“ – dann steht fest, wer gebucht hat.",
+                  "Diese Fragen anlegen (die Wörter „Gerät“, „Code“, „Was möchtest du tun“, „Name“, „Raum“, „Notiz“ "
+                  "sollten in den Fragen vorkommen):",
+                  "„…“ → „Vorausgefüllte URL abrufen“: bei „Gerät“ NR und bei „Code“ CODE eintragen, „Vorausgefüllte URL "
+                  "abrufen“, Link kopieren und unten einfügen.",
+                  "„Antworten“ → „In Excel öffnen“: die Excel-Datei liegt in OneDrive. Mit OneDrive auf einem PC "
+                  "synchronisieren und ihren Pfad in Schritt 2 eintragen."), 1):
+            ui.label(f"{i}. {t}").style("margin:2px 0")
+    sp = "minmax(200px,1fr) minmax(220px,1.4fr)"
+    with ui.element("div").style("max-width:820px;margin-bottom:8px"):
+        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+            ui.label("Frage")
+            ui.label("Art")
+        for frage, art in hh.FRAGEN:
+            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+                ui.label(frage).classes("m-name")
+                ui.label(art).classes("m-zweite")
+    feld = ui.input("Vorausgefüllter Formular-Link (mit NR und CODE)", value=hh.link(d)).classes("m-feld").props(
+        "dense outlined dark clearable").style("max-width:820px;width:100%")
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Link speichern", lambda: a.aendern_leicht(hh.link_setzen, feld.value or ""), "primaer", "save")
+
+    ui.label("2 · Antworten einlesen (reicht auf einem PC)").classes("m-abschnitt")
+    pfad = ui.input("Pfad der Antwort-Excel-Datei auf diesem PC (OneDrive)", value=hh.antwortdatei()).classes(
+        "m-feld").props("dense outlined dark clearable").style("max-width:820px;width:100%")
+    stand = ui.label(hh.stand_text()).classes("m-zweite")
+
+    async def jetzt():
+        n, fehler = await run.io_bound(hh.einlesen, None, True, a.heute)
+        stand.set_text(hh.stand_text())
+        a.toast(fehler or (f"{n} neue Handy-Buchung(en)" if n else "Keine neuen Antworten"), fehler=bool(fehler))
+        if n:
+            await a.setzen(nur_seite=True)
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Pfad speichern", lambda: a.aendern_leicht(hh.antwortdatei_setzen, pfad.value or ""), "", "save")
+        knopf("Jetzt einlesen", jetzt, "leise", "sync")
+
+    ui.label("3 · Etiketten drucken").classes("m-abschnitt")
+    gs = [g for g in hk.geraete(d) if g.im_dienst]
+    wahl = {"probe": "Probe: 1 Etikett (erst mit dem Handy testen)", "alle": f"Alle Geräte ({len(gs)})"}
+    for h in sorted({g.haus for g in gs if g.haus}, key=lambda x: x.zfill(4)):
+        wahl[f"h:{h}"] = f"Haus {h} ({sum(1 for g in gs if g.haus == h)})"
+    for art in sorted({g.art for g in gs}):
+        wahl[f"a:{art}"] = f"{art} ({sum(1 for g in gs if g.art == art)})"
+    was = ui.select(wahl, value="probe", label="Welche Geräte").classes("m-feld").props(PROP).style("max-width:420px")
+    ui.label("Bogen A4 mit 24 Etiketten 70 × 37 mm (3 × 8, randlos). Für Stühle und Tische wetterfeste Folien-"
+             "Etiketten nehmen; Sitzbälle lieber als Menge führen statt bekleben.").classes("m-zweite").style(
+        "white-space:normal;max-width:820px")
+
+    async def drucken():
+        v = was.value or "probe"
+        auswahl = (gs[:1] if v == "probe" else gs if v == "alle" else
+                   [g for g in gs if g.haus == v[2:]] if v.startswith("h:") else [g for g in gs if g.art == v[2:]])
+        auswahl = sorted(auswahl, key=lambda g: (g.haus.zfill(4), g.raum, g.art, g.nr))
+        try:
+            html = await run.io_bound(hh.etiketten_html, hh.link(), auswahl)
+        except ValueError as exc:
+            a.toast(str(exc), fehler=True)
+            return
+        from .seiten import html_drucken
+
+        html_drucken(a, html, "Hilfsmittel-Etiketten")
+    knopf("Etiketten drucken", drucken, "primaer", "print")
+
+    ui.label("4 · Teilnehmerliste (z. B. aus den Cubes)").classes("m-abschnitt")
+    tn = a.daten.get("tn") or {}
+    n = len(tn.get("personen") or [])
+    ui.label(f"{n} Personen, eingelesen am {_d(tn.get('stand'))}" + (f" aus „{tn['quelle']}“" if tn.get("quelle") else "")
+             if n else "Noch keine Teilnehmerliste – ohne sie wird der Name so gebucht, wie er eingetippt wurde."
+             ).classes("m-name" if n else "m-zweite")
+    ui.label("Die Excel-Datei braucht eine Kopfzeile mit „Name“ (oder „Nachname“/„Vorname“), dazu am besten „TN-Nr.“, "
+             "„Maßnahme“, „Beginn“ und „Ende“. Übernommen werden nur diese Spalten; Personen, deren Maßnahme länger "
+             f"als {tk.AUFBEWAHREN_TAGE // 30} Monate vorbei ist, fallen heraus. Bei einer Ausgabe per Handy sucht "
+             "INNternat den Namen oder die TN-Nummer hier (auch Internatsgäste aus der Anreiseliste) und trägt das "
+             "Maßnahmeende als Rückgabe ein.").classes("m-zweite").style("white-space:normal;max-width:900px")
+    from .seite_daten import _hochladen
+
+    async def tn_einlesen(dateien):
+        if dateien:
+            await a.aendern_leicht(tk.einlesen, str(dateien[0][0]), dateien[0][1], a.heute)
+    _hochladen(a, "Teilnehmerliste einlesen", ".xlsx,.xlsm,.csv", tn_einlesen, False, "")
+
+    ui.label("Letzte Handy-Buchungen").classes("m-abschnitt")
+    bs = hh.buchungen(d)[:40]
+    if not bs:
+        leer("Noch keine Buchungen per Handy.")
+        return
+    sp2 = "110px 110px 120px minmax(200px,2fr) minmax(120px,1fr) 150px"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp2}"):
+        for t in ("Zeit", "Gerät", "Aktion", "Ergebnis", "von", "Status"):
+            ui.label(t)
+    for b in bs:
+        offen = b.get("status") == "pruefen" and not b.get("erledigt")
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp2};align-items:center"):
+            ui.label(_zeit_text(b.get("zeit"))).classes("m-mono")
+            ui.label(f"{b.get('nr')}").classes("m-mono")
+            ui.label(hh_aktion(b))
+            with ui.element("div"):
+                ui.label((b.get("art", "") + " " + (b.get("text") or "")).strip()).classes("m-name")
+                if b.get("grund"):
+                    ui.label(b["grund"] + (f" – eingegeben: „{b['person']}“" if b.get("person") else "")).classes(
+                        "m-zweite" + (" m-warn" if offen else ""))
+            ui.label(b.get("wer") or "–").classes("m-zweite")
+            if offen:
+                knopf("Geklärt", lambda b=b: a.aendern_leicht(hh.erledigen, b["id"], a.heute), "", "check")
+            else:
+                ui.label("geklärt" if b.get("erledigt") else "gebucht").classes(
+                    "m-pille " + ("" if b.get("erledigt") else "ok"))

@@ -386,7 +386,9 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                    p("Ausgaben", "a_protokoll", S("hilfsmittel", "ausgaben"),
                                      "Was bei wem ist – zurücknehmen, Beleg drucken"),
                                    p("Bedarf & Reser­vierungen", "a_personen", S("hilfsmittel", "bedarf"),
-                                     "Bedarf laut Anreiseliste und vorgemerkte Hilfsmittel")]),
+                                     "Bedarf laut Anreiseliste und vorgemerkte Hilfsmittel"),
+                                   p("Handy & Etiketten", "a_einlesen", S("hilfsmittel", "handy"),     # 3.4
+                                     "Per Handy buchen: QR-Etiketten, Formular, Antworten, Teilnehmerliste")]),
             Gruppe("Neu", [p("Ausgeben", "a_weiter", A("hm_ausgeben"), "Hilfsmittel an eine Person ausgeben"),
                            p("Neues Gerät", "a_neu_plus", A("hm_geraet_neu"), "Gerät mit Inventarnummer anlegen"),
                            p("Reservieren", "a_monat", A("hm_reservieren"),

@@ -780,6 +780,11 @@ async def takt() -> None:
             ho = await run.io_bound(hk.einlesen)          # 1.51: Bestätigungen der Hausordnung
             if ho and ho[1]:
                 log.warning("Hausordnung: %s", ho[1])
+            from . import hilfsmittel_handy as hh
+
+            hm = await run.io_bound(hh.einlesen)          # 3.4: Hilfsmittel-Buchungen per Handy
+            if hm and hm[1]:
+                log.warning("Hilfsmittel per Handy: %s", hm[1])
             _, fehler = erg
             if fehler:
                 log.warning("QR-Meldungen: %s", fehler)

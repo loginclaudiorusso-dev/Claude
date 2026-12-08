@@ -33,7 +33,7 @@ def test_programme_und_module():
     assert all(not r.modul for k, r in rs.items() if k not in ("hilfsmittel", "gebaeudereinigung"))
     ziele = {z[1:3] for g in rs["hilfsmittel"].gruppen for p in g.punkte for z in [p.ziel] if z[0] == "seite"}
     assert ziele == {("hilfsmittel", "uebersicht"), ("hilfsmittel", "geraete"), ("hilfsmittel", "ausgaben"),
-                     ("hilfsmittel", "bedarf")}
+                     ("hilfsmittel", "bedarf"), ("hilfsmittel", "handy")}                 # 3.4
     assert [p[0] for p in mbu.programme_sichtbar({"operativ"})] == ["", "hilfsmittel", "gebaeudereinigung"]
     assert [p[0] for p in mbu.programme_sichtbar({"strategisch"})] == [""]          # nur Steuerung: kein Knopf
 

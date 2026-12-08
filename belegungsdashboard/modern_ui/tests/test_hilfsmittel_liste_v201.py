@@ -81,5 +81,5 @@ def test_zusammenfuehren_und_csv(ordner):
     c.write_text("Hilfsmittel;Menge;Lager\nToiletten-Stuhl mobil;2;Haus 2\n", encoding="cp1252")
     li = hk.liste_lesen(c)
     assert li["zeilen"] == [{"art": "Toiletten-Stuhl mobil", "bezeichnung": "", "anzahl": 2, "nr": "", "ort": "Haus 2",
-                             "pruef": "", "notiz": ""}]
+                             "pruef": "", "notiz": "", "haus": "", "raum": "", "benutzer": "", "zustand": ""}]  # 3.4
     assert hk.liste_vorschau(li["zeilen"])[0]["vorschlag"] == "Toilettenstuhl"
