@@ -264,6 +264,10 @@ def _geraete(a) -> None:
             z.on("click", lambda g=g: geraet_panel(a, g))
         ui.label(f"{len(zeigen)} von {len(gs)} Geräten").classes("m-zweite").style("margin-top:6px")
     liste()
+    ui.label("Inventarliste aus dem Ordner").classes("m-abschnitt")      # 3.8
+    from .seite_daten import pivot_ordner_zeile
+
+    pivot_ordner_zeile(a)
     _inventar_abschnitt(a)
 
 
@@ -615,47 +619,10 @@ async def import_panel(a, dateien) -> None:
     except Exception as exc:                            # noqa: BLE001 – Datei unlesbar: verständlich melden
         a.toast(f"Liste nicht lesbar: {exc}", fehler=True)
         return
-    d = await run.io_bound(hk.laden)
-    vorschau = hk.liste_vorschau(liste["zeilen"], d)
-    bekannt = list(dict.fromkeys(list(hk.arten_im_einsatz(d)) + hk.ARTEN + [e["vorschlag"] for e in vorschau if e["vorschlag"]]))
-    gesamt = sum(z["anzahl"] if not z["nr"] else 1 for z in liste["zeilen"])
-    bei_person = sum(1 for z in liste["zeilen"] if hk.benutzer_aus(z.get("benutzer", "")))       # 3.4
-    opt = {"aus": bei_person > 0}
+    # 3.8: Namen, Mengen, Nummern, Benutzer werden automatisch bereinigt und mit dem Bestand abgeglichen (nichts doppelt)
+    from . import inventar_abgleich as ia
 
-    def bauen():
-        sp = ", ".join(f"{k} = „{v}“" for k, v in liste["spalten"].items())
-        ui.label(f"{len(liste['zeilen'])} Zeilen, {gesamt} Geräte erkannt. Spalten: {sp}.").classes("m-ptext").style(
-            "white-space:normal")
-        ui.label("Jede Schreibweise bekommt eine einheitliche Bezeichnung – so landet dasselbe Gerät nicht unter "
-                 "verschiedenen Namen. Vorschläge prüfen, offene (oben) bitte wählen oder neu eintippen. Die Zuordnung "
-                 "wird gemerkt.").classes("m-zweite").style("white-space:normal")
-        felder = {}
-        sp2 = "minmax(140px,1fr) 60px minmax(180px,1.2fr)"
-        with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp2}"):
-            for t in ("in der Liste", "Stück", "einheitlich als"):
-                ui.label(t)
-        for e in vorschau:
-            with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp2};align-items:center"):
-                ui.label(e["roh"]).classes("m-name" + ("" if e["vorschlag"] else " m-warn"))
-                ui.label(str(e["anzahl"])).classes("m-mono")
-                felder[e["roh"]] = ui.select(bekannt, value=e["vorschlag"] or None, new_value_mode="add-unique",
-                                             with_input=True, label="Bezeichnung").classes("m-feld").props(PROP)
-
-        if bei_person:                              # 3.4: Spalte „Benutzer“ – Geräte stehen am Arbeitsplatz
-            ui.switch(f"{bei_person} Geräte stehen laut Liste bei einer Person – als ausgegeben übernehmen",
-                      value=True, on_change=lambda e: opt.update(aus=bool(e.value))).props("dense color=primary")
-            ui.label("„Raumausstattung“, „freier Platz“ u. Ä. zählen nicht als Person. Haus, Raum und Zustand werden "
-                     "übernommen („Mängel“ → defekt).").classes("m-zweite").style("white-space:normal")
-
-        async def los():
-            zuord = {roh: (f.value or "") for roh, f in felder.items()}
-            if await a.aendern_leicht(hk.liste_einlesen, liste["zeilen"], zuord, a.heute, opt["aus"]):
-                a.panel_zu()
-        with ui.element("div").classes("m-paktionen"):
-            knopf(f"{gesamt} Geräte einlesen", los, "primaer", "upload")
-            knopf("Abbrechen", a.panel_schliessen, "leise")
-
-    a.panel("Inventarliste einlesen", bauen, breit=True)
+    await a.aendern_leicht(ia.abgleichen, liste["zeilen"], dateien[0][1], a.heute)
 
 
 async def namen_panel(a) -> None:

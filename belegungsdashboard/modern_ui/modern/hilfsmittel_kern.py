@@ -63,6 +63,10 @@ class Geraet:
     ort: str = ""             # Lagerort
     haus: str = ""            # 3.4: Standort (Arbeitsplatz-Hilfsmittel in Schulungsräumen)
     raum: str = ""
+    liste: str = ""           # 3.8: Wiedererkennung in der Inventarliste (ohne Inventarnummer)
+    liste_benutzer: str = ""  # 3.8: Benutzer/Zustand laut letztem Abgleich – geändert wird nur bei Änderung der Liste
+    liste_zustand: str = ""
+    aus_liste: bool = False
     zustand: str = "verfuegbar"
     pruef_bis: str = ""       # ISO: nächste Prüfung
     notiz: str = ""
@@ -701,7 +705,8 @@ def arten_zusammenfuehren(alt: str, neu: str) -> str:
 
 
 SPALTEN = {   # Kopfzeilen-Wörter → Feld (erste passende Spalte gewinnt; Reihenfolge = Vorrang)
-    "art": ("hilfsmittel", "art", "gegenstand", "artikel", "gerät", "geraet", "bezeichnung", "name", "beschreibung"),
+    "art": ("hilfsmittel", "möbel", "moebel", "art", "gegenstand", "artikel", "gerät", "geraet", "bezeichnung", "name",
+            "beschreibung"),
     "bezeichnung": ("modell", "typ", "hersteller", "fabrikat"),
     "anzahl": ("anzahl", "menge", "stück", "stueck", "stk", "bestand"),
     "nr": ("inventarnummer", "inventar-nr", "inventarnr", "inv.-nr", "inv-nr", "inv nr", "inv.nr", "nummer", "nr"),
@@ -711,7 +716,7 @@ SPALTEN = {   # Kopfzeilen-Wörter → Feld (erste passende Spalte gewinnt; Reih
     "benutzer": ("benutzer", "ausgegeben an", "nutzer", "person"),  # 3.4: steht bei jemandem → laufende Ausgabe
     "zustand": ("zustand",),                                      # 3.4: in Ordnung / Mängel / defekt
     "pruef": ("prüfung", "pruefung", "prüfdatum", "geprüft", "wartung", "tüv", "tuev"),
-    "notiz": ("bemerkung", "notiz", "hinweis", "kommentar"),
+    "notiz": ("bemerkung", "anmerkung", "notiz", "hinweis", "kommentar", "sonstiges"),
 }
 _ZUSTAND_DEFEKT = re.compile(r"^\s*(-|mängel|maengel|defekt|kaputt|schlecht)", re.I)
 _ZUSTAND_OK = re.compile(r"^\s*(\+|ok|gut|in ordnung|nicht geprüft|neu)\s*$", re.I)
