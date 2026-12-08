@@ -781,8 +781,11 @@ def _handy(a) -> None:
     ui.label(f"{n} Personen, eingelesen am {_d(tn.get('stand'))}" + (f" aus „{tn['quelle']}“" if tn.get("quelle") else "")
              if n else "Noch keine Teilnehmerliste – ohne sie wird der Name so gebucht, wie er eingetippt wurde."
              ).classes("m-name" if n else "m-zweite")
-    ui.label("Der Pivot aus den Cubes (Zeilenbeschriftungen: Name → Maßnahme → TN-Nr.) wird direkt erkannt; der "
-             "Beginn kommt aus der Kennung am Ende der Maßnahme (z. B. „… 261109“ = 09.11.2026). Eine andere Liste "
+    ui.label("Der Pivot aus den Cubes (Zeilenbeschriftungen: Name → Maßnahme → TN-Nr.) wird direkt erkannt. Beginn "
+             "und Ende stehen in der Datumszeile: erster und letzter Tag mit einer 1 – reicht die 1 bis zur letzten "
+             "Spalte, läuft die Maßnahme noch (das Ende wird beim nächsten Einlesen nachgetragen, auch bei schon "
+             "ausgegebenen Hilfsmitteln). Ohne Datumszeile gilt die Kennung am Ende der Maßnahme als Beginn (z. B. "
+             "„… 261109“ = 09.11.2026). Eine andere Liste "
              "braucht eine Kopfzeile mit „Name“ (oder „Nachname“/„Vorname“), dazu am besten „TN-Nr.“, „Maßnahme“, "
              "„Beginn“ und „Ende“. Übernommen werden nur diese Spalten; Personen, deren Maßnahme länger "
              f"als {tk.AUFBEWAHREN_TAGE // 30} Monate vorbei ist (ohne Ende-Datum: Beginn älter als 2½ Jahre), "

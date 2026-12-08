@@ -160,11 +160,51 @@ def beginn_aus_massnahme(m: str) -> str:
         return ""
 
 
+MONATE = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez"), 1)}
+MONATE.update({"mrz": 3, "maerz": 3, "may": 5, "oct": 10, "dec": 12})
+
+
+def spalten_datum(v) -> tuple[date, date] | None:
+    """3.6: Kopf einer Datumsspalte → (erster, letzter Tag). Tag („01.12.2026“, Excel-Datum/-Zahl) oder Monat
+    („Dez 2026“, „Dezember 2026“, „12/2026“, „2026-12“). Sonst ``None`` (z. B. „Gesamtergebnis“). Rein."""
+    import calendar
+
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 20000 < v < 80000:   # Excel-Seriennummer
+        d = date(1899, 12, 30) + timedelta(days=int(v))
+        return d, d
+    if (d := datum(v)) is not None:
+        return d, d
+    t = falten(_zelle(v))
+    m = re.fullmatch(r"([a-z]+) (\d{4})", t) or re.fullmatch(r"(\d{1,2}) (\d{4})", t)
+    if m:
+        k = m.group(1)
+        mon = int(k) if k.isdigit() else MONATE.get(k[:4] if k[:4] in MONATE else k[:3])
+        jahr = int(m.group(2))
+    elif m := re.fullmatch(r"(\d{4}) (\d{1,2})", t):
+        jahr, mon = int(m.group(1)), int(m.group(2))
+    else:
+        return None
+    if not mon or not 1 <= mon <= 12:
+        return None
+    return date(jahr, mon, 1), date(jahr, mon, calendar.monthrange(jahr, mon)[1])
+
+
+def _belegt(v) -> bool:
+    if v is None or v == "":
+        return False
+    try:
+        return float(str(v).replace(",", ".")) > 0
+    except ValueError:
+        return False
+
+
 def _pivot(roh: list[list]) -> list[Person] | None:
     """3.5: Pivot aus den Cubes in kompakter Form – eine Spalte „Zeilenbeschriftungen“, darunter je Person der Name,
     darunter die Maßnahmen und unter jeder Maßnahme die TN-Nummer. ``None``, wenn die Datei kein solcher Pivot ist.
     Erkannt wird die Ebene an der Folge: Eine Zeile, auf die eine Nummer folgt, ist eine Maßnahme; eine Zeile ohne
-    folgende Nummer ist ein Name. Den Beginn liefert die Kennung am Ende der Maßnahme (JJMMTT bzw. JJMM)."""
+    folgende Nummer ist ein Name. 3.6: Hat der Pivot eine Datumszeile (je Tag oder Monat eine Spalte, 1 = in der
+    Maßnahme), sind Beginn und Ende der erste und letzte Tag mit einer 1. Reicht die 1 bis zur letzten Datumsspalte,
+    läuft die Maßnahme noch (Ende offen). Ohne Datumszeile liefert die Kennung am Ende der Maßnahme den Beginn."""
     spalte = start = None
     for i, z in enumerate(roh[:20]):
         for j, v in enumerate(z):
@@ -175,24 +215,43 @@ def _pivot(roh: list[list]) -> list[Person] | None:
             break
     if spalte is None:
         return None
-    werte = []
+    # Datumszeile: in den Kopfzeilen (bis einschließlich „Zeilenbeschriftungen“) je Spalte ein Datum
+    tage: dict[int, tuple[date, date]] = {}
+    for z in roh[:start]:
+        for j, v in enumerate(z):
+            if j != spalte and (d := spalten_datum(v)) is not None:
+                tage[j] = d
+    zeilen = []                                         # (Text, Zeile)
     for z in roh[start:]:
         t = _zelle(z[spalte] if spalte < len(z) else None)
         if not t:
             continue
         if falten(t) in PIVOT_ENDE:
             break
-        werte.append(t)
+        zeilen.append((t, z))
+    letzte = max(tage) if tage else None
+
+    def zeitraum(*zs) -> tuple[str, str]:
+        for z in zs:                                    # TN-Zeile zuerst, sonst die Maßnahme-Zeile
+            js = [j for j in tage if j < len(z) and _belegt(z[j])]
+            if js:
+                von = tage[min(js, key=lambda j: tage[j][0])][0]
+                ende_j = max(js, key=lambda j: tage[j][1])
+                bis = "" if ende_j == letzte or tage[ende_j][1] >= tage[letzte][1] else tage[ende_j][1].isoformat()
+                return von.isoformat(), bis
+        return "", ""
+
     erg: list[Person] = []
     name = ""
-    for i, t in enumerate(werte):
-        naechste = werte[i + 1] if i + 1 < len(werte) else ""
+    for i, (t, z) in enumerate(zeilen):
+        naechste, nz = zeilen[i + 1] if i + 1 < len(zeilen) else ("", [])
         if _ist_nr(t):
             continue                                    # schon bei der Maßnahme davor verbucht
         if _ist_nr(naechste):                           # Maßnahme mit ihrer TN-Nummer
             if name:
                 tn = "" if naechste.startswith("(") else naechste
-                erg.append(Person(name, tn, t, beginn_aus_massnahme(t), ""))
+                von, bis = zeitraum(nz, z) if tage else ("", "")
+                erg.append(Person(name, tn, t, von or beginn_aus_massnahme(t), bis))
         else:
             name = t
     return erg
@@ -229,12 +288,44 @@ def einlesen(pfad, quelle: str = "", heute: date | None = None) -> str:
     ps = aufbewahren(alle, heute)
     weg = len(alle) - len(ps)
 
+    from . import hilfsmittel_kern as hk
+
+    info = {"bis": 0}
+
     def tun():
         speicher.schreiben(DATEI, {"stand": heute.isoformat(), "quelle": quelle, "personen": [asdict(p) for p in ps]})
-    _schritt("Teilnehmerliste eingelesen", tun, [DATEI])
+        info["bis"] = rueckgabe_nachtragen(ps, heute)
+    _schritt("Teilnehmerliste eingelesen", tun, [DATEI, hk.DATEI])
     n = len({(name_schluessel(p.name), p.tn) for p in ps})
     return (f"Teilnehmerliste eingelesen: {n} Personen" + (f" mit {len(ps)} Maßnahmen" if len(ps) != n else "")
-            + (f" – {weg} lange zurückliegende Maßnahme{'n' if weg != 1 else ''} nicht übernommen" if weg else ""))
+            + (f" – {weg} lange zurückliegende Maßnahme{'n' if weg != 1 else ''} nicht übernommen" if weg else "")
+            + (f" – bei {info['bis']} Hilfsmittel-Ausgabe(n) das Maßnahmeende als Rückgabe eingetragen"
+               if info["bis"] else ""))
+
+
+def rueckgabe_nachtragen(ps: list[Person], heute: date) -> int:
+    """3.6: Offene Hilfsmittel-Ausgaben ohne Rückgabedatum bekommen das Maßnahmeende, sobald die Teilnehmerliste es
+    kennt (bei der Ausgabe lief die Maßnahme noch – die 1 ging bis zur letzten Datumsspalte). Nur bei eindeutigem
+    Namen; die Maßnahme, die zur Ausgabe passt (Beginn vor dem Ausgabetag), zählt."""
+    from . import hilfsmittel_kern as hk
+
+    d = hk.laden()
+    n = 0
+    for a in d["ausgaben"]:
+        if a.get("zurueck") or a.get("bis"):
+            continue
+        k = name_schluessel(a.get("name", ""))
+        aus = _iso_datum(a.get("aus", "")) or heute
+        kand = [p for p in ps if name_schluessel(p.name) == k and (_iso_datum(p.von) or aus) <= aus]
+        if len({p.tn for p in kand}) != 1:
+            continue                                    # unbekannt oder zwei Personen gleichen Namens
+        p = sorted(kand, key=_rang(aus))[0]
+        if p.bis:
+            a["bis"] = p.bis
+            n += 1
+    if n:
+        hk._speichern(d)
+    return n
 
 
 def finden(text: str, heute: date, ps: list[Person] | None = None, weitere: list[Person] | None = None) -> list[Person]:
