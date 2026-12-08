@@ -79,7 +79,7 @@ def test_teilnehmerliste_lesen_aufbewahren_finden(ordner):
     assert [x.name for x in ps][:2] == ["Beispielmann, Jona", "Mustermann, Lea"] and ps[0].bis == "2027-02-26"
     assert ps[1].von == "2026-10-01"
     text = tk.einlesen(p, "tn.xlsx", H)
-    assert "3 Personen" in text and "1 mit lange beendeter Maßnahme" in text
+    assert "3 Personen" in text and "1 lange zurückliegende Maßnahme nicht" in text
     gespeichert = tk.laden()["personen"][0]
     assert set(gespeichert) == {"name", "tn", "massnahme", "von", "bis"}           # nur das Nötige (keine Telefonnr.)
     assert [x.name for x in tk.finden("t-1001", H)] == ["Beispielmann, Jona"]

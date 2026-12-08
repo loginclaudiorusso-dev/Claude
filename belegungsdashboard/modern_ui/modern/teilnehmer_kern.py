@@ -15,6 +15,9 @@ from datetime import date, datetime, timedelta
 
 DATEI = "importe/modern_teilnehmer.json"
 AUFBEWAHREN_TAGE = 183          # ein halbes Jahr nach Maßnahmeende
+OHNE_ENDE_TAGE = 913            # 3.5: ohne Ende-Datum – Maßnahmebeginn höchstens 2½ Jahre her (Umschulung ≤ 2 Jahre)
+PIVOT_KOPF = ("zeilenbeschriftungen", "row labels")
+PIVOT_ENDE = ("gesamtergebnis", "grand total", "gesamt", "summe")
 
 SPALTEN = {   # erste passende Spalte gewinnt; Reihenfolge = Vorrang
     "nachname": ("nachname", "familienname"),
@@ -112,6 +115,10 @@ def lesen(pfad) -> list[Person]:
             wb.close()
     else:
         roh = _zeilen_lesen(p)
+    if (pv := _pivot(roh)) is not None:            # 3.5: Cubes-Pivot (Name → Maßnahme → TN-Nr. untereinander)
+        if not pv:
+            raise ValueError("Die Liste enthält keine Personen.")
+        return pv
     kopf_i, sp = None, {}
     for i, z in enumerate(roh[:20]):
         s = _spalten([_zelle(x) for x in z])
@@ -137,6 +144,60 @@ def lesen(pfad) -> list[Person]:
     return erg
 
 
+def _ist_nr(t: str) -> bool:
+    return bool(re.fullmatch(r"\d{3,12}", t)) or t.lower() in ("(leer)", "(blank)")
+
+
+def beginn_aus_massnahme(m: str) -> str:
+    """„GS EMR ASS 261109“ → 2026-11-09, „GS CNC 2001“ → 2020-01-01 (Kennung am Ende: JJMMTT oder JJMM). Rein."""
+    z = re.search(r"(?:^|\s)(\d{6}|\d{4})$", (m or "").strip())
+    if not z:
+        return ""
+    t = z.group(1)
+    try:
+        return date(2000 + int(t[:2]), int(t[2:4]), int(t[4:6]) if len(t) == 6 else 1).isoformat()
+    except ValueError:
+        return ""
+
+
+def _pivot(roh: list[list]) -> list[Person] | None:
+    """3.5: Pivot aus den Cubes in kompakter Form – eine Spalte „Zeilenbeschriftungen“, darunter je Person der Name,
+    darunter die Maßnahmen und unter jeder Maßnahme die TN-Nummer. ``None``, wenn die Datei kein solcher Pivot ist.
+    Erkannt wird die Ebene an der Folge: Eine Zeile, auf die eine Nummer folgt, ist eine Maßnahme; eine Zeile ohne
+    folgende Nummer ist ein Name. Den Beginn liefert die Kennung am Ende der Maßnahme (JJMMTT bzw. JJMM)."""
+    spalte = start = None
+    for i, z in enumerate(roh[:20]):
+        for j, v in enumerate(z):
+            if falten(_zelle(v)) in PIVOT_KOPF:
+                spalte, start = j, i + 1
+                break
+        if spalte is not None:
+            break
+    if spalte is None:
+        return None
+    werte = []
+    for z in roh[start:]:
+        t = _zelle(z[spalte] if spalte < len(z) else None)
+        if not t:
+            continue
+        if falten(t) in PIVOT_ENDE:
+            break
+        werte.append(t)
+    erg: list[Person] = []
+    name = ""
+    for i, t in enumerate(werte):
+        naechste = werte[i + 1] if i + 1 < len(werte) else ""
+        if _ist_nr(t):
+            continue                                    # schon bei der Maßnahme davor verbucht
+        if _ist_nr(naechste):                           # Maßnahme mit ihrer TN-Nummer
+            if name:
+                tn = "" if naechste.startswith("(") else naechste
+                erg.append(Person(name, tn, t, beginn_aus_massnahme(t), ""))
+        else:
+            name = t
+    return erg
+
+
 def laden() -> dict:
     from belegung import speicher
 
@@ -153,7 +214,8 @@ def personen(d: dict | None = None) -> list[Person]:
 def aufbewahren(ps: list[Person], heute: date, tage: int = AUFBEWAHREN_TAGE) -> list[Person]:
     """Nur Personen, deren Maßnahme nicht länger als ``tage`` vorbei ist (ohne Ende: behalten). Rein."""
     grenze = heute - timedelta(days=tage)
-    return [p for p in ps if (_iso_datum(p.bis) or heute) >= grenze]
+    ohne_ende = heute - timedelta(days=OHNE_ENDE_TAGE)
+    return [p for p in ps if (_iso_datum(p.bis) >= grenze if p.bis else (_iso_datum(p.von) or heute) >= ohne_ende)]
 
 
 def einlesen(pfad, quelle: str = "", heute: date | None = None) -> str:
@@ -170,8 +232,9 @@ def einlesen(pfad, quelle: str = "", heute: date | None = None) -> str:
     def tun():
         speicher.schreiben(DATEI, {"stand": heute.isoformat(), "quelle": quelle, "personen": [asdict(p) for p in ps]})
     _schritt("Teilnehmerliste eingelesen", tun, [DATEI])
-    return (f"Teilnehmerliste eingelesen: {len(ps)} Personen" + (f" ({sum(p.aktiv(heute) for p in ps)} aktuell)")
-            + (f" – {weg} mit lange beendeter Maßnahme nicht übernommen" if weg else ""))
+    n = len({(name_schluessel(p.name), p.tn) for p in ps})
+    return (f"Teilnehmerliste eingelesen: {n} Personen" + (f" mit {len(ps)} Maßnahmen" if len(ps) != n else "")
+            + (f" – {weg} lange zurückliegende Maßnahme{'n' if weg != 1 else ''} nicht übernommen" if weg else ""))
 
 
 def finden(text: str, heute: date, ps: list[Person] | None = None, weitere: list[Person] | None = None) -> list[Person]:
@@ -189,9 +252,17 @@ def finden(text: str, heute: date, ps: list[Person] | None = None, weitere: list
         if not treffer and len(k) >= 2:            # ein Buchstabe vertippt / fehlt
             treffer = [p for p in ps if len(name_schluessel(p.name)) == len(k) and _fast(name_schluessel(p.name), k)]
     eindeutig: dict[tuple, Person] = {}
-    for p in sorted(treffer, key=lambda p: (not p.aktiv(heute), p.bis or "9999")):
+    for p in sorted(treffer, key=_rang(heute)):
         eindeutig.setdefault((name_schluessel(p.name), p.tn), p)
     return list(eindeutig.values())
+
+
+def _rang(heute: date):
+    """Laufende Maßnahme zuerst, dann die jüngste (spätester Beginn)."""
+    def k(p: Person):
+        v = _iso_datum(p.von)
+        return (not p.aktiv(heute), -(v.toordinal() if v else 0))
+    return k
 
 
 def _fast(a: frozenset, b: frozenset) -> bool:

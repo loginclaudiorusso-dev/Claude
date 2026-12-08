@@ -781,9 +781,12 @@ def _handy(a) -> None:
     ui.label(f"{n} Personen, eingelesen am {_d(tn.get('stand'))}" + (f" aus „{tn['quelle']}“" if tn.get("quelle") else "")
              if n else "Noch keine Teilnehmerliste – ohne sie wird der Name so gebucht, wie er eingetippt wurde."
              ).classes("m-name" if n else "m-zweite")
-    ui.label("Die Excel-Datei braucht eine Kopfzeile mit „Name“ (oder „Nachname“/„Vorname“), dazu am besten „TN-Nr.“, "
-             "„Maßnahme“, „Beginn“ und „Ende“. Übernommen werden nur diese Spalten; Personen, deren Maßnahme länger "
-             f"als {tk.AUFBEWAHREN_TAGE // 30} Monate vorbei ist, fallen heraus. Bei einer Ausgabe per Handy sucht "
+    ui.label("Der Pivot aus den Cubes (Zeilenbeschriftungen: Name → Maßnahme → TN-Nr.) wird direkt erkannt; der "
+             "Beginn kommt aus der Kennung am Ende der Maßnahme (z. B. „… 261109“ = 09.11.2026). Eine andere Liste "
+             "braucht eine Kopfzeile mit „Name“ (oder „Nachname“/„Vorname“), dazu am besten „TN-Nr.“, „Maßnahme“, "
+             "„Beginn“ und „Ende“. Übernommen werden nur diese Spalten; Personen, deren Maßnahme länger "
+             f"als {tk.AUFBEWAHREN_TAGE // 30} Monate vorbei ist (ohne Ende-Datum: Beginn älter als 2½ Jahre), "
+             "fallen heraus. Bei einer Ausgabe per Handy sucht "
              "INNternat den Namen oder die TN-Nummer hier (auch Internatsgäste aus der Anreiseliste) und trägt das "
              "Maßnahmeende als Rückgabe ein.").classes("m-zweite").style("white-space:normal;max-width:900px")
     from .seite_daten import _hochladen
