@@ -155,6 +155,7 @@ def _massnahmen_block(a) -> None:
                  "(bei jedem Einlesen neu vergeben), Kurs, Ein- und Austritt; keine Namen. Anreiselisten „Teilnehmer Beginn“ als Word oder PDF: "
                  "P = Pendler, ohne P Internat, K = Kostenzusage; übernommen werden nur Zählwerte je Kurs. Große Pivots "
                  "brauchen ein paar Minuten.").classes("m-ptext")
+        pivot_ordner_zeile(a)                           # 3.7: automatisch aus dem Ordner „Pivot“
 
         def laeuft(titel: str, text: str) -> None:
             def bauen():
@@ -188,6 +189,12 @@ def _massnahmen_block(a) -> None:
                 laeuft("Maßnahmen-Pivot wird eingelesen", f"{name} wird gelesen – bei großen Dateien einige Minuten …")
                 try:
                     erg = await run.io_bound(mk.pivot_lesen, pfad)
+                    try:                              # 3.7: dieselbe Datei liefert die Teilnehmerliste (Hilfsmittel)
+                        from . import teilnehmer_kern as tk
+
+                        ok.append(("Teilnehmerliste", await run.io_bound(tk.einlesen, str(pfad), name, a.heute)))
+                    except Exception:                 # noqa: BLE001 – ohne TN-Nummern: nur die Prognose
+                        pass
                 except Exception as exc:          # noqa: BLE001
                     fehler.append(f"{name}: {exc}")
                     continue
@@ -220,6 +227,33 @@ def _massnahmen_block(a) -> None:
             _hochladen(a, "Maßnahmen-Pivot hochladen", ".xlsx,.xlsm", pivot, False, "primaer")
             _hochladen(a, "Anreiselisten (Word/PDF)", ".docx,.pdf", listen, True)
             knopf("Zur Maßnahmen-Prognose", lambda: a.oeffnen("auswertung", ansicht="massnahmen"), "leise", "insights")
+
+
+def pivot_ordner_zeile(a) -> None:
+    """3.7: Ordner, aus dem INNternat den Cubes-Pivot von selbst liest (Maßnahmen-Prognose + Teilnehmerliste)."""
+    from . import pivot_ordner as po
+
+    st = po.stand()
+    z = st["zuletzt"]
+    ui.label("Automatisch: Liegt im Ordner unten eine neue oder geänderte Excel-Datei, liest INNternat sie innerhalb von "
+             "5 Minuten ein – für die Maßnahmen-Prognose und die Teilnehmerliste (Hilfsmittel). Hochladen ist dann "
+             "nicht mehr nötig.").classes("m-zweite").style("white-space:normal;max-width:900px")
+    ui.label(f"Ordner: {st['ordner']}" + (f" · Datei: {st['datei']}" if st["datei"] else " · noch keine Excel-Datei "
+                                           "darin")).classes("m-name").style("white-space:normal")
+    if z.get("datei"):
+        ui.label(f"Zuletzt eingelesen {z.get('zeit', '')[:16].replace('T', ' ')}: {z.get('datei')} – {z.get('text', '')}"
+                 ).classes("m-zweite").style("white-space:normal;max-width:900px")
+    feld = ui.input("Anderer Ordner (leer = „Pivot“ im Datenordner)", value=st["ordner"] if st["eigen"] else "").classes(
+        "m-feld").props("dense outlined dark clearable").style("max-width:720px;width:100%")
+
+    async def jetzt():
+        a.toast("Pivot wird gelesen – bei großen Dateien einige Minuten …", rueck=False)
+        text = await run.io_bound(po.pruefen, True, a.heute)
+        a.toast(text or "Keine Excel-Datei im Ordner", rueck=False, fehler=not text or "nicht gelesen" in text)
+        await a.laden()
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Ordner speichern", lambda: a.aendern_leicht(po.ordner_setzen, feld.value or ""), "", "save")
+        knopf("Jetzt aus dem Ordner einlesen", jetzt, "leise", "sync")
 
 
 def _gebaeudeplan_block(a, d, q) -> None:

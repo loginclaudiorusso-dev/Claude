@@ -785,6 +785,11 @@ async def takt() -> None:
             hm = await run.io_bound(hh.einlesen)          # 3.4: Hilfsmittel-Buchungen per Handy
             if hm and hm[1]:
                 log.warning("Hilfsmittel per Handy: %s", hm[1])
+            from . import pivot_ordner
+
+            pv = await run.io_bound(pivot_ordner.pruefen)  # 3.7: Cubes-Pivot im Ordner „Pivot“
+            if pv:
+                log.info("Pivot-Ordner: %s", pv)
             _, fehler = erg
             if fehler:
                 log.warning("QR-Meldungen: %s", fehler)

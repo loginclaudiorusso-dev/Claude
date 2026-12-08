@@ -792,7 +792,9 @@ def _handy(a) -> None:
              "fallen heraus. Bei einer Ausgabe per Handy sucht "
              "INNternat den Namen oder die TN-Nummer hier (auch Internatsgäste aus der Anreiseliste) und trägt das "
              "Maßnahmeende als Rückgabe ein.").classes("m-zweite").style("white-space:normal;max-width:900px")
-    from .seite_daten import _hochladen
+    from .seite_daten import _hochladen, pivot_ordner_zeile
+
+    pivot_ordner_zeile(a)                                 # 3.7: automatisch aus dem Ordner „Pivot“
 
     async def tn_einlesen(dateien):
         if dateien:
