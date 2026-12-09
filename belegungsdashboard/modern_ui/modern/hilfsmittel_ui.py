@@ -68,6 +68,12 @@ def daten(a) -> None:
     a.daten = {"d": d, "kz": hk.kennzahlen(a.heute, d), "verf": hk.verfuegbar(d),
                "bedarf": hk.bedarf(a.stand, a.heute, 14, d=d) if a.stand is not None else [], "inventar": inv,
                "pruefen": hh.zu_pruefen(d), "tn": tk.laden()}                     # 3.4
+    from . import namen_abgleich as nm
+
+    try:                                                # 4.0: Namen der Ausgaben ↔ Teilnehmerliste (Pivot)
+        a.daten["namen"] = nm.vorschlaege(a.heute, d)
+    except Exception:                                   # noqa: BLE001 – Zusatz
+        a.daten["namen"] = []
 
 
 def zeichnen(a) -> None:
@@ -105,6 +111,12 @@ def _uebersicht(a) -> None:
         with ui.element("div"):
             ui.label("Zu tun").classes("m-abschnitt")
             leer_ = True
+            if nv := a.daten.get("namen"):                       # 4.0
+                leer_ = False
+                n1 = sum(1 for v in nv if v.eindeutig is not None)
+                _zeile(a, f"{len(nv)} Namen bei Ausgaben nicht mit der Teilnehmerliste abgeglichen",
+                       f"{n1} eindeutig zuzuordnen · z. B. „{nv[0].ausgabe.name}“", "warn", "Abgleichen",
+                       lambda: namen_panel_abgleich(a))
             for b in a.daten.get("pruefen", [])[:8]:            # 3.4: Handy-Buchungen, die jemand klären muss
                 leer_ = False
                 _zeile(a, f"Handy: {b.get('nr')} {b.get('art', '')} – {b.get('grund')}",
@@ -303,6 +315,10 @@ def _ausgaben(a) -> None:
         a.hm_nur_offen = bool(e.value)
         await a.laden(voll=False)
     sw.on_value_change(umschalten)
+    if nv := a.daten.get("namen"):                       # 4.0
+        with ui.element("div").classes("m-paktionen").style("margin:6px 0"):
+            knopf(f"Namen mit der Teilnehmerliste abgleichen ({len(nv)})", lambda: namen_panel_abgleich(a), "primaer",
+                  "how_to_reg", "Kurzformen wie „Fr. Muster“ der richtigen Person aus dem Pivot zuordnen")
     nrs = {g.id: g.nr for g in hk.geraete(d)}
     zeigen = [x for x in hk.ausgaben(d) if x.offen or not nur]
     if not zeigen:
@@ -794,3 +810,57 @@ def _handy(a) -> None:
             else:
                 ui.label("geklärt" if b.get("erledigt") else "gebucht").classes(
                     "m-pille " + ("" if b.get("erledigt") else "ok"))
+
+
+# ---- 4.0: Namen der Ausgaben mit der Teilnehmerliste abgleichen ----------------------------------------------------------
+
+def namen_panel_abgleich(a) -> None:
+    from . import namen_abgleich as nm
+
+    vs = nm.vorschlaege(a.heute)
+    eindeutig = [v for v in vs if v.eindeutig is not None]
+
+    def person_text(p) -> str:
+        bis = _datum(p.bis)
+        lauf = ("läuft" if p.aktiv(a.heute) and not bis else f"bis {bis:%d.%m.%Y}" if bis and bis >= a.heute
+                else f"beendet {bis:%d.%m.%Y}" if bis else "")
+        return " · ".join(x for x in (p.name, f"TN {p.tn}" if p.tn else "", p.massnahme, lauf) if x)
+
+    def bauen():
+        ui.label("Namen der ausgegebenen Hilfsmittel mit der Teilnehmerliste aus dem Pivot abgleichen – alle "
+                 "Teilnehmenden, nicht nur das Internat. Übernommen werden voller Name, TN-Nummer und das "
+                 "Maßnahmeende als Rückgabe.").classes("m-ptext").style("white-space:normal")
+        if not vs:
+            leer("Alles abgeglichen." if nm.tk.personen() else
+                 "Noch keine Teilnehmerliste – der Pivot im Ordner „Pivot“ oder unter „Handy & Etiketten“ einlesen.")
+            return
+        if eindeutig:
+            async def alle():
+                if await a.aendern_leicht(nm.alle_eindeutigen, a.heute):
+                    namen_panel_abgleich(a)
+            knopf(f"Alle {len(eindeutig)} eindeutigen übernehmen", alle, "primaer", "done_all")
+        for v in vs[:80]:
+            with ui.element("div").classes("m-mzeile").style("grid-template-columns:1fr;gap:4px"):
+                ui.label(f"„{v.ausgabe.name}“ · {v.ausgabe.art} {v.nr}" + (f" · {v.ort}" if v.ort else "")).classes("m-name")
+                with ui.element("div").classes("m-paktionen").style("margin:0;flex-wrap:wrap"):
+                    for p in v.kandidaten[:4]:
+                        async def nimm(v=v, p=p):
+                            if await a.aendern_leicht(nm.zuordnen, v.ausgabe.id, p.name, p.tn, p.bis, p.massnahme):
+                                namen_panel_abgleich(a)
+                        knopf("→ " + person_text(p), nimm, "" if v.eindeutig is None else "primaer", "")
+                    if not v.kandidaten:
+                        ui.label("nicht in der Teilnehmerliste").classes("m-zweite m-warn")
+
+                    async def ma(v=v):
+                        if await a.aendern_leicht(nm.kein_tn, v.ausgabe.id, "Mitarbeitende"):
+                            namen_panel_abgleich(a)
+                    knopf("Mitarbeitende/r", ma, "leise", "badge")
+
+                    async def zurueck(v=v):
+                        a.panel_zu()
+                        rueckgabe_panel(a, v.ausgabe)
+                    knopf("Zurück erhalten", zurueck, "leise", "keyboard_return")
+        if len(vs) > 80:
+            ui.label(f"… und {len(vs) - 80} weitere").classes("m-zweite")
+
+    a.panel(f"Namen abgleichen ({len(vs)})", bauen, breit=True)

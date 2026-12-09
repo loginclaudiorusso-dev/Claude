@@ -307,6 +307,8 @@ def verbuchen(d: dict, roh: dict, heute: date, personen: list, geheim_: str, mit
         d["ausgaben"].append(asdict(hk.Ausgabe(uuid.uuid4().hex[:10], g["art"], name, "", tag, p.bis if p else "", "",
                                                notiz + (f" · {p.massnahme}" if p and p.massnahme else ""), g["id"],
                                                "Internat" if p and p.massnahme.startswith(INTERNAT) else hk.KURS)))
+        if p is not None and not p.massnahme.startswith(INTERNAT):       # 4.0: gefunden → TN-Nummer merken
+            d["ausgaben"][-1].update(tn=p.tn, name_geprueft="tn")
         b["text"] = f"an {name} ausgegeben" + (f", zurück bis {date.fromisoformat(p.bis):%d.%m.%Y}" if p and p.bis else "")
     elif akt == "rueckgabe":
         if offen is None:

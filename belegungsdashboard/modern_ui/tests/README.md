@@ -86,6 +86,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_pivot_ordner_v307.py` – 3.7 – Pivot-Ordner: einmal je Datei, beide Zwecke, anderer Ordner
 - `test_inventar_ordner_v308.py` – 3.8 – Bereinigungsregeln, Abgleich ohne Dubletten, Änderungen der Liste vs. Handy-Buchung, Dateiart im Ordner
 - `test_angereist_v309.py` – 3.9 – angereist = belegt, gemeinsamer Zwischenspeicher, Meldungen im Hintergrund
+- `test_namen_abgleich_v400.py` – 4.0 – Namen zerlegen, Kandidaten, zuordnen, alle eindeutigen, Mitarbeitende
 - `test_menue_v199.py` – 1.99 – Werkzeuge unter dem Menüband (einmalige Umstellung), Facility-Checks unter Schäden, Technik unter Datei nur mit Verwaltungszugang
 - `test_feinschliff_v198.py` – 1.98 – natürliche Sortierung, Kostenermittlung je Gebäude, Menüs (Kostenermittlung, Einstellungen unter Datei, QR-Meldungen in der Übersicht), Facility „Nächste 3 Monate“
 - `test_absage_hilfsmittel_inventar_v197.py` – 1.97 – Absage mehrerer Personen vor dem Anreisetag (Zimmer frei), bleibt beim Speichern anderer Personen erhalten, Zurückholen, neue Anreise erscheint wieder; Hilfsmittel aus dem Inventar (Kategorie oder Name)

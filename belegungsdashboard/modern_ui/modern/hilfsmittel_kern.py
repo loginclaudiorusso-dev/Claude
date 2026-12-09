@@ -95,6 +95,8 @@ class Ausgabe:
     gruppe: str = "Internat"
     rueck_zustand: str = ""
     anfrage: str = ""        # Reservierung, aus der die Ausgabe entstand
+    tn: str = ""             # 4.0: TN-Nummer laut Teilnehmerliste (Pivot)
+    name_geprueft: str = ""  # 4.0: "" | "tn" (mit der Teilnehmerliste abgeglichen) | "kein_tn" (z. B. Mitarbeitende)
 
     @property
     def offen(self) -> bool:
