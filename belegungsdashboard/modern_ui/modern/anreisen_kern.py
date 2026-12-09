@@ -340,7 +340,8 @@ class PZeile:
 
 
 def personen_liste(stand: zp.Planstand, heute: date, neu: dict) -> list[PZeile]:
-    from .kern import anreisen, kurz, zeilen
+    from .kern import anreisen, kurz
+    from .kern import zeilen_gemerkt as zeilen          # 3.9: mit Cockpit und Zuteilen geteilt (vorher je Tag neu)
 
     erg = []
     for an in anreisen(stand, heute):

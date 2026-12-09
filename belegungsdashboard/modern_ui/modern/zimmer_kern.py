@@ -345,7 +345,7 @@ def kandidaten(stand: zp.Planstand, zid: str, heute: date, wochen: int = 8) -> l
     for an in kern.anreisen(stand, heute):
         if an.tag > heute + timedelta(weeks=wochen):
             continue
-        for z in kern.zeilen(stand, an.kennung, heute):
+        for z in kern.zeilen_gemerkt(stand, an.kennung, heute):
             if z.gespeichert or zid not in {o.zimmer for o in z.optionen}:
                 continue
             erg.append(Kandidat(z.schluessel, z.name, z.gruppe, z.zeitraum, z.vorschlag == zid))
@@ -787,6 +787,8 @@ def _status_heute(stand: zp.Planstand, heute: date) -> dict[str, str]:
 
 def _status(stand: zp.Planstand, r, tag: date) -> str:
     """Status einer Zimmerlisten-Zeile – bei EMR-Reservierung nach den Bewohnern statt „gesperrt“."""
+    if r.status == "geplant":                          # 3.9: angereist → belegt
+        return status_anzeige(stand.lage, r.zimmer.id, tag)[0]
     if r.status != "gesperrt":
         return r.status
     st, _bs, emr = status_anzeige(stand.lage, r.zimmer.id, tag)
@@ -999,8 +1001,31 @@ def _emr_name(b) -> str:
     return kandidat
 
 
+def angereist(status: str, bs: list, heute: date | None = None) -> str:
+    """3.9: „geplant“ heißt nur: noch nicht im Gebäudeplan. Ist der Anreisetag aller geplanten Personen im Zimmer
+    erreicht, ist das Zimmer belegt – auch wenn der neue Gebäudeplan noch fehlt (der Datenabgleich listet die Person
+    weiter zum Eintragen). Rein."""
+    if status != "geplant":
+        return status
+    heute = heute or date.today()
+    geplant = [b for b in bs if b.art == "geplant"]
+    return "belegt" if geplant and all(b.von <= heute for b in geplant) else status
+
+
+def nicht_im_plan(bs: list, heute: date | None = None) -> list:
+    """Angereiste Personen, die im Gebäudeplan noch fehlen (für den Hinweis an der Kachel). Rein."""
+    heute = heute or date.today()
+    return [b for b in bs if b.art == "geplant" and b.von <= heute and b.name != zp.PIVOT_NAME]
+
+
 def status_anzeige(lage, zid: str, tag: date) -> tuple[str, list, bool]:
-    """(Status, Belegungen, EMR-Zimmer?) – wie ``Lage.status_am``, aber EMR-Reservierungen sind keine Sperre."""
+    """(Status, Belegungen, EMR-Zimmer?) – wie ``Lage.status_am``, aber EMR-Reservierungen sind keine Sperre.
+    3.9: angereiste geplante Personen zählen als belegt (``angereist``)."""
+    status, bs, emr = _status_anzeige(lage, zid, tag)
+    return angereist(status, bs), bs, emr
+
+
+def _status_anzeige(lage, zid: str, tag: date) -> tuple[str, list, bool]:
     status, bs = lage.status_am(zid, tag)
     emr = [b for b in bs if emr_sperre(b)]
     if not emr or any(b.art == "gesperrt" and b not in emr for b in bs):
@@ -1042,6 +1067,8 @@ def uebersicht(stand: zp.Planstand, tag: date) -> dict[str, dict[str, list[Kache
         namen = ", ".join(zp.anzeige_name(b.name) for b in bs if b.art in ("belegt", "geplant") and b.name != zp.PIVOT_NAME)
         titel = f"{z.kurz} · {status}" + (" · EMR-Zimmer" if emr else "") + (f" · {namen}" if namen else "") + \
             ("\nMängel: " + ", ".join(mg.NAMEN.get(m.art, m.art) for m in ms) if ms else "") + \
+            ("\nAngereist, im Gebäudeplan noch nicht eingetragen: " + ", ".join(
+                zp.anzeige_name(b.name) for b in nip) + " (Anreisen → Abgleich)" if (nip := nicht_im_plan(bs)) else "") + \
             (f"\nNicht bezugsfertig: {unfertig[z.id]}" if z.id in unfertig else "")
         erg.setdefault(z.haus, {}).setdefault(zp.etage_text(z.etage), []).append(
             Kachel(z.id, z.kurz, z.nr, status, mg.stufe(ms), z.id in stand.lage.unbewohnbar,

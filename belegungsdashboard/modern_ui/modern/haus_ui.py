@@ -10,7 +10,7 @@ from nicegui import run, ui
 from . import haus_kern as hk
 from .ui_bausteine import attr, knopf, leer, segmente
 
-ARTEN = {"": "Alle", "im_haus": "Im Haus", "abwesend": "Abwesend", "geplant": "Nur geplant"}
+ARTEN = {"": "Alle", "im_haus": "Im Haus", "abwesend": "Abwesend", "geplant": "Nicht im Gebäudeplan"}   # 3.9: sie sind angereist, nur noch nicht eingetragen
 SPALTEN = "78px minmax(150px, 1fr) auto auto"
 
 
@@ -32,7 +32,7 @@ async def im_haus_panel(a, art: str = "", text: str = "") -> None:
     def bauen():
         n = hk.zaehlen(alle)
         ui.label(f"Stand {a.heute:%d.%m.%Y} laut Gebäude- und Zimmerplan · {n['im_haus']} im Haus · {n['abwesend']} abwesend"
-                 + (f" · {n['geplant']} nur geplant" if n["geplant"] else "")
+                 + (f" · {n['geplant']} nicht im Gebäudeplan" if n["geplant"] else "")
                  + " – Gäste, Besucher und Personal kennt das Programm nicht.").classes("m-ptext")
         with ui.element("div").classes("m-paktionen").style("align-items:center;flex-wrap:wrap"):
             segmente(ARTEN, zustand["art"], lambda v: neu("art", v))
@@ -56,7 +56,7 @@ async def im_haus_panel(a, art: str = "", text: str = "") -> None:
                         hz = hk.zaehlen([x for x in zs if x.haus == haus])
                         ui.label(f"Haus {haus} · {hz['im_haus']} im Haus" + (f" · {hz['abwesend']} abwesend" if hz["abwesend"]
                                                                             else "")
-                                 + (f" · {hz['geplant']} nur geplant" if hz["geplant"] else "")).classes("m-abschnitt")
+                                 + (f" · {hz['geplant']} nicht im Gebäudeplan" if hz["geplant"] else "")).classes("m-abschnitt")
                     with ui.element("div").classes("m-raster m-zeile" + (" fertig" if z.art == "abwesend" else "")).style(
                             f"grid-template-columns:{SPALTEN};align-items:center"):
                         ui.label(z.zimmer).classes("m-mono")
@@ -68,7 +68,7 @@ async def im_haus_panel(a, art: str = "", text: str = "") -> None:
                             if z.art == "abwesend":
                                 ui.label(z.abwesend).classes("m-pille warn")
                             elif z.art == "geplant":
-                                ui.label("nur geplant").classes("m-pille neutral")
+                                attr(ui.label("nicht im Gebäudeplan").classes("m-pille neutral"), title="Laut INNternat im Zimmer, im Gebäudeplan noch nicht eingetragen – Anreisen → Abgleich")
                             if z.schluessel:
                                 ui.label(f"{z.schluessel} Schlüssel").classes("m-pille ok")
                         with ui.element("div").classes("m-paktionen").style("padding:0;flex-wrap:nowrap"):

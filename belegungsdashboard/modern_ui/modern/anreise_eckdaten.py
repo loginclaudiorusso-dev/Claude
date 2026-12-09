@@ -84,7 +84,7 @@ def erstellen(stand, heute: date, tage: int = 1) -> Eckdaten:
 
     erg: list[AnreiseTag] = []
     for a in cockpit.anreisen(stand, heute, tage):
-        zs = kern.zeilen(stand, a.tag.isoformat(), heute)
+        zs = kern.zeilen_gemerkt(stand, a.tag.isoformat(), heute)
         bedarf = {b.schluessel: b for b in stand.bedarf if b.von == a.tag}
         try:
             b = kern.bereitschaft(stand, zs, a.tag)

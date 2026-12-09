@@ -115,7 +115,7 @@ def erstellen(stand, heute: date, mit_details: bool | None = None, mit_anhang: b
         wann = "heute" if a.tag == heute else "morgen"
         teil = f"• {wann}: {a.personen} Person{'en' if a.personen != 1 else ''}"
         try:
-            b = kern.bereitschaft(stand, kern.zeilen(stand, a.tag.isoformat(), heute), a.tag)
+            b = kern.bereitschaft(stand, kern.zeilen_gemerkt(stand, a.tag.isoformat(), heute), a.tag)
             teil += f" – {b.bereit} von {b.n} Zimmern bezugsfertig"
             vorbereiten = sum(1 for p in b.punkte if p[0] == "vorbereiten")
             if vorbereiten:

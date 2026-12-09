@@ -211,7 +211,13 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         except Exception:                      # noqa: BLE001 – Zusatz, darf das Laden nie verhindern
             log.exception("Haus-6-Regel")
         self.ohne_daten = self.stand.plan is None and not self.stand.bedarf
-        self.karten = kern.karten(self.stand, self.heute)
+        # 3.9: Außerhalb des Cockpits erst die Seite zeigen und die Meldungen danach im Hintergrund neu rechnen
+        # (bis dahin gelten die bisherigen) – nach einer Zuweisung sparte das mit echten Daten mehrere Sekunden
+        if self.karten and self.seite != "heute" and getattr(self, "_karten_tag", None) == self.heute:
+            self._karten_spaeter = True
+        else:
+            self.karten = kern.karten(self.stand, self.heute)
+            self._karten_tag = self.heute
         try:
             self.neu = kern.neue_personen(self.stand, self.heute)
         except Exception:                      # noqa: BLE001 – Merkhilfe darf nie das Laden verhindern
@@ -238,7 +244,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             self.anreisen = kern.anreisen(self.stand, self.heute, self.zu_vergangene)
             if self.kennung not in {a.kennung for a in self.anreisen}:
                 self.kennung = kern.erste_offene(self.anreisen)
-            self.zeilen = kern.zeilen(self.stand, self.kennung, self.heute)
+            self.zeilen = list(kern.zeilen_gemerkt(self.stand, self.kennung, self.heute))   # 3.9: geteilt
             try:
                 self.bereit = kern.bereitschaft(self.stand, self.zeilen, date.fromisoformat(self.kennung)) if self.kennung else None
             except Exception:                  # noqa: BLE001 – Zusatzinfo darf das Zuteilen nie blockieren
@@ -296,6 +302,32 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self._datenstand()
         if zeichnen:
             self.zeichnen()
+        if getattr(self, "_karten_spaeter", False):
+            self._karten_spaeter = False
+            from nicegui import background_tasks
+
+            background_tasks.create(self._karten_nachrechnen(), name="karten")
+
+    async def _karten_nachrechnen(self) -> None:
+        """3.9: Cockpit-Meldungen nach dem Zeichnen rechnen; danach Zähler im Menüband (bzw. das Cockpit) auffrischen."""
+        stand, heute = self.stand, self.heute
+        try:
+            ks = await run.io_bound(kern.karten, stand, heute)
+        except Exception:                      # noqa: BLE001 – beim nächsten Laden wieder
+            log.exception("Meldungen im Hintergrund")
+            return
+        if self.stand is not stand:             # inzwischen neu geladen – das Ergebnis ist überholt
+            return
+        self.karten, self._karten_tag = ks, heute
+        try:
+            from . import menueband_ui
+
+            if self.seite == "heute":
+                self.zeichnen()
+            else:
+                menueband_ui.fuellen(self)
+        except Exception:                      # noqa: BLE001 – nur Anzeige
+            log.exception("Menüband nach den Meldungen")
 
     def _datenstand(self, extern: bool = False, wartet: bool = False) -> None:
         """„Stand 14:32“ in der Kopfzeile – wann die Daten zuletzt geladen wurden. Blinkt kurz, wenn das Hauptprogramm

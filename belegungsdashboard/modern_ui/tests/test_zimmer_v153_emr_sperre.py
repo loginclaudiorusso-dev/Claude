@@ -40,8 +40,10 @@ def test_emr_reservierung_ohne_name_ist_frei():
 def test_emr_mit_eigener_planung():
     geplant = zp.Belegung("GS-2-105", date(2026, 11, 23), date(2026, 11, 26), "geplant", "Musterhoff, Alex", "GS EMR",
                           person="name:x")
-    st, bs, emr = zk.status_anzeige(_lage([_sperre("EMR-Zimmer"), geplant]), "GS-2-105", TAG)
+    st, bs, emr = zk._status_anzeige(_lage([_sperre("EMR-Zimmer"), geplant]), "GS-2-105", TAG)
     assert st == "geplant" and emr and [b.name for b in bs] == ["Musterhoff, Alex"]
+    # 3.9: der Anreisetag ist erreicht → das Zimmer zählt als belegt (auch ohne neuen Gebäudeplan)
+    assert zk.angereist(st, bs, date(2026, 11, 23)) == "belegt" and zk.angereist(st, bs, date(2026, 11, 22)) == "geplant"
 
 
 def test_echte_sperre_bleibt():

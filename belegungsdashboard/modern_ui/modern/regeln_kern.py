@@ -147,7 +147,7 @@ def vorschau(stand: zp.Planstand, heute, wochen: int = 8) -> list[tuple[str, str
 
     def vorschlaege(mit: bool) -> dict:
         _ERZWINGEN["wert"] = mit
-        return {z.schluessel: (z.name, tag, z.vorschlag or "") for tag in tage for z in kern.zeilen(stand, tag, heute)
+        return {z.schluessel: (z.name, tag, z.vorschlag or "") for tag in tage for z in kern.zeilen_gemerkt(stand, tag, heute)
                 if not z.gespeichert}
     try:
         aus, ein = vorschlaege(False), vorschlaege(True)

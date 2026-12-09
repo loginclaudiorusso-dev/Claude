@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 3.8)
+# INNternat – Feature-Liste (neue Oberfläche, Version 3.9)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -347,3 +347,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Maßnahmeende aus der Datumszeile des Cubes-Pivots (letzte 1), Rückgabedatum offener Hilfsmittel-Ausgaben wird nachgetragen (3.6)
 - Cubes-Pivot automatisch aus dem Ordner „Pivot“: Maßnahmen-Prognose und Teilnehmerliste aus einer Datei, ohne Hochladen (3.7)
 - Inventarliste aus dem Ordner „Pivot“: automatisch bereinigt und abgeglichen (keine Dubletten, Handy-Buchungen bleiben), Dateiart wird erkannt (3.8)
+- Angereiste geplante Personen zählen als belegt (Tooltip: fehlt im Gebäudeplan); schneller nach Zuweisungen und in der Teilnehmerliste (3.9)
