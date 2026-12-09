@@ -784,6 +784,8 @@ def _handy(a) -> None:
             await a.aendern_leicht(tk.einlesen, str(dateien[0][0]), dateien[0][1], a.heute)
     _hochladen(a, "Teilnehmerliste einlesen", ".xlsx,.xlsm,.csv", tn_einlesen, False, "")
 
+    _uebersicht_abschnitt(a)                              # 4.1
+
     ui.label("Letzte Handy-Buchungen").classes("m-abschnitt")
     bs = hh.buchungen(d)[:40]
     if not bs:
@@ -864,3 +866,37 @@ def namen_panel_abgleich(a) -> None:
             ui.label(f"… und {len(vs) - 80} weitere").classes("m-zweite")
 
     a.panel(f"Namen abgleichen ({len(vs)})", bauen, breit=True)
+
+
+def _uebersicht_abschnitt(a) -> None:
+    """4.1: Übersicht „Wer hat welches Gerät?“ als Excel in OneDrive/SharePoint – der Link steht im Formular."""
+    from . import hilfsmittel_uebersicht as hu
+
+    ui.label("5 · Am Handy sehen, wer welches Gerät hat").classes("m-abschnitt")
+    with ui.element("div").classes("m-zweite").style("white-space:normal;max-width:900px;margin:0 0 6px"):
+        for i, t in enumerate((
+                "In OneDrive oder SharePoint einen Ordner anlegen (z. B. „Hilfsmittel“) und ihn nur für Mitarbeitende "
+                "freigeben. Auf einem PC mit OneDrive synchronisieren und den Pfad unten eintragen.",
+                f"INNternat schreibt dort alle paar Minuten die Datei „{hu.DATEINAME}“ – nur, wenn sich etwas "
+                "geändert hat: Nummer, Hilfsmittel, Haus, Raum, Zustand, bei wem, seit wann, zurück bis.",
+                "In OneDrive die Datei → „Link kopieren“ (Personen in eurer Organisation).",
+                "In Forms die Beschreibung des Formulars ergänzen: „Wer hat welches Gerät? → Link“. Nach dem Scannen "
+                "steht der Link oben im Formular; die Liste öffnet sich am Handy in Excel (Nummer suchen)."), 1):
+            ui.label(f"{i}. {t}").style("margin:2px 0")
+    pfad = ui.input("Ordner auf diesem PC (OneDrive/SharePoint, synchronisiert)", value=hu.ordner()).classes(
+        "m-feld").props("dense outlined dark clearable").style("max-width:820px;width:100%")
+    voll = ui.switch("Volle Namen zeigen (sonst „Nachname, V.“ – Datenschutz)", value=hu.voll()).props(
+        "dense color=primary")
+    stand = ui.label(hu.stand_text()).classes("m-zweite")
+
+    async def speichern():
+        if await a.aendern_leicht(hu.einstellen, pfad.value or "", bool(voll.value)):
+            await jetzt()
+
+    async def jetzt():
+        text = await run.io_bound(hu.schreiben, None, None, True)
+        stand.set_text(hu.stand_text())
+        a.toast(text or "Kein Ordner eingetragen", rueck=False, fehler=not text or "nicht" in text)
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Speichern", speichern, "", "save")
+        knopf("Jetzt schreiben", jetzt, "leise", "sync")
