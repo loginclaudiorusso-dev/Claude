@@ -21,8 +21,8 @@ def test_angereist():
     assert zk.angereist("geplant", [_b(date(2026, 12, 10))], H) == "geplant"           # morgen
     assert zk.angereist("geplant", [_b(date(2026, 12, 1)), _b(date(2026, 12, 12), name="Fiktiv, Lea")], H) == "geplant"
     assert zk.angereist("frei", [], H) == "frei"
-    assert [b.name for b in zk.nicht_im_plan([_b(date(2026, 12, 1)), _b(date(2026, 12, 1), "belegt", "Muster, Sam")], H)] \\
-        == ["Beispiel, Jona"]
+    fehlen = zk.nicht_im_plan([_b(date(2026, 12, 1)), _b(date(2026, 12, 1), "belegt", "Muster, Sam")], H)
+    assert [b.name for b in fehlen] == ["Beispiel, Jona"]
 
 
 def test_gemeinsamer_zwischenspeicher_und_hintergrund():
