@@ -691,7 +691,28 @@ def _handy(a) -> None:
              "INNternat liest die Antworten alle paar Minuten ein und bucht sie. Was nicht eindeutig ist, steht unter "
              "„Start“ → „Zu tun“.").classes("m-ptext").style("white-space:normal;max-width:900px")
 
-    ui.label("1 · Formular in Microsoft Forms anlegen").classes("m-abschnitt")
+    ui.label("1 · Formular anlegen (Microsoft Forms oder Google Formulare)").classes("m-abschnitt")
+    with ui.expansion("Mit Google Formulare (Test mit dem Google-Konto, ohne Installation)").classes("m-zweite").style(
+            "max-width:900px"):                         # 4.3
+        for i, t in enumerate((
+                "Zuerst Abschnitt 5 → „Google-Tabelle“ einrichten (Skript ab Version 4.3 – ältere Skripte ersetzen und "
+                "unter Bereitstellen → Bereitstellungen verwalten → Bearbeiten → „Neue Version“ neu bereitstellen).",
+                "Google Formulare → neues Formular „Hilfsmittel“ mit den Fragen aus der Tabelle unten (bei „Was ist "
+                "das?“ den Fragetyp „Drop-down“ wählen und die Liste mit „Auswahl kopieren“ einfügen).",
+                "Antworten → „Mit Google Tabellen verknüpfen“ → „Vorhandene Tabelle auswählen“ → die Google-Tabelle aus "
+                "Abschnitt 5. Dort entsteht das Blatt „Formularantworten 1“ – INNternat holt die Antworten über das "
+                "Skript ab (Schritt 2 braucht dann keinen Pfad).",
+                "⋮ → „Vorausgefüllten Link abrufen“: bei „Gerät“ NR und bei „Code“ CODE eintragen → „Link abrufen“ → "
+                "kopieren und unten einfügen."), 1):
+            ui.label(f"{i}. {t}").style("margin:2px 0;white-space:normal")
+        import json as _json
+
+        auswahl = "\n".join(hh.WAS_AUSWAHL)
+        knopf("Auswahl „Was ist das?“ kopieren",
+              lambda: (ui.run_javascript(f"navigator.clipboard.writeText({_json.dumps(auswahl)})"),
+                       a.toast("Auswahl kopiert – in Google Formulare in die erste Option einfügen", rueck=False)),
+              "leise", "content_copy")
+    ui.label("Mit Microsoft Forms:").classes("m-zweite").style("margin-top:6px")
     with ui.element("div").classes("m-zweite").style("white-space:normal;max-width:900px;margin:0 0 6px"):
         for i, t in enumerate(("Neues Formular „Hilfsmittel“. Einstellungen: „Nur Personen in meiner Organisation können antworten“ "
                   "und „Namen erfassen“ – dann steht fest, wer gebucht hat.",
@@ -757,6 +778,39 @@ def _handy(a) -> None:
 
         html_drucken(a, html, "Hilfsmittel-Etiketten")
     knopf("Etiketten drucken", drucken, "primaer", "print")
+
+    # 4.3: Etiketten für Geräte, die es in INNternat noch nicht gibt – erfasst wird beim ersten Scannen („Erfassen“)
+    ui.label("Neue Etiketten (Gerät wird beim ersten Scannen erfasst)").classes("m-name").style("margin-top:10px")
+    ui.label(f"Legt neue Nummern als „{hh.NEU_ART}“ an und druckt ihre Etiketten. Etikett aufkleben, scannen, "
+             "„Erfassen“ wählen und bei „Was ist das?“ z. B. „Stuhl Wellpoint“ angeben – dazu Raum und, falls "
+             "vorhanden, die alte Inventarnummer.").classes("m-zweite").style("white-space:normal;max-width:820px")
+    with ui.element("div").style("display:grid;grid-template-columns:120px 260px;gap:10px;max-width:420px"):
+        anzahl = ui.number("Anzahl", value=24, min=1, max=200, step=1, format="%d").classes("m-feld").props(
+            "dense outlined dark")
+        lager = ui.input("Ort (z. B. Lager)", value="Lager").classes("m-feld").props("dense outlined dark")
+
+    async def neu_drucken():
+        n = int(anzahl.value or 0)
+        if not 1 <= n <= 200:
+            a.toast("Anzahl 1 bis 200", fehler=True)
+            return
+        if not hh.link():
+            a.toast("Zuerst den Formular-Link eintragen (Schritt 1) – sonst führt der QR-Code ins Leere.", fehler=True)
+            return
+        vorher = {g.id for g in hk.geraete()}
+        if not await a.aendern_leicht(hk.geraet_anlegen, hh.NEU_ART, "", lager.value or "", None,
+                                      "Etikett gedruckt – noch nicht erfasst", n, a.heute):
+            return
+        neu = sorted((g for g in hk.geraete() if g.id not in vorher), key=lambda g: g.nr)
+        try:
+            html = await run.io_bound(hh.etiketten_html, hh.link(), neu)
+        except ValueError as exc:
+            a.toast(str(exc), fehler=True)
+            return
+        from .seiten import html_drucken
+
+        html_drucken(a, html, "Hilfsmittel-Etiketten-neu")
+    knopf("Neue Nummern anlegen und Etiketten drucken", neu_drucken, "", "qr_code_2")
 
     ui.label("4 · Teilnehmerliste (z. B. aus den Cubes)").classes("m-abschnitt")
     tn = a.daten.get("tn") or {}

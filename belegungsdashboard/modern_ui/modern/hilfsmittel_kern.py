@@ -67,6 +67,7 @@ class Geraet:
     liste_benutzer: str = ""  # 3.8: Benutzer/Zustand laut letztem Abgleich – geändert wird nur bei Änderung der Liste
     liste_zustand: str = ""
     aus_liste: bool = False
+    inv_alt: str = ""         # 4.3: alte Inventarnummer (beim Erfassen per Handy angegeben)
     zustand: str = "verfuegbar"
     pruef_bis: str = ""       # ISO: nächste Prüfung
     notiz: str = ""

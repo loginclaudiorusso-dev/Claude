@@ -156,19 +156,37 @@ EINSTELLUNG_WEBAPP = "hm_uebersicht_webapp"
 EINSTELLUNG_SCHLUESSEL = "hm_uebersicht_schluessel"
 _GOOGLE = {"hash": "", "url": "", "gesendet": None, "fehler": ""}
 
-APPS_SCRIPT = """// INNternat – Hilfsmittel-Übersicht. In der Google-Tabelle: Erweiterungen → Apps Script → einfügen → speichern.
+APPS_SCRIPT = """// INNternat – Hilfsmittel. In der Google-Tabelle: Erweiterungen → Apps Script → einfügen → speichern →
+// Bereitstellen. Schreibt die Übersicht ins Blatt „Übersicht“ und gibt INNternat die Antworten des verknüpften
+// Google-Formulars (Blatt „Formularantworten …“). Andere Blätter werden nie verändert.
 const SCHLUESSEL = 'SCHLUESSEL_HIER';
+const ANTWORTEN = /^(Formularantworten|Form Responses)/i;
+
+function uebersichtBlatt_(ss) {
+  let sh = ss.getSheetByName('Übersicht');
+  if (sh) return sh;
+  const erstes = ss.getSheets()[0];
+  if (/^(Tabelle|Tabellenblatt|Sheet)\\s*\\d*$/i.test(erstes.getName())) return erstes.setName('Übersicht');
+  return ss.insertSheet('Übersicht');
+}
 
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);
   if (d.schluessel !== SCHLUESSEL) return ContentService.createTextOutput('verweigert');
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const sh = uebersichtBlatt_(SpreadsheetApp.getActiveSpreadsheet());
   sh.clearContents();
   sh.getRange(1, 1).setValue(d.titel).setFontWeight('bold');
   sh.getRange(2, 1, 1, d.kopf.length).setValues([d.kopf]).setFontWeight('bold');
   if (d.zeilen.length) sh.getRange(3, 1, d.zeilen.length, d.kopf.length).setNumberFormat('@').setValues(d.zeilen);
   sh.setFrozenRows(2);
   return ContentService.createTextOutput('ok');
+}
+
+function doGet(e) {
+  if (!e.parameter || e.parameter.schluessel !== SCHLUESSEL) return ContentService.createTextOutput('verweigert');
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets().find(s => ANTWORTEN.test(s.getName()));
+  const zeilen = sh ? sh.getDataRange().getDisplayValues() : [];
+  return ContentService.createTextOutput(JSON.stringify({zeilen: zeilen})).setMimeType(ContentService.MimeType.JSON);
 }
 """
 

@@ -35,10 +35,17 @@ from . import hilfsmittel_kern as hk
 PLATZHALTER = "NR"
 CODE_PLATZHALTER = "CODE"
 EINSTELLUNG_DATEI = "hm_antwortdatei"            # je PC (netz_kern.persoenlich)
-AKTIONEN = {"ausgabe": "Ausgabe", "rueckgabe": "Rückgabe", "defekt": "Defekt melden", "raum": "Raum gewechselt"}
+AKTIONEN = {"erfassen": "Erfassen", "ausgabe": "Ausgabe", "rueckgabe": "Rückgabe", "defekt": "Defekt melden",
+            "raum": "Raum gewechselt"}                   # 4.3: „Erfassen“ – neu etikettiertes Gerät zuordnen
+NEU_ART = "Noch nicht erfasst"                           # 4.3: Etikett gedruckt, beim ersten Scannen „Erfassen“
+WAS_AUSWAHL = ["Stuhl Wellpoint", "Stuhl Interstuhl", "Stuhl XXL", "Stuhl Value", "Arthrodesenstuhl",
+               "Tisch elektrisch höhenverstellbar", "Tisch manuell höhenverstellbar", "Stehpult", "Stehhilfe",
+               "Fußstütze", "Sitzball (Pezzi)", "Sonstiges (bitte in der Notiz)"]
 FRAGEN = [("Gerät (bitte nicht ändern)", "Text – vorausgefüllt mit NR"),
           ("Code (bitte nicht ändern)", "Text – vorausgefüllt mit CODE"),
           ("Was möchtest du tun?", "Auswahl: " + ", ".join(AKTIONEN.values())),
+          ("Was ist das?", "Auswahl (Dropdown): " + ", ".join(WAS_AUSWAHL) + " – bei „Erfassen“"),
+          ("Alte Inventar-Nr.", "Text, freiwillig – Nummer auf dem alten Aufkleber, falls vorhanden"),
           ("Name oder TN-Nummer", "Text – nur bei Ausgabe nötig"),
           ("Raum", "Text – bei Ausgabe oder Raumwechsel, z. B. 11/309"),
           ("Notiz", "Text, freiwillig – z. B. was defekt ist")]
@@ -108,7 +115,7 @@ def etiketten_html(vorlage: str, geraete: list[hk.Geraet], geheim_: str = "") ->
         ort = " · ".join(x for x in ((f"Haus {g.haus}" if g.haus else ""), (f"Raum {g.raum}" if g.raum else "")) if x)
         karten.append(f'<div class="e">{svg(url, modul=1)}<div class="r"><div class="n">{escape(g.nr)}</div>'
                       f'<div class="a">{escape(g.art)}</div><div class="o">{escape(ort)}</div>'
-                      '<div class="h">Scannen: ausgeben · zurück · defekt</div></div></div>')
+                      '<div class="h">Scannen: erfassen · ausgeben · zurück</div></div></div>')
     return ("<!doctype html><html lang='de'><meta charset='utf-8'><title>Hilfsmittel-Etiketten</title><style>"
             "@page{size:A4;margin:0}body{font-family:Segoe UI,Arial,sans-serif;margin:0}"
             ".b{display:grid;grid-template-columns:repeat(3,70mm);grid-auto-rows:37mm;padding:0.5mm 0}"
@@ -143,7 +150,9 @@ def antwortdatei_setzen(pfad: str) -> str:
 
 # ---- Lesen ------------------------------------------------------------------------------------------------------------
 
-FELDER = {   # Spaltenwörter der eigenen Fragen (Wortanfang, klein)
+FELDER = {   # Spaltenwörter der eigenen Fragen (Wortanfang, klein) – Reihenfolge = Vorrang
+    "alt_nr": ("alte inventar", "alte nr", "alte nummer", "aufkleber"),         # 4.3 (vor „nr“: enthält „Inventar“)
+    "was": ("was ist das", "art des", "gegenstand"),                             # 4.3
     "nr": ("gerät", "geraet", "inventar", "nummer des geräts"),
     "code": ("code",),
     "aktion": ("was möchtest", "was moechtest", "aktion", "vorgang"),
@@ -181,6 +190,8 @@ def spalten(kopf: list) -> dict[str, int]:
 
 def aktion_aus(text: str) -> str:
     t = (text or "").lower()
+    if "erfass" in t or "zuordn" in t:
+        return "erfassen"
     if "rück" in t or "zurück" in t or "rueck" in t:
         return "rueckgabe"
     if "ausgab" in t or "ausgeb" in t or "verleih" in t:
@@ -195,8 +206,6 @@ def aktion_aus(text: str) -> str:
 def lesen_xlsx(pfad) -> tuple[list[dict], str]:
     """Antworten als [{id, zeit, wer, nr, code, aktion, person, raum, notiz}], Fehlertext."""
     from openpyxl import load_workbook
-
-    from .qr_meldungen_kern import _zeit
 
     pfad = Path(pfad)
     if not pfad.exists():
@@ -214,7 +223,23 @@ def lesen_xlsx(pfad) -> tuple[list[dict], str]:
             wb.close()
     if not zeilen:
         return [], "Die Antwortdatei ist leer."
+    return aus_tabelle(zeilen)
+
+
+def aus_tabelle(zeilen: list, google: bool = False) -> tuple[list[dict], str]:
+    """Antwort-Tabelle (Kopfzeile + Zeilen) von Microsoft Forms oder – 4.3 – Google Formulare → Antworten."""
+    from .qr_meldungen_kern import _zeit
+
     sp = spalten(list(zeilen[0]))
+    if google:                                          # Google: „Zeitstempel“, „E-Mail-Adresse“, keine ID-Spalte
+        k = [str(x or "").strip().lower() for x in zeilen[0]]
+        z_i = next((i for i, t in enumerate(k) if t in ("zeitstempel", "timestamp")), None)
+        if z_i is None:
+            return [], "Im Antwortblatt fehlt die Spalte „Zeitstempel“ – ist das Blatt mit den Formularantworten?"
+        sp = {f: i for f, i in sp.items() if i != z_i}
+        sp["start"] = sp["ende"] = sp["id"] = z_i
+        if (m := next((i for i, t in enumerate(k) if t in ("e-mail-adresse", "email address")), None)) is not None:
+            sp["email"] = m
     if "id" not in sp:
         return [], "In der Antwortdatei fehlt die Spalte „ID“ – ist das die Antwortdatei von Forms?"
     if "nr" not in sp or "aktion" not in sp:
@@ -230,10 +255,12 @@ def lesen_xlsx(pfad) -> tuple[list[dict], str]:
         if z is None or all(v in (None, "") for v in z) or not w(z, "id"):
             continue
         start = _zeit(z[sp["start"]]) if "start" in sp else ""
-        erg.append({"id": f"{w(z, 'id')}|{start}", "zeit": _zeit(z[sp["ende"]]) if "ende" in sp else start,
+        rid = f"g|{start}|{w(z, 'nr')}|{w(z, 'email')}" if google else f"{w(z, 'id')}|{start}"
+        akt = aktion_aus(w(z, "aktion")) or ("erfassen" if w(z, "was") else "")
+        erg.append({"id": rid, "zeit": _zeit(z[sp["ende"]]) if "ende" in sp else start,
                     "wer": w(z, "wer") or w(z, "email"), "nr": w(z, "nr"), "code": w(z, "code"),
-                    "aktion": aktion_aus(w(z, "aktion")), "aktion_text": w(z, "aktion"), "person": w(z, "person"),
-                    "raum": w(z, "raum"), "notiz": w(z, "notiz")})
+                    "aktion": akt, "aktion_text": w(z, "aktion"), "person": w(z, "person"),
+                    "raum": w(z, "raum"), "notiz": w(z, "notiz"), "was": w(z, "was"), "alt_nr": w(z, "alt_nr")})
     return erg, ""
 
 
@@ -270,7 +297,8 @@ def verbuchen(d: dict, roh: dict, heute: date, personen: list, geheim_: str, mit
     """Eine Antwort in ``d`` buchen; Ergebnis als Buchung {…, status: ok|pruefen, grund}. Rein (ändert nur ``d``)."""
     from . import teilnehmer_kern as tk
 
-    b = {k: roh.get(k, "") for k in ("id", "zeit", "wer", "nr", "aktion", "aktion_text", "person", "raum", "notiz")}
+    b = {k: roh.get(k, "") for k in ("id", "zeit", "wer", "nr", "aktion", "aktion_text", "person", "raum", "notiz",
+                                     "was", "alt_nr")}
     b.update(status="ok", grund="", text="", erledigt="")
     gruende: list[str] = []
     g = _geraet_finden(d, roh.get("nr", ""))
@@ -286,6 +314,18 @@ def verbuchen(d: dict, roh: dict, heute: date, personen: list, geheim_: str, mit
     akt = roh.get("aktion", "")
     offen = _offen(d, g["id"])
     notiz = f"per Handy ({wer})" + (f": {roh['notiz']}" if roh.get("notiz") else "")
+    if roh.get("was") and (akt == "erfassen" or g.get("art") == NEU_ART):      # 4.3: was ist das?
+        gruende += _erfassen(d, g, roh, tag, wer)
+        if akt == "erfassen":
+            b["art"] = g["art"]
+            b["text"] = f"erfasst als {g['art']}" + (f" ({g['bezeichnung']})" if g.get("bezeichnung") else "") + (
+                f" · {g['ort']}" if g.get("ort") else "")
+            if gruende:
+                b.update(status="pruefen", grund="; ".join(gruende))
+            return b
+    elif akt == "erfassen":
+        b.update(status="pruefen", grund="Erfassen ohne „Was ist das?“", text="nicht gebucht")
+        return b
     if akt == "ausgabe":
         eingabe = roh.get("person", "")
         if not eingabe:
@@ -340,6 +380,44 @@ def verbuchen(d: dict, roh: dict, heute: date, personen: list, geheim_: str, mit
     return b
 
 
+def ort_aus(text: str) -> tuple[str, str]:
+    """„11/309“, „11 309“, „Haus 11 Raum 309“ → ("11", "309"); „Lager“ → ("", "Lager"). Rein."""
+    t = " ".join((text or "").split())
+    if m := re.fullmatch(r"(?i)(?:haus|hs)?\s*(\d+(?:\.\d)?)\s*[/ ,-]\s*(?:raum\s*)?(.+)", t):
+        return m.group(1), m.group(2).strip()
+    return "", re.sub(r"(?i)^raum\s+", "", t)
+
+
+def _erfassen(d: dict, g: dict, roh: dict, tag: str, wer: str) -> list[str]:
+    """4.3: Neu etikettiertes Gerät zuordnen: Art/Variante aus „Was ist das?“, Raum, alte Inventarnummer. Fragen."""
+    from .inventar_abgleich import einordnen
+
+    fragen = []
+    was = roh.get("was", "")
+    if was.lower().startswith("sonstig"):
+        art, var = "Sonstiges", roh.get("notiz", "")
+        if not var:
+            fragen.append("„Sonstiges“ ohne Beschreibung in der Notiz")
+    else:
+        art, var, _n, _f = einordnen(was)
+    g["art"], g["bezeichnung"] = art, var or g.get("bezeichnung", "")
+    if roh.get("raum"):
+        haus, raum = ort_aus(roh["raum"])
+        g["haus"], g["raum"] = haus or g.get("haus", ""), raum
+        g["ort"] = " · ".join(x for x in ((f"Haus {g['haus']}" if g.get("haus") else ""), f"Raum {raum}") if x)
+    alt = roh.get("alt_nr", "").strip()
+    teile = [f"{tag}: erfasst per Handy ({wer})"] + ([f"alte Inventar-Nr. {alt}"] if alt else [])
+    g["notiz"] = "; ".join(x for x in (g.get("notiz", "") if g.get("notiz") != "aus der Inventarliste" else "",
+                                       ", ".join(teile)) if x)
+    if alt:
+        g["inv_alt"] = alt
+        andere = [x for x in d["geraete"] if x is not g and (x.get("nr") == alt or x.get("inv_alt") == alt)]
+        if andere:
+            fragen.append(f"alte Inventar-Nr. {alt} gibt es schon ({andere[0].get('nr')}, {andere[0].get('art')}) – "
+                          "doppelt erfasst?")
+    return fragen
+
+
 _STAND = {"mtime": None, "pfad": "", "gelesen": None, "fehler": "", "neu": 0}
 
 
@@ -350,19 +428,27 @@ def einlesen(pfad: str | None = None, immer: bool = False, heute: date | None = 
 
     heute = heute or date.today()
     pfad = pfad if pfad is not None else antwortdatei()
-    if not pfad:
-        return 0, ""
-    try:
-        mt = Path(pfad).stat().st_mtime
-    except OSError:
-        _STAND.update(fehler=f"Antwortdatei nicht gefunden: {pfad}")
-        return 0, _STAND["fehler"]
-    if not immer and _STAND["pfad"] == pfad and _STAND["mtime"] == mt:
-        return 0, ""
-    zeilen, fehler = lesen_xlsx(pfad)
-    _STAND.update(gelesen=datetime.now(), fehler=fehler, neu=0)
-    if fehler:
-        return 0, fehler
+    zeilen: list[dict] = []
+    mt = None
+    if pfad:
+        try:
+            mt = Path(pfad).stat().st_mtime
+        except OSError:
+            _STAND.update(fehler=f"Antwortdatei nicht gefunden: {pfad}")
+            return 0, _STAND["fehler"]
+        if immer or _STAND["pfad"] != pfad or _STAND["mtime"] != mt:
+            zeilen, fehler = lesen_xlsx(pfad)
+            _STAND.update(gelesen=datetime.now(), fehler=fehler, neu=0)
+            if fehler:
+                return 0, fehler
+    g_zeilen, g_fehler = google_antworten(heute)          # 4.3: Google Formulare über das Apps-Script
+    if g_fehler:
+        _STAND.update(gelesen=datetime.now(), fehler=g_fehler)
+    zeilen += g_zeilen
+    if not zeilen:
+        if pfad and mt is not None:
+            _STAND.update(mtime=mt, pfad=pfad)
+        return 0, g_fehler
     bekannt = {b.get("id") for b in hk.laden()["buchungen"]}
     neu_roh = sorted((z for z in zeilen if z["id"] not in bekannt), key=lambda z: z["zeit"])
     n = 0
@@ -381,8 +467,42 @@ def einlesen(pfad: str | None = None, immer: bool = False, heute: date | None = 
             d["buchungen"] = d["buchungen"][-2000:]
             if n:
                 hk._speichern(d)
-    _STAND.update(mtime=mt, pfad=pfad, neu=n)
-    return n, ""
+    if pfad and mt is not None:
+        _STAND.update(mtime=mt, pfad=pfad)
+    _STAND.update(neu=n, gelesen=datetime.now())
+    return n, g_fehler
+
+
+def google_antworten(heute: date | None = None, holen=None) -> tuple[list[dict], str]:
+    """4.3: Antworten eines Google-Formulars, das mit der Google-Tabelle verknüpft ist – über das Apps-Script
+    (dieselbe Web-App wie die Übersicht, mit Schlüssel). Ohne eingetragene Web-App: nichts."""
+    from . import hilfsmittel_uebersicht as hu
+
+    url = hu.webapp()
+    if not url:
+        return [], ""
+    try:
+        werte = (holen or _holen)(url, hu.schluessel())
+    except Exception as exc:                            # noqa: BLE001
+        return [], f"Google-Antworten nicht erreicht: {exc}"
+    if werte is None:
+        return [], "Google-Antworten: Skript veraltet oder Schlüssel falsch – neues Skript einfügen und neu bereitstellen"
+    if len(werte) < 2:
+        return [], ""
+    return aus_tabelle(werte, google=True)
+
+
+def _holen(url: str, schluessel: str) -> list | None:
+    import json
+    import urllib.parse
+    import urllib.request
+
+    with urllib.request.urlopen(f"{url}?{urllib.parse.urlencode({'schluessel': schluessel, 'art': 'antworten'})}",
+                                timeout=30) as r:
+        text = r.read().decode("utf-8", "replace").strip()
+    if not text.startswith("{"):
+        return None
+    return json.loads(text).get("zeilen") or []
 
 
 def stand_text() -> str:
