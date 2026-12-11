@@ -789,6 +789,8 @@ async def takt() -> None:
 
             if (ue := await run.io_bound(hu.schreiben)) and "nicht geschrieben" in ue:   # 4.1: Übersicht fürs Handy
                 log.warning("Hilfsmittel-Übersicht: %s", ue)
+            if (ue := await run.io_bound(hu.senden)) and "aktualisiert" not in ue:         # 4.2: Google-Tabelle
+                log.warning("Hilfsmittel-Übersicht (Google): %s", ue)
             from . import pivot_ordner
 
             pv = await run.io_bound(pivot_ordner.pruefen)  # 3.7: Cubes-Pivot im Ordner „Pivot“

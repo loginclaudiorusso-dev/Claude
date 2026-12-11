@@ -900,3 +900,54 @@ def _uebersicht_abschnitt(a) -> None:
     with ui.element("div").classes("m-paktionen"):
         knopf("Speichern", speichern, "", "save")
         knopf("Jetzt schreiben", jetzt, "leise", "sync")
+
+    _google_abschnitt(a, voll)                             # 4.2
+
+
+def _google_abschnitt(a, voll) -> None:
+    """4.2: Ohne Installation – Google-Tabelle mit Apps-Script als Web-App."""
+    import json
+
+    from . import hilfsmittel_uebersicht as hu
+
+    ui.label("Ohne Installation: Google-Tabelle (z. B. zum Testen)").classes("m-name").style("margin-top:12px")
+    with ui.element("div").classes("m-zweite").style("white-space:normal;max-width:900px;margin:0 0 6px"):
+        for i, t in enumerate((
+                "In Google Drive (im Browser) eine neue Google-Tabelle anlegen, z. B. „INNternat-Hilfsmittel“.",
+                "In der Tabelle: Erweiterungen → Apps Script. Den Inhalt dort löschen, das Skript unten einfügen "
+                "(„Skript kopieren“) und speichern.",
+                "Bereitstellen → Neue Bereitstellung → Typ „Web-App“ · Ausführen als: „Ich“ · Zugriff: „Jeder“ → "
+                "Bereitstellen, Zugriff erlauben. Die Web-App-URL (endet auf /exec) kopieren und unten einfügen.",
+                "„Verbinden“ – INNternat schickt die Liste sofort und danach bei jeder Änderung (alle paar Minuten).",
+                "Die Tabelle freigeben: „Eingeschränkt“, nur die Testpersonen eintragen – Link kopieren und in die "
+                "Beschreibung des Formulars setzen („Wer hat welches Gerät?“)."), 1):
+            ui.label(f"{i}. {t}").style("margin:2px 0")
+    ui.label("Das Skript schreibt nur, wenn der Schlüssel darin stimmt (er steht schon im Skript). Zugriff „Jeder“ "
+             "betrifft nur das Senden an das Skript, nicht das Lesen der Tabelle.").classes("m-zweite").style(
+        "white-space:normal;max-width:900px")
+    text = hu.skript_text()
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Skript kopieren", lambda: (ui.run_javascript(f"navigator.clipboard.writeText({json.dumps(text)})"),
+                                          a.toast("Skript kopiert – in Apps Script einfügen", rueck=False)),
+              "", "content_copy")
+    with ui.expansion("Skript anzeigen (falls Kopieren nicht klappt: markieren und Strg+C)").classes("m-zweite").style(
+            "max-width:820px"):
+        ui.code(text, language="javascript").style("max-width:800px;font-size:12px")
+    url = ui.input("Web-App-URL aus Apps Script (…/exec)", value=hu.webapp()).classes("m-feld").props(
+        "dense outlined dark clearable").style("max-width:820px;width:100%")
+    stand = ui.label(hu.google_stand()).classes("m-zweite")
+
+    async def verbinden():
+        if await a.aendern_leicht(hu.webapp_setzen, url.value or "", bool(voll.value)):
+            erg = await run.io_bound(hu.senden, None, None, True)
+            stand.set_text(hu.google_stand())
+            if erg:
+                a.toast(erg, rueck=False, fehler="aktualisiert" not in erg)
+    with ui.element("div").classes("m-paktionen"):
+        knopf("Verbinden", verbinden, "", "link")
+
+        async def jetzt():
+            erg = await run.io_bound(hu.senden, None, None, True)
+            stand.set_text(hu.google_stand())
+            a.toast(erg or "Keine Web-App-URL eingetragen", rueck=False, fehler=not erg or "aktualisiert" not in erg)
+        knopf("Jetzt senden", jetzt, "leise", "sync")

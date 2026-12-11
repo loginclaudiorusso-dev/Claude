@@ -145,3 +145,114 @@ def stand_text() -> str:
 
 
 einstellen.ohne_rueckgaengig = True                     # Einstellung je PC – kein Schritt zum Rückgängigmachen
+
+
+# ---- 4.2: Google-Tabelle über ein Apps-Script (ohne Installation, ohne Adminrechte) ---------------------------------
+# In der Google-Tabelle läuft ein kleines Skript als „Web-App“. INNternat schickt ihm die Liste (nur bei Änderungen);
+# das Skript prüft den Schlüssel und schreibt die Tabelle neu. Am Handy öffnet sich die Tabelle im Browser bzw. in der
+# Tabellen-App. Ohne passenden Schlüssel schreibt das Skript nichts.
+
+EINSTELLUNG_WEBAPP = "hm_uebersicht_webapp"
+EINSTELLUNG_SCHLUESSEL = "hm_uebersicht_schluessel"
+_GOOGLE = {"hash": "", "url": "", "gesendet": None, "fehler": ""}
+
+APPS_SCRIPT = """// INNternat – Hilfsmittel-Übersicht. In der Google-Tabelle: Erweiterungen → Apps Script → einfügen → speichern.
+const SCHLUESSEL = 'SCHLUESSEL_HIER';
+
+function doPost(e) {
+  const d = JSON.parse(e.postData.contents);
+  if (d.schluessel !== SCHLUESSEL) return ContentService.createTextOutput('verweigert');
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  sh.clearContents();
+  sh.getRange(1, 1).setValue(d.titel).setFontWeight('bold');
+  sh.getRange(2, 1, 1, d.kopf.length).setValues([d.kopf]).setFontWeight('bold');
+  if (d.zeilen.length) sh.getRange(3, 1, d.zeilen.length, d.kopf.length).setNumberFormat('@').setValues(d.zeilen);
+  sh.setFrozenRows(2);
+  return ContentService.createTextOutput('ok');
+}
+"""
+
+
+def webapp() -> str:
+    from .netz_kern import persoenlich
+
+    return str(persoenlich(EINSTELLUNG_WEBAPP, "", je_standort=True) or "")
+
+
+def schluessel() -> str:
+    """Schlüssel für das Apps-Script – beim ersten Aufruf zufällig angelegt (je PC, der sendet)."""
+    import secrets
+
+    from .netz_kern import persoenlich, persoenlich_setzen
+
+    s = str(persoenlich(EINSTELLUNG_SCHLUESSEL, "", je_standort=True) or "")
+    if not s:
+        s = secrets.token_urlsafe(18)
+        persoenlich_setzen(EINSTELLUNG_SCHLUESSEL, s, je_standort=True)
+    return s
+
+
+def skript_text() -> str:
+    return APPS_SCRIPT.replace("SCHLUESSEL_HIER", schluessel())
+
+
+def webapp_setzen(url: str, volle_namen: bool | None = None) -> str:
+    from .netz_kern import persoenlich_setzen
+
+    url = (url or "").strip()
+    if url and not re.match(r"^https://script\.google(usercontent)?\.com/.+/exec$", url):
+        raise ValueError("Bitte die Web-App-URL aus Apps Script einfügen (beginnt mit https://script.google.com/ "
+                         "und endet auf /exec).")
+    persoenlich_setzen(EINSTELLUNG_WEBAPP, url, je_standort=True)
+    if volle_namen is not None:
+        persoenlich_setzen(EINSTELLUNG_VOLL, bool(volle_namen), je_standort=True)
+    _GOOGLE.update(hash="")
+    return "Google-Tabelle verbunden" if url else "Google-Tabelle getrennt"
+
+
+webapp_setzen.ohne_rueckgaengig = True
+
+
+def _post(url: str, daten: dict, timeout: int = 30) -> str:
+    import json
+    import urllib.request
+
+    req = urllib.request.Request(url, data=json.dumps(daten).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:          # folgt der Weiterleitung von Google
+        return r.read().decode("utf-8", "replace").strip()
+
+
+def senden(url: str | None = None, volle_namen: bool | None = None, immer: bool = False,
+           jetzt: datetime | None = None, post=None) -> str:
+    """Liste an die Google-Tabelle schicken, wenn sich etwas geändert hat (oder ``immer``). Text oder ""."""
+    u = url if url is not None else webapp()
+    if not u:
+        return ""
+    vn = voll() if volle_namen is None else volle_namen
+    rows = zeilen(voll=vn)
+    h = hashlib.sha256(repr((rows, vn, u)).encode()).hexdigest()
+    if not immer and h == _GOOGLE["hash"]:
+        return ""
+    jetzt = jetzt or datetime.now()
+    daten = {"schluessel": schluessel(), "titel": f"Hilfsmittel – Stand {jetzt:%d.%m.%Y %H:%M} (aus INNternat)",
+             "kopf": KOPF, "zeilen": [[str(x or "") for x in r] for r in rows]}
+    try:
+        antwort = (post or _post)(u, daten)
+    except Exception as exc:                            # noqa: BLE001 – Netz/Proxy/Google: als Text melden
+        _GOOGLE.update(fehler=f"Google-Tabelle nicht erreicht: {exc}")
+        return _GOOGLE["fehler"]
+    if antwort != "ok":
+        _GOOGLE.update(fehler="Google-Tabelle hat abgelehnt" + (" – Schlüssel im Skript prüfen" if "verweigert" in antwort
+                                                                 else f": {antwort[:120]}"))
+        return _GOOGLE["fehler"]
+    _GOOGLE.update(hash=h, url=u, gesendet=jetzt, fehler="")
+    return f"Google-Tabelle aktualisiert: {len(rows)} Geräte"
+
+
+def google_stand() -> str:
+    if _GOOGLE["fehler"]:
+        return _GOOGLE["fehler"]
+    if _GOOGLE["gesendet"] is None:
+        return "seit dem Start noch nicht gesendet"
+    return f"zuletzt gesendet {_GOOGLE['gesendet']:%d.%m. %H:%M} (nur bei Änderungen)"
