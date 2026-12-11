@@ -779,6 +779,29 @@ def _handy(a) -> None:
         html_drucken(a, html, "Hilfsmittel-Etiketten")
     knopf("Etiketten drucken", drucken, "primaer", "print")
 
+    # 4.4: einzelne Etiketten nachdrucken (übermalt, zerkratzt, abgerissen) – gleiche Nummer, gleicher QR-Code
+    with ui.element("div").style("display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"):
+        nach = ui.input("Nachdrucken: Nummern, z. B. HM-0012, HM-0015").classes("m-feld").props(
+            "dense outlined dark clearable").style("min-width:320px")
+
+        async def nachdrucken():
+            gefunden, fehlt = hh.nummern_aus(nach.value or "", gs)
+            if fehlt:
+                a.toast("Unbekannt: " + ", ".join(fehlt[:5]), fehler=True)
+                return
+            if not gefunden:
+                a.toast("Bitte Nummern eintragen", fehler=True)
+                return
+            try:
+                html = await run.io_bound(hh.etiketten_html, hh.link(), gefunden)
+            except ValueError as exc:
+                a.toast(str(exc), fehler=True)
+                return
+            from .seiten import html_drucken
+
+            html_drucken(a, html, "Hilfsmittel-Etiketten-Nachdruck")
+        knopf("Nachdrucken", nachdrucken, "leise", "print")
+
     # 4.3: Etiketten für Geräte, die es in INNternat noch nicht gibt – erfasst wird beim ersten Scannen („Erfassen“)
     ui.label("Neue Etiketten (Gerät wird beim ersten Scannen erfasst)").classes("m-name").style("margin-top:10px")
     ui.label(f"Legt neue Nummern als „{hh.NEU_ART}“ an und druckt ihre Etiketten. Etikett aufkleben, scannen, "

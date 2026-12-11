@@ -153,12 +153,25 @@ def _aus_dict(cls, x: dict):
 
 # ---- Ablage ---------------------------------------------------------------------------------------------------------
 
+def praefix() -> str:
+    """4.4: Nummernkreis je Standort – Goslar „HM-“ (wie bisher, gedruckte Etiketten bleiben gültig), sonst
+    „HM-BP-“ bzw. „HM-WE-“. So ist jede Nummer über alle Standorte eindeutig (Etiketten, Formulare, Listen)."""
+    try:
+        from .standort_kern import aktiv
+
+        k = aktiv().kurz
+    except Exception:                                   # noqa: BLE001 – ohne Standortwahl: Goslar
+        k = "GS"
+    return "HM-" if k == "GS" else f"HM-{k}-"
+
+
 def _nr(n: int) -> str:
-    return f"HM-{n:04d}"
+    return f"{praefix()}{n:04d}"
 
 
 def _naechste_nr(d: dict) -> int:
-    zahlen = [int(m.group(1)) for g in d["geraete"] if (m := re.fullmatch(r"HM-(\d+)", g.get("nr", "")))]
+    muster = re.compile(re.escape(praefix()) + r"(\d+)")
+    zahlen = [int(m.group(1)) for g in d["geraete"] if (m := muster.fullmatch(g.get("nr", "")))]
     return max(zahlen, default=0) + 1
 
 

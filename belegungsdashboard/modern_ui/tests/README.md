@@ -90,6 +90,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_hm_uebersicht_v401.py` – 4.1 – Übersicht schreiben (nur bei Änderung), Namen kürzen
 - `test_hm_google_v402.py` – 4.2 – Skript/Schlüssel, Senden nur bei Änderung, Weiterleitung wie bei Google
 - `test_hm_erfassen_v403.py` – 4.3 – Erfassen per Handy, Google-Antwortblatt, Skript schützt Antworten
+- `test_hm_etikett_standort_v404.py` – 4.4 – Etikett ohne Platzhalter, Nachdruck, Nummernkreis je Standort
 - `test_menue_v199.py` – 1.99 – Werkzeuge unter dem Menüband (einmalige Umstellung), Facility-Checks unter Schäden, Technik unter Datei nur mit Verwaltungszugang
 - `test_feinschliff_v198.py` – 1.98 – natürliche Sortierung, Kostenermittlung je Gebäude, Menüs (Kostenermittlung, Einstellungen unter Datei, QR-Meldungen in der Übersicht), Facility „Nächste 3 Monate“
 - `test_absage_hilfsmittel_inventar_v197.py` – 1.97 – Absage mehrerer Personen vor dem Anreisetag (Zimmer frei), bleibt beim Speichern anderer Personen erhalten, Zurückholen, neue Anreise erscheint wieder; Hilfsmittel aus dem Inventar (Kategorie oder Name)

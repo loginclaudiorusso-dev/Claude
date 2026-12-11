@@ -100,6 +100,24 @@ def geraet_link(vorlage: str, nr: str, code_: str = "") -> str:
     return erg.replace(CODE_PLATZHALTER, code_) if code_ and CODE_PLATZHALTER in erg else erg
 
 
+def nummern_aus(text: str, geraete: list[hk.Geraet]) -> tuple[list[hk.Geraet], list[str]]:
+    """4.4: „HM-0012, HM-0015 hm-20“ → (Geräte, unbekannte Nummern) – zum Nachdrucken einzelner Etiketten. Rein."""
+    je = {re.sub(r"\s+", "", g.nr).lower(): g for g in geraete}
+    gefunden, fehlt = [], []
+    for t in re.split(r"[,;\s]+", text or ""):
+        if not t:
+            continue
+        k = t.lower()
+        if k not in je and re.fullmatch(r"(hm-?)?\d{1,4}", k):           # „12“ / „hm12“ → HM-0012 (je Standort)
+            ziffern = re.sub(r"\D", "", k)
+            k = hk._nr(int(ziffern)).lower()
+        if k in je and je[k] not in gefunden:
+            gefunden.append(je[k])
+        elif k not in je:
+            fehlt.append(t)
+    return gefunden, fehlt
+
+
 def etiketten_html(vorlage: str, geraete: list[hk.Geraet], geheim_: str = "") -> str:
     """Druckbogen A4 für Etiketten 70 × 37 mm (3 × 8 je Blatt, randlos): QR-Code, Nummer, Art, Standort."""
     from .qr_kern import svg
@@ -114,8 +132,9 @@ def etiketten_html(vorlage: str, geraete: list[hk.Geraet], geheim_: str = "") ->
         url = geraet_link(vorlage, g.nr, code(g.nr, g_) if g_ and CODE_PLATZHALTER in vorlage else "")
         ort = " · ".join(x for x in ((f"Haus {g.haus}" if g.haus else ""), (f"Raum {g.raum}" if g.raum else "")) if x)
         karten.append(f'<div class="e">{svg(url, modul=1)}<div class="r"><div class="n">{escape(g.nr)}</div>'
-                      f'<div class="a">{escape(g.art)}</div><div class="o">{escape(ort)}</div>'
-                      '<div class="h">Scannen: erfassen · ausgeben · zurück</div></div></div>')
+                      f'<div class="a">{escape("" if g.art == NEU_ART else g.art)}</div>'      # 4.4: bleibt drauf
+                      f'<div class="o">{escape(ort)}</div>'
+                      '<div class="h">Scannen: erfassen · ausgeben · zurück<br>Bitte nicht entfernen</div></div></div>')
     return ("<!doctype html><html lang='de'><meta charset='utf-8'><title>Hilfsmittel-Etiketten</title><style>"
             "@page{size:A4;margin:0}body{font-family:Segoe UI,Arial,sans-serif;margin:0}"
             ".b{display:grid;grid-template-columns:repeat(3,70mm);grid-auto-rows:37mm;padding:0.5mm 0}"

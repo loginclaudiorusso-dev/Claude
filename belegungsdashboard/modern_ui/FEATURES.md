@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.3)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.4)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -352,3 +352,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Hilfsmittel-Übersicht fürs Handy: Excel in OneDrive/SharePoint, Link im Formular, Namen gekürzt (4.1)
 - Hilfsmittel-Übersicht alternativ in einer Google-Tabelle per Apps-Script (ohne Installation/Adminrechte) (4.2)
 - Hilfsmittel neu erfassen: Etiketten für neue Nummern, „Erfassen“ mit Auswahl „Was ist das?“, Raum, alter Nr.; Google-Formular-Antworten über das Skript (4.3)
+- Etiketten ohne „Noch nicht erfasst“, Nachdruck einzelner Nummern, Hilfsmittel-Nummernkreis je Standort (4.4)
