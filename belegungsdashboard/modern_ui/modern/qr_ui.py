@@ -796,6 +796,10 @@ async def takt() -> None:
             pv = await run.io_bound(pivot_ordner.pruefen)  # 3.7: Cubes-Pivot im Ordner „Pivot“
             if pv:
                 log.info("Pivot-Ordner: %s", pv)
+            from . import hilfsmittel_ende
+
+            if he := await run.io_bound(hilfsmittel_ende.pruefen):   # 4.6: Maßnahmeende → Hilfsmittel zurückholen
+                log.info("Hilfsmittel/Maßnahmeende: %s", he)
             from . import notfall_ablage
 
             if nf := await run.io_bound(notfall_ablage.pruefen):   # 4.5: Notfallliste nach Zeitplan in Ordner

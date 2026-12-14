@@ -49,15 +49,15 @@ def test_speichern_mehrere_ordner_und_aufraeumen(tmp_path):
     fremd = a / "Notfallliste_GS_Kopie.html"                               # passt nicht zum Muster → bleibt
     fremd.write_text("x")
     for i in range(5):
-        (a / na.dateiname("GS", date(2026, 11, 2) + timedelta(weeks=i))).write_text("alt")
+        (a / na.dateiname("GS", date(2026, 11, 2) + timedelta(weeks=i), "html")).write_text("alt")   # Stände aus 4.5
     (a / na.dateiname("WE", date(2026, 11, 2))).write_text("anderer Standort")
     e = {"ordner": [str(a), str(b)], "behalten": 3}
-    text = na.speichern(e, MO, "<html>Liste Muster, Anna</html>", "GS")
+    text = na.speichern(e, MO, "<html>Liste Muster, Anna</html>", "GS", pdf_fn=lambda h: b"%PDF-1.4 " + h.encode())
     assert text == "Notfallliste gespeichert in 2 Ordnern"
-    ziel = a / "Notfallliste_GS_2026-12-14.html"
-    assert ziel.read_text(encoding="utf-8") == "<html>Liste Muster, Anna</html>"
+    ziel = a / "Notfallliste_GS_2026-12-14.pdf"
+    assert ziel.read_bytes() == b"%PDF-1.4 <html>Liste Muster, Anna</html>"
     assert (b / ziel.name).exists()
-    gs = sorted(p.name for p in a.glob("Notfallliste_GS_2*.html"))
+    gs = sorted(p.name for p in a.glob("Notfallliste_GS_2*"))
     assert len(gs) == 3 and gs[-1] == ziel.name
     assert fremd.exists() and (a / na.dateiname("WE", date(2026, 11, 2))).exists()
     assert not list(a.glob("~nf_*"))
@@ -66,9 +66,9 @@ def test_speichern_mehrere_ordner_und_aufraeumen(tmp_path):
 def test_speichern_ordner_fehlt(tmp_path):
     ok = tmp_path / "ok"
     ok.mkdir()
-    text = na.speichern({"ordner": [str(tmp_path / "weg"), str(ok)]}, MO, "<p>x</p>", "GS")
+    text = na.speichern({"ordner": [str(tmp_path / "weg"), str(ok)]}, MO, "<p>x</p>", "GS", pdf_fn=lambda h: None)
     assert "nicht gespeichert" in text and "gespeichert in 1 weiteren Ordner" in text
-    assert (ok / "Notfallliste_GS_2026-12-14.html").exists()
+    assert (ok / "Notfallliste_GS_2026-12-14.html").exists()                # ohne PDF: HTML wie in 4.5
     na._STAND["fehler"] = ""
 
 
@@ -91,6 +91,9 @@ def test_einstellen_und_takt(pc, monkeypatch):
     assert na.einstellen(str(ziel), "woche", 0, "07:00", 4) == \
         "Notfallliste wird jeden Montag um 07:00 Uhr gespeichert"
     monkeypatch.setattr(na, "html_jetzt", lambda jetzt: "<p>Liste</p>")
+    from modern import pdf_kern
+
+    monkeypatch.setattr(pdf_kern, "html_zu_pdf", lambda html: None)        # ohne Browser → HTML
     assert na.pruefen(MO).startswith("Notfallliste gespeichert")
     assert na.zuletzt() == MO
     assert na.pruefen(MO + timedelta(minutes=5)) == ""                     # nicht alle 5 Minuten neu

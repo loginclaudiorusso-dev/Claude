@@ -98,6 +98,8 @@ class Ausgabe:
     anfrage: str = ""        # Reservierung, aus der die Ausgabe entstand
     tn: str = ""             # 4.0: TN-Nummer laut Teilnehmerliste (Pivot)
     name_geprueft: str = ""  # 4.0: "" | "tn" (mit der Teilnehmerliste abgeglichen) | "kein_tn" (z. B. Mitarbeitende)
+    bis_quelle: str = ""     # 4.6: "" (von Hand/Anreiseliste) | "massnahme" (Cubes, wird mitgezogen) | "mail" (Abbruch)
+    ende_gemeldet: str = ""  # 4.6: „bald:2026-12-18“ / „beendet:…“ – Glocke/Windows-Meldung schon gezeigt
 
     @property
     def offen(self) -> bool:
@@ -502,6 +504,7 @@ def verlaengern(aid: str, bis: date | None) -> str:
         if x is None:
             raise ValueError("Ausgabe nicht gefunden oder schon zurück.")
         x["bis"] = _iso(bis)
+        x["bis_quelle"] = ""                            # 4.6: von Hand – nicht mehr aus den Cubes mitziehen
         _speichern(d)
     _schritt("Rückgabedatum geändert", aktion)
     return f"Zurück bis {bis:%d.%m.%Y}" if bis else "Ohne Rückgabedatum"

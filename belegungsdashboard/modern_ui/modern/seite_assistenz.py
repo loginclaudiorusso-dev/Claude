@@ -146,11 +146,24 @@ async def _rueck(a, eid: str) -> None:
 
 @unter_sperre                                  # 1.26: Stand erst in der Sperre laden (sonst Speichern auf altem Stand)
 def _mail_umsetzen(e, schritte, betreff, text, absender, treffer) -> str:
+    from . import hilfsmittel_ende as he
+    from . import hilfsmittel_kern as hmk
+
     stand = zp.laden()
-    x = _schritt(f"Mail umgesetzt: {e.name or mails.ARTEN.get(e.art, e.art)}",
-                 lambda: mails.umsetzen(e, schritte, stand, betreff, text, absender, treffer),
-                 [mails.DATEI, anreiseliste.DATEI, tm.DATEI, zp.PERSONEN_ANGABEN])
-    return f"{mails.ARTEN.get(x.art, x.art)} umgesetzt: {x.name or 'ohne Person'}" + (" – Prüfliste offen" if x.status == "zu prüfen" else "")
+    hm: list[str] = []
+
+    def tun():
+        x = mails.umsetzen(e, schritte, stand, betreff, text, absender, treffer)
+        for s in schritte:                     # 4.6: Abbruch → Hilfsmittel-Rückgabe auf den letzten Tag
+            if s.art == "hilfsmittel" and s.an:
+                hm.extend(he.mail_abbruch(s.daten["name"], s.daten.get("tn", ""),
+                                          date.fromisoformat(s.daten["bis"])))
+        return x
+    x = _schritt(f"Mail umgesetzt: {e.name or mails.ARTEN.get(e.art, e.art)}", tun,
+                 [mails.DATEI, anreiseliste.DATEI, tm.DATEI, zp.PERSONEN_ANGABEN, hmk.DATEI])
+    return (f"{mails.ARTEN.get(x.art, x.art)} umgesetzt: {x.name or 'ohne Person'}"
+            + (" – Prüfliste offen" if x.status == "zu prüfen" else "")
+            + (f" – Hilfsmittel-Rückgabe gesetzt: {', '.join(hm)}" if hm else ""))
 
 
 def _mails(a) -> None:

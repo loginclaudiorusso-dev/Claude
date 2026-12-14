@@ -41,7 +41,7 @@ def test_schreiben_nur_bei_aenderung(ordner):
     ws = openpyxl.load_workbook(ziel / hu.DATEINAME).active
     zeilen = [list(r) for r in ws.iter_rows(min_row=3, values_only=True)]
     assert ws["A1"].value.startswith("Hilfsmittel – Stand 09.12.2026 10:00")
-    assert zeilen[0][:2] == ["HM-0001", "Stuhl Wellpoint"] and zeilen[0][6:] == ["Muster, A.", "09.12.2026", "26.02.2027"]
+    assert zeilen[0][:2] == ["HM-0001", "Stuhl Wellpoint"] and zeilen[0][6:9] == ["Muster, A.", "09.12.2026", "26.02.2027"]
     assert zeilen[1][5] == "verfügbar" and zeilen[1][6] is None
     assert hu.schreiben(str(ziel), False) == ""                                 # nichts geändert
     assert hu.schreiben(str(ziel), True).startswith("Übersicht geschrieben")     # volle Namen = andere Liste

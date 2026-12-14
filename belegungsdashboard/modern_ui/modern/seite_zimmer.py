@@ -683,8 +683,8 @@ def notfall_ablage_panel(a) -> None:
 
     def bauen():
         ui.label("INNternat speichert die Notfallliste („wer ist im Haus?“) automatisch in die Ordner unten – "
-                 "dieselbe Liste wie beim Knopf „Notfallliste“, als Datei zum Öffnen im Browser (dort drucken oder als "
-                 "PDF speichern). Die Einstellung gilt für diesen PC und den gewählten Standort; INNternat muss auf "
+                 "dieselbe Liste wie beim Knopf „Notfallliste“, als PDF (unsichtbar mit Microsoft Edge erstellt; ohne "
+                 "Edge als Datei zum Öffnen im Browser). Die Einstellung gilt für diesen PC und den gewählten Standort; INNternat muss auf "
                  "diesem PC laufen. War er zur Uhrzeit aus, wird beim nächsten Start nachgeholt.").classes(
             "m-ptext").style("white-space:normal")
         ordner = ui.textarea("Ordner – je Zeile einer (z. B. Laufwerk „Brandschutz“, OneDrive-Ordner)",

@@ -305,24 +305,14 @@ def einlesen(pfad, quelle: str = "", heute: date | None = None) -> str:
 
 def rueckgabe_nachtragen(ps: list[Person], heute: date) -> int:
     """3.6: Offene Hilfsmittel-Ausgaben ohne Rückgabedatum bekommen das Maßnahmeende, sobald die Teilnehmerliste es
-    kennt (bei der Ausgabe lief die Maßnahme noch – die 1 ging bis zur letzten Datumsspalte). Nur bei eindeutigem
-    Namen; die Maßnahme, die zur Ausgabe passt (Beginn vor dem Ausgabetag), zählt."""
+    kennt (bei der Ausgabe lief die Maßnahme noch – die 1 ging bis zur letzten Datumsspalte). 4.6: über TN-Nummer oder
+    eindeutigen Namen, Folgemaßnahmen zählen mit, ein so eingetragenes Datum wird bei Abbruch/Verlängerung mitgezogen
+    (``hilfsmittel_ende.bis_abgleichen``)."""
+    from . import hilfsmittel_ende as he
     from . import hilfsmittel_kern as hk
 
     d = hk.laden()
-    n = 0
-    for a in d["ausgaben"]:
-        if a.get("zurueck") or a.get("bis"):
-            continue
-        k = name_schluessel(a.get("name", ""))
-        aus = _iso_datum(a.get("aus", "")) or heute
-        kand = [p for p in ps if name_schluessel(p.name) == k and (_iso_datum(p.von) or aus) <= aus]
-        if len({p.tn for p in kand}) != 1:
-            continue                                    # unbekannt oder zwei Personen gleichen Namens
-        p = sorted(kand, key=_rang(aus))[0]
-        if p.bis:
-            a["bis"] = p.bis
-            n += 1
+    n = he.bis_abgleichen(d, ps)
     if n:
         hk._speichern(d)
     return n

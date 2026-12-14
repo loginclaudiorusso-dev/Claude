@@ -23,7 +23,7 @@ from . import hilfsmittel_kern as hk
 DATEINAME = "Hilfsmittel_Uebersicht.xlsx"
 EINSTELLUNG_ORDNER = "hm_uebersicht_ordner"          # je PC (netz_kern.persoenlich) – der OneDrive-Pfad ist je PC anders
 EINSTELLUNG_VOLL = "hm_uebersicht_voll"              # True: volle Namen statt „Muster, A.“
-KOPF = ["Nr.", "Hilfsmittel", "Variante", "Haus", "Raum", "Zustand", "bei", "seit", "zurück bis"]
+KOPF = ["Nr.", "Hilfsmittel", "Variante", "Haus", "Raum", "Zustand", "bei", "seit", "zurück bis", "Hinweis"]
 _STAND = {"hash": "", "pfad": "", "geschrieben": None, "fehler": ""}
 
 
@@ -49,10 +49,17 @@ def _d(iso: str) -> str:
         return ""
 
 
-def zeilen(d: dict | None = None, voll: bool = False) -> list[list[str]]:
-    """Eine Zeile je Gerät im Dienst, nach Nummer sortiert. Rein (bis auf ``hk.laden``)."""
+def zeilen(d: dict | None = None, voll: bool = False, heute: date | None = None) -> list[list[str]]:
+    """Eine Zeile je Gerät im Dienst, nach Nummer sortiert. 4.6: Spalte „Hinweis“ – Maßnahme endet/beendet.
+    Rein (bis auf ``hk.laden`` und die Teilnehmerliste)."""
     d = hk.laden() if d is None else d
     o = hk.offen_je_geraet(d)
+    try:
+        from . import hilfsmittel_ende as he
+
+        hinw = he.je_geraet(heute or date.today(), d)
+    except Exception:                                   # noqa: BLE001 – Hinweis ist Zusatz
+        hinw = {}
     erg = []
     for g in sorted(hk.geraete(d), key=lambda g: g.nr):
         if not g.im_dienst:
@@ -61,7 +68,7 @@ def zeilen(d: dict | None = None, voll: bool = False) -> list[list[str]]:
         st = hk.status(g, o)
         erg.append([g.nr, g.art, g.bezeichnung, g.haus, g.raum or ("" if g.haus else g.ort), hk.ZUSTAENDE.get(st, st),
                     (a.name if voll else name_kurz(a.name)) if a else "", _d(a.aus) if a else "",
-                    _d(a.bis) if a else ""])
+                    _d(a.bis) if a else "", h.kurz if a and (h := hinw.get(g.id)) else ""])
     return erg
 
 
@@ -116,10 +123,10 @@ def schreiben(pfad_ordner: str | None = None, volle_namen: bool | None = None, i
         c.fill = PatternFill("solid", fgColor="4F3A7D")
     for r in rows:
         ws.append(r)
-    for i, b in enumerate((11, 26, 18, 6, 9, 14, 20, 11, 11), 1):
+    for i, b in enumerate((11, 26, 18, 6, 9, 14, 20, 11, 11, 30), 1):
         ws.column_dimensions[chr(64 + i)].width = b
     ws.freeze_panes = "A3"
-    ws.auto_filter.ref = f"A2:I{max(2, len(rows) + 2)}"
+    ws.auto_filter.ref = f"A2:J{max(2, len(rows) + 2)}"
     tmp = None
     try:
         Path(o).mkdir(parents=True, exist_ok=True)

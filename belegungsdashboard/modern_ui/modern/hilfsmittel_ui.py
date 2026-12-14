@@ -74,6 +74,12 @@ def daten(a) -> None:
         a.daten["namen"] = nm.vorschlaege(a.heute, d)
     except Exception:                                   # noqa: BLE001 – Zusatz
         a.daten["namen"] = []
+    from . import hilfsmittel_ende as he
+
+    try:                                                # 4.6: Maßnahme endet/beendet → zurückholen
+        a.daten["ende"] = he.hinweise(a.heute, d, tk.personen(a.daten["tn"]))
+    except Exception:                                   # noqa: BLE001 – Zusatz
+        a.daten["ende"] = []
 
 
 def zeichnen(a) -> None:
@@ -123,7 +129,22 @@ def _uebersicht(a) -> None:
                        f"{_zeit_text(b.get('zeit'))} · {b.get('wer') or 'Handy'} · {hh_aktion(b)}"
                        + (f" · „{b.get('person')}“" if b.get("person") else "") + f" · {b.get('text')}", "warn",
                        "Geklärt", lambda b=b: a.aendern_leicht(_hh().erledigen, b["id"], a.heute))
+            mit_hinweis = set()
+            for h in a.daten.get("ende", []):                   # 4.6: Maßnahmeende (Cubes) bzw. Abbruch (Mail)
+                leer_ = False
+                mit_hinweis.add(h.ausgabe.id)
+                quelle = he_quelle(h)
+                if h.art == "frueher":
+                    _zeile(a, h.text, f"{quelle} · bitte prüfen (Abbruch?)", "warn",
+                           f"Rückgabe auf {h.ende:%d.%m.} setzen",
+                           lambda h=h: a.aendern_leicht(_he().rueckgabe_setzen, h.ausgabe.id, h.ende))
+                else:
+                    _zeile(a, h.text, quelle + (f" · {_kurz(h.ausgabe.zimmer)}" if h.ausgabe.zimmer else ""),
+                           "krit" if h.art == "beendet" else "warn", "Zurück erhalten",
+                           lambda x=h.ausgabe: rueckgabe_panel(a, x))
             for x in hk.ueberfaellig(a.heute, d):
+                if x.id in mit_hinweis:
+                    continue
                 leer_ = False
                 _zeile(a, f"Überfällig: {x.art} bei {x.name}", f"zurück bis {_d(x.bis)}" + (
                     f" · {_kurz(x.zimmer)}" if x.zimmer else ""), "krit", "Zurück erhalten",
@@ -185,6 +206,19 @@ def _hh():
     from . import hilfsmittel_handy as hh
 
     return hh
+
+
+def _he():
+    from . import hilfsmittel_ende as he
+
+    return he
+
+
+def he_quelle(h) -> str:
+    """4.6: woher das Ende kommt."""
+    if h.quelle == "mail":
+        return "Abbruch laut Mail"
+    return "laut Teilnehmerliste (Cubes)"
 
 
 def hh_aktion(b: dict) -> str:
@@ -324,7 +358,7 @@ def _ausgaben(a) -> None:
     if not zeigen:
         leer("Keine Hilfsmittel ausgegeben." if nur else "Noch keine Ausgaben.")
         return
-    sp = "minmax(160px,1.2fr) 90px minmax(160px,1.3fr) 110px 100px 110px auto"
+    sp = "minmax(160px,1.2fr) 90px minmax(160px,1.3fr) 110px 100px 170px auto"
     with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
         for t in ("Hilfsmittel", "Nr.", "an", "Gruppe", "seit", "zurück bis", ""):
             ui.label(t)
@@ -336,7 +370,8 @@ def _ausgaben(a) -> None:
             ui.label(x.gruppe).classes("m-zweite")
             ui.label(_d(x.aus)).classes("m-mono")
             if x.offen:
-                ui.label(_d(x.bis) + (" · überfällig" if x.ueberfaellig(a.heute) else "")).classes(
+                ui.label(_d(x.bis) + (" · überfällig" if x.ueberfaellig(a.heute) else "")
+                         + {"massnahme": " · Maßnahmeende", "mail": " · Abbruch"}.get(x.bis_quelle, "")).classes(
                     "m-mono" + (" m-warn" if x.ueberfaellig(a.heute) else ""))
             else:
                 ui.label(f"zurück {_d(x.zurueck)}").classes("m-zweite")

@@ -439,6 +439,8 @@ def vorschlag(e, treffer, stand, heute: date | None = None) -> list:
     """Wie ``mails.vorschlag``, bei einer Kurzmeldung mit Schlüssel zusätzlich „Schlüssel bereitlegen“ (mit Zimmer)."""
     heute = heute or date.today()
     s = mails.vorschlag(e, treffer, stand, heute)
+    if e.art == "abbruch" and e.bis:                     # 4.6: Hilfsmittel der Person zurückholen
+        s += hilfsmittel_schritte(e, treffer)
     al = getattr(e, "anliegen", None)
     if al is None or not al.schluessel:
         return s
@@ -451,6 +453,22 @@ def vorschlag(e, treffer, stand, heute: date | None = None) -> list:
     s.append(mails.Schritt("aufgabe", f"Schlüssel bereitlegen für {wer}" + (f" – Zimmer {zimmer}" if zimmer else "")
                            + f", Anreise {tag}", daten={"person": treffer.schluessel if treffer else None}))
     return s
+
+
+def hilfsmittel_schritte(e, treffer) -> list:
+    """4.6: Abbruch mit letztem Tag – offene Hilfsmittel-Ausgaben der Person bekommen ihn als Rückgabe."""
+    try:
+        from . import hilfsmittel_ende as he
+
+        name = treffer.name if treffer else e.name
+        offen = he.ausgaben_der_person(name, e.tn_id)
+    except Exception:                                   # noqa: BLE001 – Hilfsmittel sind Zusatz
+        return []
+    if not offen:
+        return []
+    was = ", ".join(a.art for a in offen[:3]) + (" …" if len(offen) > 3 else "")
+    return [mails.Schritt("hilfsmittel", f"Hilfsmittel zurückholen: {was} – Rückgabe auf {e.bis:%d.%m.%Y} setzen",
+                          daten={"name": name, "tn": e.tn_id, "bis": e.bis.isoformat()})]
 
 
 # ---- 1.41: Einschätzung durch die KI (Qwen lokal über Ollama oder Claude), nur wenn eingeschaltet ------------------
