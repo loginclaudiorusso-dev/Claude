@@ -796,6 +796,10 @@ async def takt() -> None:
             pv = await run.io_bound(pivot_ordner.pruefen)  # 3.7: Cubes-Pivot im Ordner „Pivot“
             if pv:
                 log.info("Pivot-Ordner: %s", pv)
+            from . import notfall_ablage
+
+            if nf := await run.io_bound(notfall_ablage.pruefen):   # 4.5: Notfallliste nach Zeitplan in Ordner
+                (log.warning if "nicht" in nf else log.info)("Notfallliste: %s", nf)
             _, fehler = erg
             if fehler:
                 log.warning("QR-Meldungen: %s", fehler)

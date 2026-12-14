@@ -94,6 +94,9 @@ EXTRA = [
     ("Notfallliste drucken", "emergency", ("panel", "zimmer", "uebersicht", "notfall"),
      ("notfall", "evakuierung", "feuer", "brand", "feueralarm", "sammelplatz", "wer ist im haus", "anwesend"),
      "Zimmer & Haus → Zimmerübersicht"),
+    ("Notfallliste automatisch speichern", "schedule", ("panel", "zimmer", "uebersicht", "notfall_ablage"),
+     ("brandmeldeliste", "brandmelde", "notfallliste speichern", "wöchentlich speichern", "automatisch speichern",
+      "brandschutz"), "Zimmer & Haus → Zimmerübersicht → Mehr"),
     ("Aufgaben-Center", "task_alt", ("aktion", "aufgaben"), ("aufgaben", "to do", "offen"), "Taste A"),
     ("Optionen", "settings", ("aktion", "optionen"), ("optionen", "darstellung", "design", "farbe", "schrift"),
      "Datei → Konto → Optionen"),                       # 1.39: nicht mehr als eigener Eintrag unter Datei

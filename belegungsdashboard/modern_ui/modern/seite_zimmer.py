@@ -675,6 +675,52 @@ async def notfall_drucken(a) -> None:
     seiten.html_drucken(a, nk.druck_html(zs, datetime.now(), ort), f"Notfallliste_{a.heute:%Y-%m-%d}")
 
 
+def notfall_ablage_panel(a) -> None:
+    """4.5: Notfallliste (Brandmeldeliste) wöchentlich oder täglich automatisch in Ordner speichern – je PC."""
+    from . import notfall_ablage as na
+
+    e = na.einstellung()
+
+    def bauen():
+        ui.label("INNternat speichert die Notfallliste („wer ist im Haus?“) automatisch in die Ordner unten – "
+                 "dieselbe Liste wie beim Knopf „Notfallliste“, als Datei zum Öffnen im Browser (dort drucken oder als "
+                 "PDF speichern). Die Einstellung gilt für diesen PC und den gewählten Standort; INNternat muss auf "
+                 "diesem PC laufen. War er zur Uhrzeit aus, wird beim nächsten Start nachgeholt.").classes(
+            "m-ptext").style("white-space:normal")
+        ordner = ui.textarea("Ordner – je Zeile einer (z. B. Laufwerk „Brandschutz“, OneDrive-Ordner)",
+                             value="\n".join(e["ordner"])).classes("m-feld").props("dense outlined dark rows=3")
+        with ui.element("div").classes("m-paktionen").style("flex-wrap:wrap"):
+            rhythmus = ui.select(na.RHYTHMEN, value=e["rhythmus"], label="Rhythmus").props("dense outlined dark") \
+                .style("min-width:150px")
+            tag = ui.select(dict(enumerate(na.WOCHENTAGE)), value=e["wochentag"], label="Wochentag").props(
+                "dense outlined dark").style("min-width:150px")
+            uhr = ui.input("Uhrzeit", value=e["uhrzeit"]).props("dense outlined dark").style("width:100px")
+            behalten = ui.number("Ältere behalten", value=e["behalten"], min=0, max=52, step=1, format="%d").props(
+                "dense outlined dark").style("width:150px")
+        tag.bind_visibility_from(rhythmus, "value", lambda v: v == "woche")
+        ui.label("Datenschutz: Die Liste enthält Namen – nur Ordner nehmen, die für Mitarbeitende freigegeben sind. "
+                 "Es bleiben nur die letzten Stände (Zahl oben; 0 = alle behalten), ältere löscht INNternat.").classes(
+            "m-zweite").style("white-space:normal")
+        stand = ui.label(na.stand_text()).classes("m-zweite").style("white-space:normal")
+
+        async def sichern():
+            if await a.aendern_leicht(na.einstellen, ordner.value or "", rhythmus.value, int(tag.value or 0),
+                                      uhr.value or "", int(behalten.value or 0)):
+                stand.set_text(na.stand_text())
+
+        async def jetzt():
+            text = await run.io_bound(na.jetzt_speichern)
+            stand.set_text(na.stand_text())
+            a.toast(text or "Erst einen Ordner eintragen und speichern", rueck=False,
+                    fehler=not text or "nicht" in text)
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Speichern", sichern, "primaer", "save")
+            knopf("Jetzt speichern", jetzt, "leise", "save")
+            knopf("Schließen", a.panel_zu, "leise", "")
+
+    a.panel("Notfallliste automatisch speichern", bauen)
+
+
 def uebergabe_drucken(a, k, p, art: str) -> None:
     """0.89: Übergabeprotokoll (Einzug/Auszug) mit Inventar des Zimmers und bekannten Mängeln."""
     from belegung import inventar
@@ -1104,6 +1150,7 @@ def _uebersicht(a) -> None:
                 ui.menu_item("Als Excel – ohne Namen", lambda: _auswahl_excel(a, False, kachel=True))
                 ui.separator()
                 ui.menu_item("Notfallliste drucken – wer ist im Haus? (je Haus, zum Abhaken)", lambda: notfall_drucken(a))
+                ui.menu_item("Notfallliste automatisch speichern (wöchentlich, in Ordner) …", lambda: notfall_ablage_panel(a))
         knopf("Notfallliste", lambda: notfall_drucken(a), "leise", "emergency",
               "Wer ist laut Plan jetzt im Haus? Je Haus und Etage, mit Abhak-Spalte für den Sammelplatz – zum Drucken")
     with a.inhalt:

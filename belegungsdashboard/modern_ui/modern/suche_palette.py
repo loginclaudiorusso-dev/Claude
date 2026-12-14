@@ -159,6 +159,10 @@ async def ausfuehren(a, ziel: tuple) -> None:
             from .seite_zimmer import notfall_drucken
 
             await notfall_drucken(a)
+        elif name == "notfall_ablage":                     # 4.5
+            from .seite_zimmer import notfall_ablage_panel
+
+            notfall_ablage_panel(a)
         elif name == "wochenblatt":
             from .seiten import _wochenblatt_panel
 
