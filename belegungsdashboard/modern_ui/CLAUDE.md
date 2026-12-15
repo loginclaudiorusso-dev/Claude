@@ -108,3 +108,22 @@ Anlegen „Hygiene-Notfall“ vor.
   und trägt das Ergebnis in `mails` ein; Fehler → erneut im nächsten Takt. Ohne `auto_mail`: Text kopieren und
   „Als gesendet markieren“.
 - Grenzen: Forms zeigt keinen Verlauf (der steht in der Mail), keine Fotos bei „Jeder kann antworten“.
+
+## Rollen der Konten (ab 4.12, `benutzer_kern.ROLLEN`)
+
+- **Administrator** (`admin`): alles, alle Standorte, Benutzerverwaltung, heikle Aufgaben (`admin_pruefen`).
+- **Vorgesetzte/r** (`vorgesetzt`): alle Rechte (`rechte_kern.von_konto`: alle außer `gr_admin`), aber nur an den
+  Standorten des Kontos (`Konto.erlaubt()`); keine Benutzerverwaltung, keine heiklen Aufgaben. Gebäudereinigung:
+  Rolle Vorgesetzte/r.
+- **Anwender/in** (`mitarbeiter`): Rechte per Häkchen/Vorlage wie bisher.
+
+## Chat (ab 4.12, `modern/chat_kern.py`, `chat_ui.py`)
+
+- Kanäle: „Alle Standorte“, je Standort des Kontos ein Kanal (ohne Konten: der aktive Standort), private Chats
+  `p:<kennung>|<kennung>` – nur die beiden sehen sie (auch der Administrator nicht). Privat schreiben: aktive
+  Konten mit gemeinsamem Standort; Administratoren erreichen alle und sind für alle erreichbar.
+- Prüfung im Kern: `darf_lesen` (lesen, senden, reagieren), `darf_verwalten` (fremde Beiträge löschen, Chat
+  leeren): privat beide; Standort-Kanal Administrator und Vorgesetzte dieses Standorts; „Alle“ nur Administrator.
+  Eigene Beiträge darf jede/r löschen. Gelöscht ist endgültig.
+- Beiträge: `von_id` (Kennung), `antwort` (Zitat), `reaktionen` {Emoji: [Kennungen]} (`REAKTIONEN`).
+- Grenze: Die Chatdatei liegt im gemeinsamen Datenordner – vor direktem Dateizugriff schützt die Ordnerfreigabe.

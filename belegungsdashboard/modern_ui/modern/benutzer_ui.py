@@ -219,6 +219,8 @@ def _rechte_text(k: bk.Konto) -> str:
 
     if k.admin:
         return "alle"
+    if k.rolle == "vorgesetzt":                         # 4.12
+        return "alle am Standort"
     r = sorted(rk.von_konto(k))
     v = rk.passende_vorlage(r)
     return rk.VORLAGEN[v][0].split(" (")[0] if v else f"angepasst ({len(r)})"
@@ -271,7 +273,8 @@ def _panel(a, k: bk.Konto | None) -> None:
         if not neu:
             kennung.props("readonly")
         rolle = ui.select(bk.ROLLEN, value=k.rolle if k else "mitarbeiter", label="Rolle").classes("m-feld w-full")
-        ui.label("Standorte (Administratoren sehen immer alle)").classes("m-abschnitt")
+        ui.label("Standorte (Administratoren sehen immer alle; Vorgesetzte sehen an diesen Standorten alles)").classes(
+            "m-abschnitt")
         haken = {s: ui.checkbox(n, value=bool(k and s in k.standorte)) for s, n in STANDORT_NAMEN.items()}
         ui.label("Automatisch anmelden über Windows (empfohlen)").classes("m-abschnitt")
         ui.label("Windows-Anmeldename der Person, so wie er beim Anmelden am PC steht (ohne Domäne). Dann braucht sie "
@@ -310,7 +313,7 @@ def _panel(a, k: bk.Konto | None) -> None:
                 vorlage.set_value(v)
         for h in r_haken.values():
             h.on_value_change(haken_geaendert)
-        rechte_box.bind_visibility_from(rolle, "value", backward=lambda v: v != "admin")
+        rechte_box.bind_visibility_from(rolle, "value", backward=lambda v: v == "mitarbeiter")   # 4.12
         start = None
         aktiv = None
         if neu:

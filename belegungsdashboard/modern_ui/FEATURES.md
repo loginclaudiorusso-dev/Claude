@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.11)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.12)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -360,3 +360,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Gebäudereinigung: Malus-Katalog, Malus-Vorschlag mit Freigabe durch Vorgesetzte, Abrechnung nach Freigabemonat, Auswertung/Excel (4.9)
 - Gebäudereinigung: Rollen Nutzer/Vorgesetzte/Admin, geprüft in den Datenfunktionen, Standort- und Betragsfilter (4.10)
 - Gebäudereinigung: Rückmeldung per Microsoft Forms (persönliche Links, Prüfcode), Mail mit Verlauf über Outlook, Antworten im Verlauf (4.11)
+- Chat: private Chats, Standort-Kanäle nur für den eigenen Standort, Löschen, Antworten, Reaktionen; Rolle Vorgesetzte/r (4.12)

@@ -137,6 +137,8 @@ def von_konto(k) -> set[str]:
     """Rechte eines Kontos (Administrator: alle; ohne gespeicherte Rechte: Vorlage „Mitarbeiter/in“)."""
     if k is None or getattr(k, "admin", False):
         return set(KEYS)
+    if getattr(k, "rolle", "") == "vorgesetzt":         # 4.12: alles – am eigenen Standort (Konto-Standorte)
+        return _einschliessen(set(KEYS) - {"gr_admin"})
     r = getattr(k, "rechte", None)
     s = set(vorlage(STANDARD) if r is None else bereinigt(r))
     if r is not None and not {"operativ", "strategisch"} & set(r):      # Konten bis 1.89: Bereiche ableiten

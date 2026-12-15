@@ -7,6 +7,13 @@
 * „Gelesen bis“ merkt sich jede Person selbst (``chat_gelesen`` je Kanal, über ``netz_kern.persoenlich``).
 * Unterschied zu „Nachrichten“: Nachrichten sind Notizen mit Antworten und „erledigt“; der Chat ist das Gespräch
   zwischendurch – ohne Erledigt, ohne Rückgängig.
+4.12: **Private Chats** zwischen zwei Personen (Kanal ``p:<kennung>|<kennung>``) – nur die beiden sehen sie, auch
+der Administrator nicht. Standort-Kanäle sieht nur, wer für den Standort freigegeben ist (Administrator: alle).
+**Löschen:** eigene Beiträge immer; einen privaten Chat ganz löschen kann jede der beiden Personen; einen
+Standort-Kanal leeren bzw. fremde Beiträge darin löschen können Administrator und Vorgesetzte dieses Standorts,
+„Alle Standorte“ nur der Administrator. Gelöscht ist gelöscht (kein Rückgängig). **Reagieren** (Emoji) und
+**Antworten** (mit Zitat). Alle Prüfungen hier im Kern – die Oberfläche blendet nur aus.
+Grenze: Die Chatdatei liegt im gemeinsamen Datenordner; vor direktem Dateizugriff schützt die Ordnerfreigabe (IT).
 Rein, ohne NiceGUI.
 """
 
@@ -16,15 +23,17 @@ import json
 import os
 import tempfile
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
 DATEI = "importe/modern_chat.json"
-MAX = 800
+MAX = 3000                 # 4.12: mehr Platz – private Chats kommen dazu
 TAGE = 60
 MAX_TEXT = 1000
 ALLE = "alle"
+PRIVAT = "p:"
+REAKTIONEN = ["👍", "❤️", "😂", "✅", "👀"]
 
 
 @dataclass
@@ -34,6 +43,9 @@ class Beitrag:
     von: str
     kanal: str
     text: str
+    von_id: str = ""       # 4.12: Kennung des Kontos (für „eigene“ und private Chats)
+    antwort: str = ""      # 4.12: ID des Beitrags, auf den geantwortet wird
+    reaktionen: dict = field(default_factory=dict)       # 4.12: {Emoji: [Kennungen]}
 
     @property
     def uhr(self) -> str:
@@ -71,8 +83,11 @@ def _lesen() -> list[Beitrag]:
     erg = []
     for x in d.get("beitraege", []) if isinstance(d, dict) else []:
         try:
-            erg.append(Beitrag(**{k: str(x[k]) for k in ("id", "zeit", "von", "kanal", "text")}))
-        except (KeyError, TypeError):
+            erg.append(Beitrag(**{k: str(x[k]) for k in ("id", "zeit", "von", "kanal", "text")},
+                               von_id=str(x.get("von_id") or ""), antwort=str(x.get("antwort") or ""),
+                               reaktionen={str(e): [str(w) for w in ws] for e, ws in (x.get("reaktionen") or {}).items()
+                                           if isinstance(ws, list)}))
+        except (KeyError, TypeError, AttributeError):
             continue
     return erg
 
@@ -100,31 +115,200 @@ def ich() -> str:
     return nachrichten_kern.ich()
 
 
-def kanaele() -> dict[str, str]:
-    """{Kanal: Anzeigename} – „Alle Standorte“ zuerst, dann der aktive Standort."""
+# ---- 4.12: wer bin ich, was darf ich ----------------------------------------------------------------------------------
+
+def _konto():
+    try:
+        from . import benutzer_kern as bk
+
+        return bk.aktuell()
+    except Exception:                                   # noqa: BLE001
+        return None
+
+
+def ich_id() -> str:
+    """Kennung des angemeldeten Kontos ("" ohne Konto – dann keine privaten Chats)."""
+    k = _konto()
+    return k.kennung if k is not None else ""
+
+
+def _standorte(k) -> list[str]:
     from . import standort_kern
 
-    s = standort_kern.aktiv()
-    return {ALLE: "Alle Standorte", s.kurz: s.name}
+    if k is None:
+        return [standort_kern.aktiv().kurz]             # ohne Konten wie bisher: der aktive Standort
+    return list(k.erlaubt())
+
+
+def privat_kanal(a: str, b: str) -> str:
+    x, y = sorted((a, b))
+    return f"{PRIVAT}{x}|{y}"
+
+
+def teilnehmer(kanal: str) -> tuple[str, str] | None:
+    if not kanal.startswith(PRIVAT) or "|" not in kanal:
+        return None
+    a, b = kanal[len(PRIVAT):].split("|", 1)
+    return a, b
+
+
+def darf_lesen(kanal: str, k=None) -> bool:
+    k = _konto() if k is None else k
+    if kanal == ALLE:
+        return True
+    if (t := teilnehmer(kanal)) is not None:
+        return k is not None and k.kennung in t
+    return kanal in _standorte(k)
+
+
+def darf_verwalten(kanal: str, k=None) -> bool:
+    """Fremde Beiträge löschen bzw. den Kanal leeren: Admin; Vorgesetzte in ihren Standorten; privat: die beiden."""
+    k = _konto() if k is None else k
+    if (t := teilnehmer(kanal)) is not None:
+        return k is not None and k.kennung in t
+    if k is None or getattr(k, "admin", False):
+        return True                                     # ohne Konten wie bisher alles
+    return getattr(k, "rolle", "") == "vorgesetzt" and kanal != ALLE and kanal in _standorte(k)
+
+
+def _pruefen(kanal: str) -> None:
+    if not darf_lesen(kanal):
+        raise ValueError("Diesen Chat dürfen Sie nicht sehen.")
+
+
+def partner(k=None) -> list[tuple[str, str]]:
+    """Mit wem man privat schreiben kann: aktive Konten mit gemeinsamem Standort; Administratoren mit allen."""
+    from . import benutzer_kern as bk
+
+    k = _konto() if k is None else k
+    if k is None:
+        return []
+    meine = set(k.erlaubt())
+    erg = []
+    for x in bk.konten():
+        if x.kennung == k.kennung or not x.aktiv:
+            continue
+        if k.admin or x.admin or meine & set(x.erlaubt()):
+            erg.append((x.kennung, x.name))
+    return sorted(erg, key=lambda x: x[1].lower())
+
+
+def _namen() -> dict[str, str]:
+    try:
+        from . import benutzer_kern as bk
+
+        return {x.kennung: x.name for x in bk.konten()}
+    except Exception:                                   # noqa: BLE001
+        return {}
+
+
+def kanaele(alle: list[Beitrag] | None = None) -> dict[str, str]:
+    """{Kanal: Anzeigename} – „Alle Standorte“, die Standorte des Kontos, dann die eigenen privaten Chats (mit
+    Beiträgen, neueste zuerst)."""
+    from . import standort_kern
+
+    k = _konto()
+    erg = {ALLE: "Alle Standorte"}
+    aktiv = standort_kern.aktiv()
+    for s in _standorte(k):
+        erg[s] = aktiv.name if s == aktiv.kurz else standort_kern.STANDORTE[s].name
+    if k is not None:
+        bs = _lesen() if alle is None else alle
+        namen = _namen()
+        privat = {}
+        for b in reversed(bs):
+            if (t := teilnehmer(b.kanal)) is not None and k.kennung in t and b.kanal not in privat:
+                anderer = t[1] if t[0] == k.kennung else t[0]
+                privat[b.kanal] = "🔒 " + namen.get(anderer, anderer)
+        erg.update(privat)
+    return erg
 
 
 def beitraege(kanal: str, anzahl: int = 200) -> list[Beitrag]:
+    _pruefen(kanal)
     return [b for b in _lesen() if b.kanal == kanal][-anzahl:]
 
 
-def senden(kanal: str, text: str, von: str | None = None, jetzt: datetime | None = None) -> Beitrag:
+def senden(kanal: str, text: str, von: str | None = None, jetzt: datetime | None = None, antwort: str = "") -> Beitrag:
     from . import netz_kern
 
     text = (text or "").strip()
     if not text:
         raise ValueError("Bitte etwas schreiben.")
+    _pruefen(kanal)
+    if (t := teilnehmer(kanal)) is not None:
+        anderer = t[1] if t[0] == ich_id() else t[0]
+        if anderer not in {x[0] for x in partner()}:
+            raise ValueError("An diese Person können Sie nicht privat schreiben.")
     jetzt = jetzt or datetime.now()
-    b = Beitrag(uuid.uuid4().hex[:10], jetzt.isoformat(timespec="seconds"), von or ich(), kanal, text[:MAX_TEXT])
+    b = Beitrag(uuid.uuid4().hex[:10], jetzt.isoformat(timespec="seconds"), von or ich(), kanal, text[:MAX_TEXT],
+                von_id=ich_id(), antwort=antwort or "")
     with netz_kern.sperre():
         bs = _lesen()
+        if b.antwort and not any(x.id == b.antwort and x.kanal == kanal for x in bs):
+            b.antwort = ""
         bs.append(b)
         _schreiben(bs, jetzt)
     return b
+
+
+def ist_eigen(b: Beitrag, wer: str | None = None, wer_id: str | None = None) -> bool:
+    wer_id = ich_id() if wer_id is None else wer_id
+    if b.von_id and wer_id:
+        return b.von_id == wer_id
+    return b.von == (wer or ich())
+
+
+def loeschen(bid: str, jetzt: datetime | None = None) -> str:
+    """Einen Beitrag löschen – eigenen immer, fremde nur mit ``darf_verwalten``."""
+    from . import netz_kern
+
+    with netz_kern.sperre():
+        bs = _lesen()
+        b = next((x for x in bs if x.id == bid), None)
+        if b is None:
+            raise ValueError("Den Beitrag gibt es nicht mehr.")
+        _pruefen(b.kanal)
+        if not ist_eigen(b) and not darf_verwalten(b.kanal):
+            raise ValueError("Fremde Beiträge dürfen Sie hier nicht löschen.")
+        _schreiben([x for x in bs if x.id != bid], jetzt or datetime.now())
+    return "Beitrag gelöscht"
+
+
+def verlauf_loeschen(kanal: str, jetzt: datetime | None = None) -> str:
+    """Ganzen Chat löschen – privat: jede der beiden Personen; Standort/alle: siehe ``darf_verwalten``."""
+    from . import netz_kern
+
+    _pruefen(kanal)
+    if not darf_verwalten(kanal):
+        raise ValueError("Diesen Chat dürfen Sie nicht löschen.")
+    with netz_kern.sperre():
+        bs = _lesen()
+        n = sum(1 for b in bs if b.kanal == kanal)
+        _schreiben([b for b in bs if b.kanal != kanal], jetzt or datetime.now())
+    return f"Chat gelöscht ({n} Beiträge)"
+
+
+def reagieren(bid: str, emoji: str, jetzt: datetime | None = None) -> None:
+    """Reaktion setzen bzw. wieder wegnehmen (je Person und Emoji einmal)."""
+    from . import netz_kern
+
+    if emoji not in REAKTIONEN:
+        raise ValueError("Unbekannte Reaktion.")
+    wer = ich_id() or ich()
+    with netz_kern.sperre():
+        bs = _lesen()
+        b = next((x for x in bs if x.id == bid), None)
+        if b is None:
+            raise ValueError("Den Beitrag gibt es nicht mehr.")
+        _pruefen(b.kanal)
+        ws = b.reaktionen.setdefault(emoji, [])
+        if wer in ws:
+            ws.remove(wer)
+        else:
+            ws.append(wer)
+        b.reaktionen = {e: w for e, w in b.reaktionen.items() if w}
+        _schreiben(bs, jetzt or datetime.now())
 
 
 def gelesen_bis(kanal: str) -> str:
@@ -146,10 +330,11 @@ def ungelesen(wer: str | None = None, alle: list[Beitrag] | None = None) -> dict
     """{Kanal: neue Beiträge anderer seit „gelesen bis“} – nur Kanäle, die man sehen darf (alle + aktiver Standort)."""
     wer = wer or ich()
     alle = _lesen() if alle is None else alle
+    wer_id = ich_id()
     erg = {}
-    for k in kanaele():
+    for k in kanaele(alle):
         seit = gelesen_bis(k)
-        neu = [b for b in alle if b.kanal == k and b.von != wer and b.zeit > seit]
+        neu = [b for b in alle if b.kanal == k and not ist_eigen(b, wer, wer_id) and b.zeit > seit]
         if neu:
             erg[k] = neu
     return erg
