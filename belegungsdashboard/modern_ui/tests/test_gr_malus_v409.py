@@ -207,5 +207,5 @@ def test_auswertung_und_excel(ordner, tmp_path):
 def test_rechte_attribute():
     from modern import rechte_kern as rk
 
-    assert rk.recht_fuer(gm.pruefen) == "gr_kosten" and rk.recht_fuer(gm.aufheben) == "gr_kosten"
-    assert rk.recht_fuer(gm.vorschlagen) == "gr_bearbeiten"
+    assert rk.recht_fuer(gm.pruefen) == "gr_vorgesetzt" and rk.recht_fuer(gm.aufheben) == "gr_vorgesetzt"
+    assert rk.recht_fuer(gm.vorschlagen) == "gr_nutzer"

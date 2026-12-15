@@ -31,6 +31,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from . import gebaeudereinigung_kern as gr
+from . import gr_zugriff as gz
 
 STATUS = {"zu_pruefen": "zu prüfen", "freigegeben": "freigegeben", "verworfen": "verworfen"}
 QUELLE = {"eskalation": "automatisch (Frist abgelaufen)", "hand": "von Hand", "migriert": "vor 4.9 (übernommen)"}
@@ -181,6 +182,7 @@ def migrieren(v: dict, jetzt: datetime) -> int:
 
 # ---- mit Speichern (Sperre) -----------------------------------------------------------------------------------------
 
+@gz.braucht("nutzer", "Malus vorschlagen")
 @gr._gesperrt
 def vorschlagen(standort: str, raum: str, code: str, begruendung: str, reklamation: str = "", ticket: str = "",
                 leistungsdatum: date | None = None, jetzt: datetime | None = None) -> str:
@@ -189,6 +191,7 @@ def vorschlagen(standort: str, raum: str, code: str, begruendung: str, reklamati
     begruendung = " ".join((begruendung or "").split())
     if standort not in gr.STANDORTE:
         raise ValueError("Bitte einen Standort wählen.")
+    gz.standort(standort)
     if len(begruendung) < 5:
         raise ValueError("Bitte den Malus begründen (was, wann, wo).")
     einst = gr.einstellungen()
@@ -210,6 +213,7 @@ def vorschlagen(standort: str, raum: str, code: str, begruendung: str, reklamati
     return f"Malus {m['id']} vorgeschlagen – wird von Vorgesetzten geprüft"
 
 
+@gz.braucht("vorgesetzt", "Malus prüfen und freigeben")
 @gr._gesperrt
 def pruefen(mid: str, freigeben: bool, grund: str = "", betrag=None, jetzt: datetime | None = None) -> str:
     """Vorgesetzte: freigeben (Betrag ggf. anpassen – dann Grund Pflicht) oder verwerfen (Grund Pflicht)."""
@@ -217,6 +221,7 @@ def pruefen(mid: str, freigeben: bool, grund: str = "", betrag=None, jetzt: date
     grund = " ".join((grund or "").split())
     v = gr.vorgaenge()
     m = gr._finden(v["malus"], mid)
+    gz.standort(m["standort"])
     if m["status"] != "zu_pruefen":
         raise ValueError(f"{mid} ist schon {STATUS[m['status']]}.")
     wer = gr._wer()
@@ -246,6 +251,7 @@ def pruefen(mid: str, freigeben: bool, grund: str = "", betrag=None, jetzt: date
     return f"{mid} freigegeben – {gr.eur(neu_betrag)} in der Abrechnung {jetzt:%m/%Y}"
 
 
+@gz.braucht("vorgesetzt", "Malus aufheben")
 @gr._gesperrt
 def aufheben(mid: str, grund: str, jetzt: datetime | None = None) -> str:
     """Freigegebenen Malus zurücknehmen – nur im laufenden Abrechnungsmonat, Grund Pflicht."""
@@ -255,6 +261,7 @@ def aufheben(mid: str, grund: str, jetzt: datetime | None = None) -> str:
         raise ValueError("Bitte begründen, warum der Malus aufgehoben wird.")
     v = gr.vorgaenge()
     m = gr._finden(v["malus"], mid)
+    gz.standort(m["standort"])
     if m["status"] != "freigegeben":
         raise ValueError(f"{mid} ist nicht freigegeben.")
     if m["abrechnungsmonat"] != _monat(jetzt):
@@ -277,8 +284,6 @@ def _verlauf(v: dict, m: dict, jetzt: datetime, wer: str, text: str) -> None:
         r["nachrichten"].append({"zeit": gr._iso(jetzt), "von": wer, "text": text, "system": True})
 
 
-for _f in (pruefen, aufheben):
-    _f.recht = "gr_kosten"                              # Vorgesetzte (bis zu den Rollen in 4.10)
 
 
 # ---- Abrechnung und Auswertung (rein) ---------------------------------------------------------------------------------
@@ -402,6 +407,7 @@ def excel(pfad, aw: dict) -> None:
     wb.save(pfad)
 
 
+@gz.braucht("vorgesetzt", "Die Auswertung speichern")
 def excel_speichern(von: str, bis: str, standorte=None) -> tuple[str, object]:
     from . import export_ziel
 

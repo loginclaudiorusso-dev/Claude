@@ -49,13 +49,14 @@ RECHTE: list[Recht] = [
     Recht("auswertung", "Auswertung und Prognose sehen", "Steuerung", "Belegungs- und Maßnahmenprognose, Auswertung"),
     Recht("planung", "Maßnahmen, Renovierung, Szenarien ändern", "Steuerung",
           "Maßnahmen-Prognose, Renovierung & Budget, Vorhaben, Szenarien, Kennzahlen"),
-    # 1.95: Gebäudereinigung (eigenes Programm, alle Standorte des Kontos)
-    Recht("gr_bearbeiten", "Gebäudereinigung: Tickets und Reklamationen anlegen/bearbeiten", "Gebäudereinigung",
-          "Sonderaufträge, Reklamationen, Status, Protokoll"),
-    Recht("gr_raumbuch", "Gebäudereinigung: Raumbuch, Turnus und Einstellungen", "Gebäudereinigung",
-          "Kalkulationsmappe einlesen, Turnus/Status je Raum, Stundensatz, Malus, Fristen"),
-    Recht("gr_kosten", "Gebäudereinigung: Kosten, Abrechnung, Malus", "Gebäudereinigung",
-          "Monatsabrechnung, Auftragswerte der Tickets"),
+    # 1.95/4.10: Gebäudereinigung – drei Rollen, jede schließt die vorige ein (gr_zugriff)
+    Recht("gr_nutzer", "Gebäudereinigung: Nutzer – Tickets und Reklamationen", "Gebäudereinigung",
+          "Anlegen, sehen, kommentieren, Status, Abnahme, Malus vorschlagen – ohne Beträge und Kosten"),
+    Recht("gr_vorgesetzt", "Gebäudereinigung: Vorgesetzte/r – prüfen, Malus freigeben, Auswertung", "Gebäudereinigung",
+          "Wie Nutzer, dazu Beträge, Reklamationen abschließen, Fristen verlegen, Malus freigeben/verwerfen, "
+          "Kosten, Abrechnung, Auswertung"),
+    Recht("gr_admin", "Gebäudereinigung: Admin – Raumbuch, Fristen, Malus-Katalog, Einstellungen", "Gebäudereinigung",
+          "Wie Vorgesetzte/r, dazu Kalkulationsmappe einlesen, Turnus, Fristen (SLA), Malus-Katalog, Stundensatz"),
     Recht("daten", "Daten einlesen und abgleichen", "Verwaltung",
           "Pivot, Klassenstärken, UWT, Anreiselisten übernehmen, Austauschdatei"),
     Recht("einstellungen", "Einstellungen ändern", "Verwaltung",
@@ -63,17 +64,25 @@ RECHTE: list[Recht] = [
 ]
 KEYS = [r.key for r in RECHTE]
 NAMEN = {r.key: r.text for r in RECHTE}
+# 4.10: bisherige Rechte der Gebäudereinigung → Rollen (gespeicherte Konten werden beim Lesen übernommen)
+ALIAS = {"gr_bearbeiten": "gr_nutzer", "gr_kosten": "gr_vorgesetzt", "gr_raumbuch": "gr_admin"}
+# höhere Rolle schließt die niedrigere ein
+EINSCHLIESSEN = {"gr_admin": ("gr_vorgesetzt", "gr_nutzer"), "gr_vorgesetzt": ("gr_nutzer",)}
 
 VORLAGEN: dict[str, tuple[str, list[str]]] = {
     # 1.91: ohne Verwaltung (Daten einlesen, Einstellungen) – die Registerkarte „Verwaltung“ ist dann ausgeblendet
     "mitarbeiter": ("Mitarbeiter/in (Tagesgeschäft, ohne Steuerung und Verwaltung)",
-                    [k for k in KEYS if k not in ("strategisch", "daten", "einstellungen")]),
+                    [k for k in KEYS if k not in ("strategisch", "daten", "einstellungen", "gr_vorgesetzt", "gr_admin")]),
     "leitung": ("Leitung / GF (Steuerung und Überblick über das Tagesgeschäft)",
                 ["operativ", "strategisch", "auswertung", "planung", "mieter_akte", "nachrichten", "blocken",
-                 "teilnehmer_akte", "gr_kosten"]),
+                 "teilnehmer_akte", "gr_vorgesetzt"]),
     "empfang": ("Empfang / Pforte (Tagesbetrieb)", ["operativ", "anreisen", "haus", "teilnehmer_akte", "reinigung", "maengel", "nachrichten"]),
     "haustechnik": ("Haustechnik (Reinigung, Mängel, Inventar)", ["operativ", "reinigung", "maengel", "inventar",
-                                                                  "gr_bearbeiten"]),
+                                                                  "gr_nutzer"]),
+    # 4.10: Rollen der Gebäudereinigung
+    "gr_nutzer": ("Gebäudereinigung – Nutzer (Tickets und Reklamationen)", ["operativ", "gr_nutzer"]),
+    "gr_vorgesetzt": ("Gebäudereinigung – Vorgesetzte/r (prüfen, Malus, Auswertung)", ["operativ", "gr_vorgesetzt"]),
+    "gr_admin": ("Gebäudereinigung – Admin (Fristen, Katalog, Raumbuch)", ["operativ", "gr_admin"]),
     "lesen": ("Nur lesen", ["operativ"]),
 }
 STANDARD = "mitarbeiter"
@@ -84,7 +93,7 @@ MODUL_RECHT = {
     "gleiche_person_ui": "zuteilen", "rios_abgleich_kern": "zuteilen", "dz_einzeln_kern": "zuteilen", "cockpit_kern": "zuteilen",
     "anreisen_kern": "anreisen", "anreise_checkliste": "anreisen", "serien_kern": "anreisen", "absage_kern": "anreisen", "abreise_kern": "anreisen", "seite_assistenz": "anreisen",
     "kontingent_kern": "blocken",
-    "gebaeudereinigung_kern": "gr_bearbeiten", "gr_malus": "gr_bearbeiten",
+    "gebaeudereinigung_kern": "gr_nutzer", "gr_malus": "gr_nutzer",
     "haus_kern": "haus", "haus_ui": "haus", "schluessel_kern": "haus", "kurs_abwesenheit": "haus",
     "mieter_kern": "mieter", "mieter_checkliste": "mieter", "kuendigung_kern": "mieter", "mieter_akte": "mieter_akte",
     "teilnehmer_akte": "teilnehmer_akte",
@@ -100,7 +109,12 @@ NAME_RECHT = (("reinigung", "reinigung"), ("renovierung", "planung"), ("mangel",
               ("mieter_mail", "mieter"), ("einstellung_setzen", "einstellungen"))
 
 # Seiten, die man nur mit einem „sehen“-Recht öffnet: (Seite, Ansicht oder None für alle) → Recht
-SEITEN_RECHT = {("auswertung", None): "auswertung", ("steuerung", None): "auswertung"}
+SEITEN_RECHT = {("auswertung", None): "auswertung", ("steuerung", None): "auswertung",
+                # 4.10: Gebäudereinigung je Ansicht (gr_zugriff.ANSICHT_ROLLE)
+                ("gebaeudereinigung", None): "gr_nutzer", ("gebaeudereinigung", "raumbuch"): "gr_vorgesetzt",
+                ("gebaeudereinigung", "kosten"): "gr_vorgesetzt", ("gebaeudereinigung", "abrechnung"): "gr_vorgesetzt",
+                ("gebaeudereinigung", "auswertung"): "gr_vorgesetzt",
+                ("gebaeudereinigung", "einstellungen"): "gr_vorgesetzt"}
 
 
 def vorlage(name: str) -> list[str]:
@@ -108,8 +122,15 @@ def vorlage(name: str) -> list[str]:
 
 
 def bereinigt(rechte) -> list[str]:
-    s = set(rechte or [])
+    s = {ALIAS.get(r, r) for r in (rechte or [])}
     return [k for k in KEYS if k in s]
+
+
+def _einschliessen(s: set[str]) -> set[str]:
+    for k, dazu in EINSCHLIESSEN.items():
+        if k in s:
+            s |= set(dazu)
+    return s
 
 
 def von_konto(k) -> set[str]:
@@ -122,7 +143,7 @@ def von_konto(k) -> set[str]:
         s.add("operativ")
         if "auswertung" in s:
             s.add("strategisch")
-    return s
+    return _einschliessen(s)
 
 
 def passende_vorlage(rechte) -> str:
@@ -140,6 +161,7 @@ def _aktuell():
 def darf(recht: str | None, konto=None) -> bool:
     if not recht:
         return True
+    recht = ALIAS.get(recht, recht)
     k = konto if konto is not None else _aktuell()
     if k is None:
         return True                    # ohne Konten (oder noch nicht angemeldet) wie bisher

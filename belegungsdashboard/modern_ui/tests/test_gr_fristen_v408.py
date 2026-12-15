@@ -177,7 +177,7 @@ def test_frist_verlegen_und_einstellungen(ordner):
     gr.ticket_frist_setzen("T-0001", datetime(2026, 12, 22, 12, 0), "Termin mit Firma")
     assert _t("T-0001")["frist_bis"] == "2026-12-22T12:00:00"
     assert gr.eskalieren(datetime(2026, 12, 21, 9, 0))["reklamiert"] == 0
-    assert gr.ticket_frist_setzen.recht == "gr_kosten"
+    assert gr.ticket_frist_setzen.recht == "gr_vorgesetzt"
     gr.einstellungen_speichern({"fristen": {"mittel": {"erledigung": "1 WT"}},
                                 "kalender": {"service": {"tage": [0, 1, 2, 3, 4, 5], "von": "07:00", "bis": "17:00"}},
                                 "bundesland": "BY"})

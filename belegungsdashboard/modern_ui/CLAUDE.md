@@ -67,7 +67,27 @@ Anlegen „Hygiene-Notfall“ vor.
 - Abrechnung: freigegebener Malus zählt im **Monat der Freigabe** (`abrechnungsmonat`). Alte Reklamationen mit
   Status „malus“ werden beim ersten `eskalieren` als freigegebener Malus übernommen (`quelle="migriert"`, Monat wie
   bisher) – frühere Monate bleiben gleich.
-- Rechte: Vorschlagen = „Gebäudereinigung: Tickets und Reklamationen“, Prüfen/Aufheben/Auswertung =
-  „Gebäudereinigung: Kosten, Abrechnung, Malus“, Katalog = „Raumbuch, Turnus und Einstellungen“ (Rollen folgen in 4.10).
+- Rechte: Vorschlagen = Nutzer, Prüfen/Aufheben/Auswertung = Vorgesetzte/r, Katalog = Admin (siehe Rollen).
 - Auswertung (Ansicht „Auswertung“, Excel): Malus je Monat/Standort/Kategorie/Raumgruppe, verworfen, zu prüfen,
   Fristquote, Ø Reaktion/Erledigung in Kalenderstunden.
+
+### Rollen (ab 4.10, `modern/gr_zugriff.py`)
+
+| Rolle (Recht) | darf |
+|---|---|
+| Nutzer (`gr_nutzer`) | Tickets/Reklamationen anlegen, sehen, kommentieren, Status, Abnahme; Malus vorschlagen – ohne Beträge/Kosten, nur eigene Malus-Vorschläge |
+| Vorgesetzte/r (`gr_vorgesetzt`) | + Beträge, Auftragswerte, Fristen verlegen, Reklamationen abschließen, Malus prüfen/freigeben/verwerfen/aufheben, Kosten, Abrechnung, Auswertung, Raumbuch/Einstellungen lesen |
+| Admin (`gr_admin`) | + Raumbuch einlesen/pflegen, Turnus, Fristen, Malus-Katalog, Einstellungen |
+
+- Jede Rolle schließt die vorige ein (`rechte_kern.EINSCHLIESSEN`). Benutzer und Rollen verwaltet der
+  INNternat-Administrator (Konto-Rolle „Administrator“, hat immer alles). Ohne eingerichtete Konten: alles erlaubt.
+- Vorlagen: „Mitarbeiter/in“ = Nutzer, „Leitung / GF“ = Vorgesetzte/r, „Haustechnik“ = Nutzer, dazu
+  „Gebäudereinigung – Nutzer/Vorgesetzte/r/Admin“.
+- Bisherige Rechte werden beim Lesen übernommen (`rechte_kern.ALIAS`): `gr_bearbeiten` → Nutzer,
+  `gr_kosten` → Vorgesetzte/r, `gr_raumbuch` → Admin.
+- **Prüfung in den Datenfunktionen:** `@gz.braucht(rolle)` an jeder schreibenden Funktion (und an `abrechnung`,
+  `gr_malus.excel_speichern`), `gz.standort(...)` für Vorgänge eines Standorts (Konto-Standorte). Lesen über
+  `gz.sicht`, `gz.raumbuch_sicht`, `gz.einstellungen_sicht` (Standorte, Beträge). Die Oberfläche blendet nur aus.
+- Feste Kennungen: `with gz.als(gz.SYSTEM)` (Automatik), `gz.FORMULAR` (Rückmeldung per Forms, nur
+  `FORMULAR_DARF`: `ticket_status`, `notiz`).
+- Grenze: schützt das Programm, nicht die Dateien im Netzwerkordner (Ordnerfreigabe der IT).

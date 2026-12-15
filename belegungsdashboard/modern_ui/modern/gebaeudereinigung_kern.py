@@ -30,6 +30,8 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from . import gr_zugriff as gz
+
 STANDORTE = {"GS": "Goslar", "BP": "Bad Pyrmont", "WE": "Weser-Ems"}
 PRAEFIXE = {"Bad Pyrmont": "BP", "Goslar": "GS", "Weser-Ems": "WE"}
 RAUMBUCH, VORGAENGE, EINSTELLUNGEN = "importe/gr_raumbuch.json", "importe/gr_vorgaenge.json", "importe/gr_einstellungen.json"
@@ -327,6 +329,7 @@ def raumbuch_lesen(pfad, praefixe: dict | None = None) -> dict:
 _EIGEN = ("status", "inaktiv_bis", "wochentage", "tage_woche", "turnus_gepflegt")
 
 
+@gz.braucht("admin", "Das Raumbuch einlesen")
 @_gesperrt
 def raumbuch_importieren(pfad, heute: date | None = None) -> str:
     rb = raumbuch()
@@ -357,6 +360,7 @@ def raumbuch_importieren(pfad, heute: date | None = None) -> str:
     return t
 
 
+@gz.braucht("admin", "Gebäude zuordnen")
 @_gesperrt
 def praefix_setzen(praefix: str, standort: str) -> str:
     praefix = " ".join((praefix or "").split())
@@ -391,6 +395,7 @@ def turnus_daten(modus: str, haeufigkeit: int | None, wochentage: list[str], int
             "turnus_gepflegt": True}
 
 
+@gz.braucht("admin", "Den Turnus ändern")
 @_gesperrt
 def turnus_setzen(raum_ids: list[str], modus: str, haeufigkeit, wochentage, intervall_text, tage_jahr) -> str:
     neu = turnus_daten(modus, haeufigkeit, wochentage, intervall_text, tage_jahr)
@@ -406,6 +411,7 @@ def turnus_setzen(raum_ids: list[str], modus: str, haeufigkeit, wochentage, inte
     return f"Turnus für {n} Raum/Räume gespeichert: {neu['intervall']}"
 
 
+@gz.braucht("admin", "Den Raumstatus ändern")
 @_gesperrt
 def raum_status(rid: str, status: str, bis: date | None = None) -> str:
     if status not in RAUM_STATUS:
@@ -477,16 +483,20 @@ def _fristen_setzen(t: dict, einst: dict, start: datetime, termin: date | None =
     t["termin"] = termin.isoformat() if termin else ""
 
 
+@gz.braucht("nutzer", "Tickets anlegen")
 @_gesperrt
 def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: str = "mittel", preis="",
                    jetzt: datetime | None = None, termin: date | None = None) -> str:
     jetzt = (jetzt or datetime.now()).replace(microsecond=0)
     if standort not in STANDORTE:
         raise ValueError("Bitte einen Standort wählen.")
+    gz.standort(standort)
     if len((beschreibung or "").strip()) < 3:
         raise ValueError("Bitte eine Beschreibung angeben.")
     if dringlichkeit not in DRINGLICHKEIT:
         raise ValueError("Unbekannte Dringlichkeit.")
+    if _preis(preis) and not gz.hat("vorgesetzt"):            # 4.10: Auftragswerte setzen Vorgesetzte
+        raise ValueError("Gebäudereinigung: Auftragswerte dürfen nur Vorgesetzte/r und höher eintragen.")
     if termin is not None and termin < jetzt.date():
         raise ValueError("Der Wunschtermin liegt in der Vergangenheit.")
     v = vorgaenge()
@@ -513,6 +523,7 @@ def _finden(liste: list, vid: str) -> dict:
     return x
 
 
+@gz.braucht("nutzer", "Ticket-Status setzen", formular=True)
 @_gesperrt
 def ticket_status(tid: str, status: str, jetzt: datetime | None = None) -> str:
     if status not in TICKET_STATUS:
@@ -520,6 +531,7 @@ def ticket_status(tid: str, status: str, jetzt: datetime | None = None) -> str:
     jetzt = jetzt or datetime.now()
     v = vorgaenge()
     t = _finden(v["tickets"], tid)
+    gz.standort(t["standort"])                  # 4.10: nur eigene Standorte
     for k, w in TICKET_NEU.items():
         t.setdefault(k, list(w) if isinstance(w, list) else w)
     t["status"] = status
@@ -566,12 +578,14 @@ def _auto_reklamation(v: dict, t: dict, quelle: str, text: str, einst: dict, jet
     return r
 
 
+@gz.braucht("nutzer", "Tickets abnehmen")
 @_gesperrt
 def ticket_abnahme(tid: str, ok: bool, grund: str = "", jetzt: datetime | None = None) -> str:
     """4.8: Erledigtes Ticket abnehmen – in Ordnung, oder Nachbesserung (Grund Pflicht) → Reklamation."""
     jetzt = jetzt or datetime.now()
     v = vorgaenge()
     t = _finden(v["tickets"], tid)
+    gz.standort(t["standort"])                  # 4.10: nur eigene Standorte
     for k, w in TICKET_NEU.items():
         t.setdefault(k, list(w) if isinstance(w, list) else w)
     if t["status"] != "erledigt":
@@ -594,6 +608,7 @@ def ticket_abnahme(tid: str, ok: bool, grund: str = "", jetzt: datetime | None =
     return f"{tid}: Nachbesserung – Reklamation {r['id']} bis {_zeit(r['frist_ablauf']):%d.%m. %H:%M}"
 
 
+@gz.braucht("vorgesetzt", "Fristen verlegen")
 @_gesperrt
 def ticket_frist_setzen(tid: str, bis: datetime, grund: str, jetzt: datetime | None = None) -> str:
     """4.8: Frist eines offenen Tickets verlegen (z. B. Termin mit der Firma vereinbart) – Grund Pflicht."""
@@ -603,6 +618,7 @@ def ticket_frist_setzen(tid: str, bis: datetime, grund: str, jetzt: datetime | N
         raise ValueError("Bitte einen Grund angeben.")
     v = vorgaenge()
     t = _finden(v["tickets"], tid)
+    gz.standort(t["standort"])                  # 4.10: nur eigene Standorte
     if t["status"] not in TICKET_AKTIV:
         raise ValueError(f"{tid} ist schon abgeschlossen.")
     alt = t.get("frist_bis", "")
@@ -614,21 +630,25 @@ def ticket_frist_setzen(tid: str, bis: datetime, grund: str, jetzt: datetime | N
     return f"{tid}: Frist bis {bis:%d.%m. %H:%M}"
 
 
+@gz.braucht("vorgesetzt", "Auftragswerte ändern")
 @_gesperrt
 def ticket_preis(tid: str, preis) -> str:
     v = vorgaenge()
     t = _finden(v["tickets"], tid)
+    gz.standort(t["standort"])                  # 4.10: nur eigene Standorte
     t["preis"] = _preis(preis)
     _schreiben(VORGAENGE, v)
     return f"{tid}: Auftragswert {eur(t['preis']) if t['preis'] else 'entfernt'}"
 
 
+@gz.braucht("nutzer", "Einträge schreiben", formular=True)
 @_gesperrt
 def notiz(vid: str, text: str, jetzt: datetime | None = None) -> str:
     if not (text or "").strip():
         raise ValueError("Bitte einen Text eingeben.")
     v = vorgaenge()
     x = _finden(v["tickets"] if vid.startswith("T-") else v["reklamationen"], vid)
+    gz.standort(x["standort"])
     x["nachrichten"].append({"zeit": _iso(jetzt or datetime.now()), "von": _wer(), "text": text.strip()})
     _schreiben(VORGAENGE, v)
     return "Eintrag gespeichert"
@@ -636,6 +656,7 @@ def notiz(vid: str, text: str, jetzt: datetime | None = None) -> str:
 
 # ---- Reklamationen ---------------------------------------------------------------------------------------------------
 
+@gz.braucht("nutzer", "Reklamationen anlegen")
 @_gesperrt
 def reklamation_anlegen(standort: str, raum: str, beschreibung: str, frist: int = 24, art: str = "mangel",
                         ticket: str = "", anzahl: int = 1, leistungsdatum: date | None = None,
@@ -643,6 +664,7 @@ def reklamation_anlegen(standort: str, raum: str, beschreibung: str, frist: int 
     jetzt = jetzt or datetime.now()
     if standort not in STANDORTE:
         raise ValueError("Bitte einen Standort wählen.")
+    gz.standort(standort)
     if not raum:
         raise ValueError("Bitte einen Raum wählen.")
     if len((beschreibung or "").strip()) < 3:
@@ -683,6 +705,7 @@ def reklamation_anlegen(standort: str, raum: str, beschreibung: str, frist: int 
     return f"Reklamation {nr} angelegt – Frist {frist} h bis {jetzt + timedelta(hours=int(frist)):%d.%m. %H:%M}"
 
 
+@gz.braucht("vorgesetzt", "Reklamationen abschließen")
 @_gesperrt
 def reklamation_abschliessen(rid: str, status: str, jetzt: datetime | None = None) -> str:
     """erfuellt (nachgeholt/behoben) oder storniert – der Abzug entfällt dann."""
@@ -690,6 +713,7 @@ def reklamation_abschliessen(rid: str, status: str, jetzt: datetime | None = Non
         raise ValueError("Unbekannter Status.")
     v = vorgaenge()
     r = _finden(v["reklamationen"], rid)
+    gz.standort(r["standort"])                  # 4.10: nur eigene Standorte
     if r["status"] not in REK_AKTIV:
         raise ValueError(f"{rid} ist schon abgeschlossen.")
     if r["status"] == "malus" and any(m.get("reklamation") == rid and m["status"] == "freigegeben" for m in v["malus"]):
@@ -780,6 +804,7 @@ def _eskalieren_schreiben(jetzt: datetime) -> dict:
 
 # ---- Abrechnung ------------------------------------------------------------------------------------------------------
 
+@gz.braucht("vorgesetzt", "Die Abrechnung sehen")
 def abrechnung(jahr: int, monat: int, standorte=None, rb=None, v=None, einst=None) -> dict:
     rb, v, einst = rb or raumbuch(), v or vorgaenge(), einst or einstellungen()
     von = datetime(jahr, monat, 1)
@@ -841,6 +866,7 @@ def kennzahlen(standorte=None, jetzt: datetime | None = None, v=None) -> dict:
                             or (r["status"] == "verwarnt" and (f := _zeit(r["nachfrist_ablauf"])) and f <= bald))}
 
 
+@gz.braucht("admin", "Einstellungen ändern")
 @_gesperrt
 def einstellungen_speichern(werte: dict) -> str:
     e = einstellungen()
@@ -888,8 +914,4 @@ def einstellungen_speichern(werte: dict) -> str:
     return "Einstellungen der Gebäudereinigung gespeichert"
 
 
-# Rechte (rechte_kern.recht_fuer liest das Attribut „recht“; sonst gilt „gr_bearbeiten“ für dieses Modul)
-for _f in (raumbuch_importieren, turnus_setzen, raum_status, praefix_setzen, einstellungen_speichern):
-    _f.recht = "gr_raumbuch"
-ticket_preis.recht = "gr_kosten"
-ticket_frist_setzen.recht = "gr_kosten"                  # 4.8: Frist verlegen – wie Kosten (bis zu den Rollen in 4.10)
+# 4.10: Rechte über die Rollen (gr_zugriff.braucht setzt auch das Attribut „recht“ für die Oberfläche)

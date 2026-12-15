@@ -10,7 +10,7 @@ from nicegui import ui
 from . import gebaeudereinigung_kern as gr
 from . import gr_fristen as gf
 from . import gr_malus as gm
-from .rechte_kern import darf
+from . import gr_zugriff as gz
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 ANSICHTEN = {"start": "Start", "raumbuch": "Raumbuch", "tickets": "Tickets", "reklamationen": "Reklamationen",
@@ -68,13 +68,25 @@ def _raum_text(r: dict | None) -> str:
 # ---- Seite ----------------------------------------------------------------------------------------------------------
 
 def daten(a) -> None:
-    gr.eskalieren()                                      # Fristen prüfen (statt eines Hintergrunddienstes)
-    rb, v, e = gr.raumbuch(), gr.vorgaenge(), gr.einstellungen()
+    with gz.als(gz.SYSTEM):
+        gr.eskalieren()                                  # Fristen prüfen (statt eines Hintergrunddienstes)
+    # 4.10: nur, was die Rolle sehen darf (Standorte, Beträge)
+    rb, v, e = gz.raumbuch_sicht(gr.raumbuch()), gz.sicht(gr.vorgaenge()), gz.einstellungen_sicht(gr.einstellungen())
     a.daten = {"rb": rb, "v": v, "e": e, "raeume": {r["id"]: r for r in rb["raeume"]}}
 
 
 def zeichnen(a) -> None:
     ansicht = a.ansicht_von("gebaeudereinigung", "start")
+    if gz.rolle() is None:                               # 4.10: ohne Rolle kein Zugriff
+        with a.inhalt, ui.element("div").style("padding:16px"):
+            leer("Für die Gebäudereinigung fehlt eine Rolle (Nutzer, Vorgesetzte/r oder Admin) – bitte den "
+                 "Administrator fragen.")
+        return
+    if not gz.ansicht_erlaubt(ansicht):
+        with a.inhalt, ui.element("div").style("padding:16px"):
+            leer(f"„{ANSICHTEN.get(ansicht, ansicht)}“ sehen nur "
+                 f"{gz.ROLLEN[gz.ANSICHT_ROLLE.get(ansicht, 'admin')]} und höher.")
+        return
     erlaubt = _erlaubt()
     # 1.96: Knöpfe direkt über dem Inhalt (keine zusätzliche Registerkarte) – wie ein eigenes Programm
     with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:10px 16px 0;align-items:center"):
@@ -241,7 +253,7 @@ def _raumbuch(a) -> None:
             if seiten > 1:
                 knopf("", lambda: neu(s - 1), "leise", "chevron_left", "Vorige Seite")
                 knopf("", lambda: neu(s + 1), "leise", "chevron_right", "Nächste Seite")
-            if ff["rg"] and rs:
+            if ff["rg"] and rs and gz.hat("admin"):
                 knopf(f"Turnus für alle {len(rs)} setzen", lambda: turnus_panel(a, [r["id"] for r in rs],
                                                                                  f"Raumgruppe {ff['rg']}"), "", "event_repeat")
         sp = "80px minmax(160px,1.4fr) minmax(120px,1fr) 60px 80px minmax(150px,1.2fr) 70px 110px 120px"
@@ -292,8 +304,10 @@ def raum_panel(a, r: dict) -> None:
             if await a.aendern_leicht(gr.raum_status, r["id"], st.value, _datum(bis.value)):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
-            knopf("Status speichern", speichern, "primaer", "save")
-            knopf("Turnus ändern", lambda: turnus_panel(a, [r["id"]], f"Raum {r['raum_nr']}", r), "", "event_repeat")
+            if gz.hat("admin"):                                                           # 4.10
+                knopf("Status speichern", speichern, "primaer", "save")
+                knopf("Turnus ändern", lambda: turnus_panel(a, [r["id"]], f"Raum {r['raum_nr']}", r), "",
+                      "event_repeat")
             knopf("Reklamation", lambda: reklamation_neu(a, r["standort"], r["id"]), "", "report")
             knopf("Ticket", lambda: ticket_neu(a, r["standort"], r["id"]), "", "add_task")
 
@@ -443,6 +457,7 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
         with ui.element("div").classes("m-zweispaltig"):
             dr = ui.select(gf.STUFEN, value=vorschlag, label="Stufe (Frist)").classes("m-feld").props(PROP)
             pr = ui.input("Auftragswert € (freiwillig)").classes("m-feld").props("dense outlined dark")
+            pr.set_visibility(gz.hat("vorgesetzt"))                                          # 4.10
         info = ui.label(texte[vorschlag]).classes("m-zweite").style("white-space:normal")
         tm = ui.input("Wunschtermin (statt Frist, freiwillig)").classes("m-feld").props("dense outlined dark type=date")
         tm.bind_visibility_from(dr, "value", lambda v: v == "niedrig")
@@ -502,15 +517,16 @@ def ticket_detail(a, tid: str) -> None:
                         if await a.aendern_leicht(gr.ticket_status, tid, s):
                             ticket_detail(a, tid)
                     knopf(txt, setzen, "primaer" if s == "erledigt" else "leise", ic)
-        ui.label("Auftragswert").classes("m-abschnitt")
-        with ui.element("div").classes("m-paktionen").style("align-items:center"):
-            pr = ui.input("€", value=t["preis"].replace(".", ",") if t["preis"] else "").classes("m-feld").props(
-                "dense outlined dark").style("max-width:160px")
+        if gz.hat("vorgesetzt"):                                                          # 4.10
+            ui.label("Auftragswert").classes("m-abschnitt")
+            with ui.element("div").classes("m-paktionen").style("align-items:center"):
+                pr = ui.input("€", value=t["preis"].replace(".", ",") if t["preis"] else "").classes("m-feld").props(
+                    "dense outlined dark").style("max-width:160px")
 
-            async def preis():
-                if await a.aendern_leicht(gr.ticket_preis, tid, pr.value or ""):
-                    ticket_detail(a, tid)
-            knopf("Speichern", preis, "", "save")
+                async def preis():
+                    if await a.aendern_leicht(gr.ticket_preis, tid, pr.value or ""):
+                        ticket_detail(a, tid)
+                knopf("Speichern", preis, "", "save")
         if raum:
             knopf("Reklamation „nicht erbracht“", lambda: reklamation_neu(a, t["standort"], t["raum"], "ticket", tid),
                   "leise", "report")
@@ -554,7 +570,7 @@ def _fristen_block(a, t: dict) -> None:
                     ticket_detail(a, tid)
             knopf("In Ordnung", lambda: abnehmen(True), "primaer", "verified")
             knopf("Nachbesserung", lambda: abnehmen(False), "leise", "report")
-    if t["status"] in gr.TICKET_AKTIV:
+    if t["status"] in gr.TICKET_AKTIV and gz.hat("vorgesetzt"):                       # 4.10
         with ui.expansion("Frist verlegen (z. B. Termin mit der Firma vereinbart)").classes("m-zweite"):
             with ui.element("div").classes("m-paktionen").style("flex-wrap:wrap"):
                 tg = ui.input("Tag", value=(gr._zeit(t.get("frist_bis", "")) or datetime.now()).date().isoformat()) \
@@ -676,7 +692,7 @@ def reklamation_detail(a, rid: str) -> None:
             zeilen.append(("Verwarnung / Nachfrist", f"{_zeit(r['verwarnt_am'])} · bis {_zeit(r['nachfrist_ablauf'])}"))
         if r["malus_am"]:
             zeilen.append(("Malus", f"{_zeit(r['malus_am'])} · {gr.eur(r['malus_betrag'])}"))
-        if r["abzug"]:
+        if r["abzug"] and gz.hat("vorgesetzt"):
             zeilen.append(("Abzug", gr.eur(r["abzug"]) + (f" ({r['anzahl']} × Reinigung)" if r["art"] == "unterhalt" else "")
                            + (f" · Leistung vom {_tag(r['leistungsdatum'])}" if r["leistungsdatum"] else "")))
         if r["ticket"]:
@@ -693,7 +709,7 @@ def reklamation_detail(a, rid: str) -> None:
             with ui.element("div").classes("m-raster").style("grid-template-columns:170px 1fr"):
                 ui.label(k).classes("m-zweite")
                 ui.label(w).style("white-space:normal")
-        if r["status"] in gr.REK_AKTIV:
+        if r["status"] in gr.REK_AKTIV and gz.hat("vorgesetzt"):                       # 4.10
             with ui.element("div").classes("m-paktionen"):
                 async def zu(s: str):
                     if await a.aendern_leicht(gr.reklamation_abschliessen, rid, s):
@@ -703,7 +719,7 @@ def reklamation_detail(a, rid: str) -> None:
                     knopf("Stornieren", lambda: zu("storniert"), "leise", "block")
         ms = [m for m in a.daten["v"].get("malus", []) if m.get("reklamation") == rid]           # 4.9
         for m in ms:
-            knopf(f"{m['id']} · Malus {gm.STATUS[m['status']]}" + (f" · {gr.eur(m['betrag'])}" if darf("gr_kosten") else ""),
+            knopf(f"{m['id']} · Malus {gm.STATUS[m['status']]}" + (f" · {gr.eur(m['betrag'])}" if gz.hat("vorgesetzt") else ""),
                   lambda m=m: malus_detail(a, m["id"]), "leise", "gavel")
         if not any(m["status"] != "verworfen" for m in ms) and r["status"] in gr.REK_AKTIV:
             knopf("Malus vorschlagen", lambda: malus_neu(a, r["standort"], r["raum"], rid), "leise", "gavel")
@@ -715,9 +731,7 @@ def reklamation_detail(a, rid: str) -> None:
 # ---- Kostenermittlung (1.98) ----------------------------------------------------------------------------------------
 
 def _kostenermittlung(a) -> None:
-    from .rechte_kern import darf
-
-    if not darf("gr_kosten"):
+    if not gz.hat("vorgesetzt"):
         leer("Die Kostenermittlung ist nur mit dem Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“ sichtbar.")
         return
     e = a.daten["e"]
@@ -772,9 +786,7 @@ def _kostenermittlung(a) -> None:
 # ---- Abrechnung -----------------------------------------------------------------------------------------------------
 
 def _abrechnung(a) -> None:
-    from .rechte_kern import darf
-
-    if not darf("gr_kosten"):
+    if not gz.hat("vorgesetzt"):
         leer("Kosten und Abrechnung sind nur mit dem Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“ sichtbar.")
         return
     m = getattr(a, "gr_monat", None) or f"{a.heute:%Y-%m}"
@@ -820,10 +832,8 @@ def _abrechnung(a) -> None:
 # ---- Einstellungen --------------------------------------------------------------------------------------------------
 
 def _einstellungen(a) -> None:
-    from .rechte_kern import darf
-
     e = a.daten["e"]
-    darf_aendern = darf("gr_raumbuch")
+    darf_aendern = gz.hat("admin")
     ui.label("Gelten für alle Standorte. Stundensatz und Malus-Katalog wirken auf neue Berechnungen; bereits "
              "vorgeschlagener oder freigegebener Malus behält seinen festgehaltenen Wert.").classes("m-ptext")
     with ui.element("div").style("display:grid;grid-template-columns:repeat(3,minmax(180px,260px));gap:10px"):
@@ -922,7 +932,7 @@ def _fristen_einstellungen(a, darf_aendern: bool) -> None:
 
 def _malus(a) -> None:
     sts = _sts(a)
-    kosten = darf("gr_kosten")
+    kosten = gz.hat("vorgesetzt")
     f = getattr(a, "gr_mfilter", "zu_pruefen")
     stt = ui.select({"zu_pruefen": "zu prüfen", "freigegeben": "freigegeben", "verworfen": "verworfen", "alle": "alle"},
                     value=f, label="Status").classes("m-feld").props(PROP).style("max-width:220px")
@@ -962,7 +972,7 @@ def malus_detail(a, mid: str) -> None:
     m = next((m for m in a.daten["v"].get("malus", []) if m["id"] == mid), None)
     if m is None:
         return
-    kosten = darf("gr_kosten")
+    kosten = gz.hat("vorgesetzt")
     raum = a.daten["raeume"].get(m.get("raum"))
 
     def bauen():
@@ -1027,7 +1037,7 @@ def malus_detail(a, mid: str) -> None:
 def malus_neu(a, standort: str = "", raum: str = "", reklamation: str = "") -> None:
     standort = _vorgabe_standort(a, standort)
     kat = [k for k in gm.katalog(a.daten["e"]) if k.get("aktiv", True)]
-    kosten = darf("gr_kosten")
+    kosten = gz.hat("vorgesetzt")
 
     def bauen():
         st, _geb, ra = _ort_felder(a, standort, raum, True)
@@ -1053,7 +1063,7 @@ def malus_neu(a, standort: str = "", raum: str = "", reklamation: str = "") -> N
 
 
 def _auswertung(a) -> None:
-    if not darf("gr_kosten"):
+    if not gz.hat("vorgesetzt"):
         leer("Die Auswertung sehen Vorgesetzte (Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“).")
         return
     heute = date.today()

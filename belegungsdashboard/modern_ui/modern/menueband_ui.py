@@ -375,9 +375,28 @@ def _app_rahmen(a, modul: str, name: str) -> None:
             pass
 
 
+def _punkt_erlaubt(p) -> bool:
+    """4.10: Menüband-Knopf auf eine Seite/Ansicht nur, wenn das „sehen“-Recht da ist (z. B. Abrechnung)."""
+    if not p.ziel or p.ziel[0] != "seite":
+        return True
+    from . import rechte_kern
+
+    try:
+        return rechte_kern.seite_erlaubt(p.ziel[1], p.ziel[2])
+    except Exception:                                   # noqa: BLE001
+        return True
+
+
 def programme_sichtbar(bereich) -> list[tuple]:
     """1.92: Welche Programme jemand öffnen kann – INNternat immer, Hilfsmittel mit dem Bereich Operativ."""
-    return [p for p in mb.PROGRAMME if not p[0] or "operativ" in bereich]
+    from . import rechte_kern
+
+    def ok(p) -> bool:                                  # 4.10: Gebäudereinigung nur mit einer ihrer Rollen
+        try:
+            return p[0] != "gebaeudereinigung" or rechte_kern.darf("gr_nutzer")
+        except Exception:                               # noqa: BLE001
+            return True
+    return [p for p in mb.PROGRAMME if (not p[0] or "operativ" in bereich) and ok(p)]
 
 
 def _programme(a, modul: str, bereich) -> None:
@@ -595,6 +614,8 @@ def diagramm_ohne_wirkung(a, reiter: str, gruppe: str) -> bool:
 
 
 def _gruppe(a, g: mb.Gruppe) -> None:
+    if g.punkte and not any(_punkt_erlaubt(p) for p in g.punkte):       # 4.10: ganze Gruppe ohne Recht → weg
+        return
     with ui.element("div").classes("m-ob-gruppe"):
         with ui.element("div").classes("m-ob-punkte"):
             klein: list[mb.Punkt] = []
@@ -607,6 +628,8 @@ def _gruppe(a, g: mb.Gruppe) -> None:
                     klein.clear()
             for p in g.punkte:
                 if not mb.punkt_sichtbar(p, a.seite, _ansicht(a)):   # 1.23: Option ohne Wirkung hier → weg
+                    continue
+                if not _punkt_erlaubt(p):                            # 4.10: Ansicht ohne Recht → weg
                     continue
                 if p.gross:
                     stapel()
