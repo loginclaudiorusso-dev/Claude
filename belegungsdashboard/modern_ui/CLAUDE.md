@@ -1,0 +1,54 @@
+# INNternat – neue Oberfläche (`modern_ui`)
+
+Gilt für alles unter `belegungsdashboard/modern_ui`. Die `CLAUDE.md` im Repository-Hauptverzeichnis gehört zu einem
+anderen Projekt.
+
+## Regeln
+
+- Nur in `belegungsdashboard/modern_ui` ändern – das bisherige Programm (`belegungsdashboard/belegung`, alte Tests)
+  bleibt unangetastet: `git diff 91ef89e -- . ':!belegungsdashboard/modern_ui'` muss leer bleiben.
+- Keine echten Daten ins Repository: nur erfundene Namen in Code und Tests, keine Gebäudepläne, Listen, Firmennamen.
+- Kernlogik in `modern/*_kern.py` und anderen reinen Modulen (ohne NiceGUI), Oberfläche in `*_ui.py`/`seite_*.py`.
+- Versionen: neue Funktionen 4.8, 4.9 …; kleine Korrekturen 4.8.1, 4.8.2 … (`modern/__init__.py`, README, FEATURES,
+  `tests/README.md`).
+
+## Befehle
+
+```bash
+cd belegungsdashboard/modern_ui
+PYTHONPATH=.. python3 -m pytest -q -p no:cacheprovider tests        # Tests der neuen Oberfläche
+/root/.local/bin/ruff check --no-cache .                             # Linter (ruff.toml)
+cd .. && QT_QPA_PLATFORM=offscreen python3 -m pytest -q -p no:cacheprovider tests   # alte Tests (unverändert)
+python3 belegungsdashboard/modern_ui/netz/paket_bauen.py <Ziel>/INNternat.zip       # Update-Paket (vom Repo aus)
+```
+
+## Gebäudereinigung (`modern/gebaeudereinigung_kern.py`, `gr_fristen.py`, `gebaeudereinigung_ui.py`)
+
+Daten unternehmensweit im gemeinsamen Datenordner: `importe/gr_raumbuch.json`, `importe/gr_vorgaenge.json`,
+`importe/gr_einstellungen.json`.
+
+### Fristen (SLA, ab 4.8)
+
+Stufe = Dringlichkeit des Tickets. Fristen laufen nur in der Zeit ihres Kalenders und pausieren außerhalb.
+
+| Dringlichkeit | Stufe | Reaktion | Erledigung | Nachbesserung | Kalender |
+|---|---|---|---|---|---|
+| kritisch | Hygiene-Notfall | 1 h | 4 h | 2 h | Notfall: Mo–So 07–20 Uhr, auch Feiertage |
+| hoch | Dringend | 2 h | 8 h | 4 h | Service: Mo–Fr 06–18 Uhr, ohne Feiertage |
+| mittel | Normal | 1 WT | 2 WT | 1 WT | Service |
+| niedrig | Planbar | 2 WT | 5 WT (oder Wunschtermin) | 2 WT | Service |
+
+`h` = Stunden im Kalender, `WT` = Werktage (= Tageslänge des Kalenders, Service 12 h). Feiertage nach Bundesland
+(Standard NI, `feiertage_kern`). Alles änderbar unter Gebäudereinigung → Einstellungen → „Fristen (SLA)“
+(Recht „Gebäudereinigung: Raumbuch, Turnus und Einstellungen“). Sanitärräume (Raumgruppe/Bezeichnung) schlagen beim
+Anlegen „Hygiene-Notfall“ vor.
+
+### Automatik (`eskalieren`, alle 5 Minuten im Takt `qr_ui.takt` und beim Öffnen; idempotent)
+
+- Tickets ohne Frist (vor 4.8 angelegt) bekommen sie ab dem ersten Lauf – nicht rückwirkend (`frist_ab_einfuehrung`).
+- Ticket offen/in Bearbeitung und `frist_bis` überschritten → Reklamation `quelle="frist"`, Ticket „Reklamation“.
+- Erledigtes Ticket → Abnahme: „in Ordnung“ oder „Nachbesserung“ (Grund Pflicht) → Reklamation `quelle="abnahme"`.
+- Nachbesserungsfrist nach Stufe; rechtzeitig erledigt/abgenommen → Reklamation „erfüllt“; abgelaufen →
+  „abgelaufen“ (kein Malus ohne Prüfung durch Vorgesetzte – Malus-Freigabe folgt in 4.9).
+- Von Hand angelegte Reklamationen laufen bis 4.9 wie bisher (24/48 h → verwarnt → Malus).
+- Frist verlegen (`ticket_frist_setzen`, Grund Pflicht) braucht das Recht „Gebäudereinigung: Kosten“.

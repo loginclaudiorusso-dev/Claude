@@ -37,12 +37,17 @@ RAUMBUCH, VORGAENGE, EINSTELLUNGEN = "importe/gr_raumbuch.json", "importe/gr_vor
 RAUM_STATUS = {"aktiv": "aktiv", "temp_inaktiv": "vorübergehend inaktiv", "inaktiv": "inaktiv"}
 WOCHENTAGE = {"MO": "Montag", "DI": "Dienstag", "MI": "Mittwoch", "DO": "Donnerstag", "FR": "Freitag"}
 DRINGLICHKEIT = {"niedrig": "niedrig", "mittel": "mittel", "hoch": "hoch", "kritisch": "kritisch"}
-TICKET_STATUS = {"offen": "offen", "in_bearbeitung": "in Bearbeitung", "erledigt": "erledigt", "storniert": "storniert"}
+TICKET_STATUS = {"offen": "offen", "in_bearbeitung": "in Bearbeitung", "reklamiert": "Reklamation",
+                 "erledigt": "erledigt", "storniert": "storniert"}
+TICKET_AKTIV = ("offen", "in_bearbeitung", "reklamiert")          # 4.8: noch zu erledigen
 REK_STATUS = {"offen": "offen", "verwarnt": "verwarnt", "malus": "Malus", "erfuellt": "erfüllt",
               "abgelaufen": "abgelaufen", "storniert": "storniert"}
-REK_AKTIV = ("offen", "verwarnt", "malus")
+REK_AKTIV = ("offen", "verwarnt", "malus", "abgelaufen")
 REK_ART = {"mangel": "Mangel / Qualität", "unterhalt": "Unterhaltsreinigung nicht erbracht",
-           "ticket": "Ticket nicht erbracht"}
+           "ticket": "Ticket nicht erbracht", "frist": "Ticket-Frist überschritten",            # 4.8: automatisch
+           "nachbesserung": "Nachbesserung nach Abnahme"}
+REK_QUELLE = {"": "von Hand", "frist": "automatisch: Frist überschritten", "abnahme": "Abnahme: Nachbesserung"}
+SYSTEM = "System"
 KOSTEN_BASIS = {"pro_reinigung": "je Reinigung", "monatlich": "monatlich", "jaehrlich": "jährlich"}
 STANDARD = {"svs": "30.00", "malus_verwarnung": "0", "malus_malus": "10", "kosten_basis": "pro_reinigung",
             "standard_frist": 24, "nachfrist_stunden": 24, "auftragnehmer": "", "auftragnehmer_mail": "",
@@ -460,23 +465,43 @@ def _preis(roh) -> str:
     return str(r2(p))
 
 
+def _fristen_setzen(t: dict, einst: dict, start: datetime, termin: date | None = None) -> None:
+    """4.8: Reaktions- und Erledigungsfrist nach Stufe und Kalender (``gr_fristen``); Wunschtermin geht vor."""
+    from . import gr_fristen as gf
+
+    t["reaktion_bis"] = _iso(gf.frist(einst, t["dringlichkeit"], "reaktion", start))
+    t["frist_bis"] = _iso(gf.termin_ende(einst, termin) if termin else gf.frist(einst, t["dringlichkeit"], "erledigung",
+                                                                                  start))
+    t["termin"] = termin.isoformat() if termin else ""
+
+
 @_gesperrt
 def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: str = "mittel", preis="",
-                   jetzt: datetime | None = None) -> str:
+                   jetzt: datetime | None = None, termin: date | None = None) -> str:
+    jetzt = (jetzt or datetime.now()).replace(microsecond=0)
     if standort not in STANDORTE:
         raise ValueError("Bitte einen Standort wählen.")
     if len((beschreibung or "").strip()) < 3:
         raise ValueError("Bitte eine Beschreibung angeben.")
     if dringlichkeit not in DRINGLICHKEIT:
         raise ValueError("Unbekannte Dringlichkeit.")
+    if termin is not None and termin < jetzt.date():
+        raise ValueError("Der Wunschtermin liegt in der Vergangenheit.")
     v = vorgaenge()
     nr = _neue_nr(v, "T")
-    v["tickets"].append({"id": nr, "standort": standort, "raum": raum or "", "beschreibung": beschreibung.strip(),
-                         "dringlichkeit": dringlichkeit, "status": "offen", "preis": _preis(preis),
-                         "erstellt": _iso(jetzt or datetime.now()), "von": _wer(), "erledigt": "", "archiviert": "",
-                         "nachrichten": []})
+    t = {"id": nr, "standort": standort, "raum": raum or "", "beschreibung": beschreibung.strip(),
+         "dringlichkeit": dringlichkeit, "status": "offen", "preis": _preis(preis), "erstellt": _iso(jetzt),
+         "von": _wer(), "erledigt": "", "archiviert": "", "nachrichten": [], **TICKET_NEU}
+    _fristen_setzen(t, einstellungen(), jetzt, termin)
+    v["tickets"].append(t)
     _schreiben(VORGAENGE, v)
-    return f"Ticket {nr} angelegt"
+    return f"Ticket {nr} angelegt – zu erledigen bis {_zeit(t['frist_bis']):%d.%m. %H:%M}"
+
+
+# 4.8: Felder, die Tickets seit 4.8 haben (ältere bekommen sie beim ersten Fristen-Lauf)
+TICKET_NEU = {"reaktion_bis": "", "frist_bis": "", "termin": "", "angenommen": "", "abnahme": "", "abnahme_von": "",
+              "abnahme_am": "", "abnahme_grund": "", "reklamationen": [], "frist_ab_einfuehrung": False}
+ABNAHME = {"": "offen", "ok": "in Ordnung", "nachbesserung": "Nachbesserung"}
 
 
 def _finden(liste: list, vid: str) -> dict:
@@ -490,17 +515,101 @@ def _finden(liste: list, vid: str) -> dict:
 def ticket_status(tid: str, status: str, jetzt: datetime | None = None) -> str:
     if status not in TICKET_STATUS:
         raise ValueError("Unbekannter Status.")
+    jetzt = jetzt or datetime.now()
     v = vorgaenge()
     t = _finden(v["tickets"], tid)
+    for k, w in TICKET_NEU.items():
+        t.setdefault(k, list(w) if isinstance(w, list) else w)
     t["status"] = status
     ab = status in ("erledigt", "storniert")
-    t["erledigt"] = _iso(jetzt or datetime.now()) if ab else ""
+    t["erledigt"] = _iso(jetzt) if ab else ""
     if not ab:
         t["archiviert"] = ""
-    t["nachrichten"].append({"zeit": _iso(jetzt or datetime.now()), "von": _wer(),
+    if status in ("in_bearbeitung", "erledigt") and not t["angenommen"]:
+        t["angenommen"] = _iso(jetzt)                    # 4.8: Reaktionszeit
+    if status == "erledigt":
+        t["abnahme"], t["abnahme_von"], t["abnahme_am"], t["abnahme_grund"] = "", "", "", ""
+        for r in v["reklamationen"]:                     # Frist-Reklamation: rechtzeitig nachgeholt → erfüllt
+            if r.get("ticket") == tid and r.get("quelle") == "frist" and r["status"] == "offen":
+                r.update(status="erfuellt", erledigt_am=_iso(jetzt), erledigt_von=_wer())
+                r["nachrichten"].append({"zeit": _iso(jetzt), "von": SYSTEM, "system": True,
+                                         "text": f"Ticket {tid} innerhalb der Nachfrist erledigt"})
+    t["nachrichten"].append({"zeit": _iso(jetzt), "von": _wer(),
                              "text": f"Status: {TICKET_STATUS[status]}", "system": True})
     _schreiben(VORGAENGE, v)
     return f"{tid}: {TICKET_STATUS[status]}"
+
+
+def _auto_reklamation(v: dict, t: dict, quelle: str, text: str, einst: dict, jetzt: datetime, von: str) -> dict:
+    """4.8: Reklamation zu einem Ticket – Nachbesserungsfrist nach Stufe und Kalender. Ändert ``v``."""
+    from . import gr_fristen as gf
+
+    nr = _neue_nr(v, "R")
+    nachfrist = gf.fristen_norm(einst.get("fristen"))[t["dringlichkeit"]]["nachfrist"]
+    bis = gf.frist(einst, t["dringlichkeit"], "nachfrist", jetzt)
+    r = {"id": nr, "standort": t["standort"], "raum": t["raum"], "art": "frist" if quelle == "frist" else "nachbesserung",
+         "ticket": t["id"], "anzahl": 1, "leistungsdatum": jetzt.date().isoformat(), "abzug": "",
+         "beschreibung": text, "frist": nachfrist,
+         "frist_ablauf": _iso(bis), "nachfrist_ablauf": "",
+         "status": "offen", "verwarnt_am": "", "malus_am": "", "erledigt_am": "", "erledigt_von": "", "snapshot": {},
+         "malus_betrag": "", "erstellt": _iso(jetzt), "von": von, "quelle": quelle, "stufe": t["dringlichkeit"],
+         "abgelaufen_am": "", "nachrichten": [{"zeit": _iso(jetzt), "von": von, "system": True,
+                                              "text": f"{REK_QUELLE[quelle]} – Nachbesserung bis {bis:%d.%m. %H:%M}"}]}
+    v["reklamationen"].append(r)
+    t.setdefault("reklamationen", []).append(nr)
+    if t["status"] in ("offen", "in_bearbeitung", "erledigt"):
+        t["status"] = "reklamiert"
+        t["erledigt"], t["archiviert"] = "", ""
+    t["nachrichten"].append({"zeit": _iso(jetzt), "von": von, "system": True, "text": f"Reklamation {nr}: {text}"})
+    return r
+
+
+@_gesperrt
+def ticket_abnahme(tid: str, ok: bool, grund: str = "", jetzt: datetime | None = None) -> str:
+    """4.8: Erledigtes Ticket abnehmen – in Ordnung, oder Nachbesserung (Grund Pflicht) → Reklamation."""
+    jetzt = jetzt or datetime.now()
+    v = vorgaenge()
+    t = _finden(v["tickets"], tid)
+    for k, w in TICKET_NEU.items():
+        t.setdefault(k, list(w) if isinstance(w, list) else w)
+    if t["status"] != "erledigt":
+        raise ValueError("Abnehmen lässt sich nur ein erledigtes Ticket.")
+    if t["abnahme"]:
+        raise ValueError(f"{tid} ist schon abgenommen ({ABNAHME[t['abnahme']]}).")
+    grund = " ".join((grund or "").split())
+    if not ok and len(grund) < 3:
+        raise ValueError("Bitte angeben, was nachgebessert werden muss.")
+    t.update(abnahme="ok" if ok else "nachbesserung", abnahme_von=_wer(), abnahme_am=_iso(jetzt), abnahme_grund=grund)
+    if ok:
+        t["nachrichten"].append({"zeit": _iso(jetzt), "von": _wer(), "system": True, "text": "Abnahme: in Ordnung"})
+        for r in v["reklamationen"]:                     # Nachbesserung angenommen → Reklamation erfüllt
+            if r.get("ticket") == tid and r.get("quelle") == "abnahme" and r["status"] == "offen":
+                r.update(status="erfuellt", erledigt_am=_iso(jetzt), erledigt_von=_wer())
+        _schreiben(VORGAENGE, v)
+        return f"{tid}: abgenommen"
+    r = _auto_reklamation(v, t, "abnahme", f"Nachbesserung: {grund}", einstellungen(), jetzt, _wer())
+    _schreiben(VORGAENGE, v)
+    return f"{tid}: Nachbesserung – Reklamation {r['id']} bis {_zeit(r['frist_ablauf']):%d.%m. %H:%M}"
+
+
+@_gesperrt
+def ticket_frist_setzen(tid: str, bis: datetime, grund: str, jetzt: datetime | None = None) -> str:
+    """4.8: Frist eines offenen Tickets verlegen (z. B. Termin mit der Firma vereinbart) – Grund Pflicht."""
+    jetzt = jetzt or datetime.now()
+    grund = " ".join((grund or "").split())
+    if len(grund) < 3:
+        raise ValueError("Bitte einen Grund angeben.")
+    v = vorgaenge()
+    t = _finden(v["tickets"], tid)
+    if t["status"] not in TICKET_AKTIV:
+        raise ValueError(f"{tid} ist schon abgeschlossen.")
+    alt = t.get("frist_bis", "")
+    t["frist_bis"] = _iso(bis)
+    t["nachrichten"].append({"zeit": _iso(jetzt), "von": _wer(), "system": True,
+                             "text": f"Frist verlegt auf {bis:%d.%m. %H:%M}"
+                                     + (f" (vorher {_zeit(alt):%d.%m. %H:%M})" if _zeit(alt) else "") + f" – {grund}"})
+    _schreiben(VORGAENGE, v)
+    return f"{tid}: Frist bis {bis:%d.%m. %H:%M}"
 
 
 @_gesperrt
@@ -588,9 +697,33 @@ def reklamation_abschliessen(rid: str, status: str, jetzt: datetime | None = Non
 
 def _eskalieren_daten(v: dict, rb: dict, einst: dict, jetzt: datetime) -> dict:
     raeume = {r["id"]: r for r in rb["raeume"]}
-    n = {"verwarnt": 0, "malus": 0, "archiviert": 0}
+    n = {"verwarnt": 0, "malus": 0, "archiviert": 0, "fristen": 0, "reklamiert": 0, "abgelaufen": 0}
+    # 4.8: Tickets ohne Frist (vor 4.8 angelegt) bekommen sie ab jetzt – nicht rückwirkend
+    for t in v["tickets"]:
+        if t["status"] in TICKET_AKTIV and not t.get("frist_bis"):
+            for k, w in TICKET_NEU.items():
+                t.setdefault(k, list(w) if isinstance(w, list) else w)
+            _fristen_setzen(t, einst, jetzt)
+            t["frist_ab_einfuehrung"] = True
+            n["fristen"] += 1
+    # 4.8: Frist abgelaufen → Reklamation (einmal je Ticket)
+    for t in v["tickets"]:
+        if t["status"] in ("offen", "in_bearbeitung") and (f := _zeit(t.get("frist_bis", ""))) and f < jetzt \
+                and not any(r.get("ticket") == t["id"] and (r.get("quelle") == "frist" or r["status"] in REK_AKTIV)
+                            for r in v["reklamationen"]):
+            _auto_reklamation(v, t, "frist", f"Frist überschritten (fällig {f:%d.%m. %H:%M}): {t['beschreibung'][:120]}",
+                              einst, jetzt, SYSTEM)
+            n["reklamiert"] += 1
     for r in v["reklamationen"]:
         raum = raeume.get(r["raum"], {})
+        if r.get("quelle"):
+            # 4.8: automatische Reklamationen – Nachfrist abgelaufen → „abgelaufen“ (Malus nur nach Prüfung, 4.9)
+            if r["status"] == "offen" and (f := _zeit(r["frist_ablauf"])) and f < jetzt:
+                r.update(status="abgelaufen", abgelaufen_am=_iso(jetzt))
+                r["nachrichten"].append({"zeit": _iso(jetzt), "von": SYSTEM, "system": True,
+                                         "text": "Nachbesserungsfrist abgelaufen – Prüfung durch Vorgesetzte"})
+                n["abgelaufen"] += 1
+            continue
         if r["status"] == "offen" and (f := _zeit(r["frist_ablauf"])) and f <= jetzt:
             sn = snapshot(raum, einst, einst["malus_verwarnung"])
             r.update(status="verwarnt", verwarnt_am=_iso(jetzt), snapshot=sn, malus_betrag=sn["malus_betrag"],
@@ -602,7 +735,8 @@ def _eskalieren_daten(v: dict, rb: dict, einst: dict, jetzt: datetime) -> dict:
             n["malus"] += 1
     grenze = jetzt - timedelta(days=ARCHIV_TAGE)
     for t in v["tickets"]:
-        if t["status"] in ("erledigt", "storniert") and not t["archiviert"] and (e := _zeit(t["erledigt"])) and e <= grenze:
+        if t["status"] in ("erledigt", "storniert") and not t["archiviert"] and (e := _zeit(t["erledigt"])) and e <= grenze \
+                and t.get("abnahme") != "nachbesserung":
             t["archiviert"] = _iso(jetzt)
             n["archiviert"] += 1
     return n
@@ -668,9 +802,17 @@ def kennzahlen(standorte=None, jetzt: datetime | None = None, v=None) -> dict:
     ts = [t for t in v["tickets"] if t["standort"] in sts and not t["archiviert"]]
     rs = [r for r in v["reklamationen"] if r["standort"] in sts]
     bald = jetzt + timedelta(hours=24)
-    return {"tickets_offen": sum(1 for t in ts if t["status"] in ("offen", "in_bearbeitung")),
-            "tickets_kritisch": sum(1 for t in ts if t["status"] in ("offen", "in_bearbeitung")
+    return {"tickets_offen": sum(1 for t in ts if t["status"] in TICKET_AKTIV),
+            "tickets_kritisch": sum(1 for t in ts if t["status"] in TICKET_AKTIV
                                     and t["dringlichkeit"] in ("hoch", "kritisch")),
+            # 4.8
+            "tickets_reklamiert": sum(1 for t in ts if t["status"] == "reklamiert"),
+            "reaktion_ueberfaellig": sum(1 for t in ts if t["status"] == "offen" and not t.get("angenommen")
+                                         and (f := _zeit(t.get("reaktion_bis", ""))) and f <= jetzt),
+            "frist_bald": sum(1 for t in ts if t["status"] in ("offen", "in_bearbeitung")
+                              and (f := _zeit(t.get("frist_bis", ""))) and jetzt < f <= bald),
+            "abnahme_offen": sum(1 for t in ts if t["status"] == "erledigt" and not t.get("abnahme")),
+            "rek_abgelaufen": sum(1 for r in rs if r["status"] == "abgelaufen"),
             "rek_offen": sum(1 for r in rs if r["status"] == "offen"),
             "rek_verwarnt": sum(1 for r in rs if r["status"] == "verwarnt"),
             "rek_malus": sum(1 for r in rs if r["status"] == "malus"),
@@ -701,6 +843,19 @@ def einstellungen_speichern(werte: dict) -> str:
             e[k] = " ".join(str(werte[k] or "").split())
     if "kontakte" in werte:
         e["kontakte"] = werte["kontakte"]
+    if "fristen" in werte or "kalender" in werte or "bundesland" in werte:     # 4.8
+        from . import feiertage_kern
+        from . import gr_fristen as gf
+
+        if "fristen" in werte:
+            e["fristen"] = gf.fristen_norm(werte["fristen"])
+        if "kalender" in werte:
+            e["kalender"] = {n: gf.kalender_norm((werte["kalender"] or {}).get(n), std)
+                             for n, std in gf.STANDARD_KALENDER.items()}
+        if "bundesland" in werte:
+            if werte["bundesland"] not in feiertage_kern.LAENDER:
+                raise ValueError("Unbekanntes Bundesland.")
+            e["bundesland"] = werte["bundesland"]
     _schreiben(EINSTELLUNGEN, e)
     return "Einstellungen der Gebäudereinigung gespeichert"
 
@@ -709,3 +864,4 @@ def einstellungen_speichern(werte: dict) -> str:
 for _f in (raumbuch_importieren, turnus_setzen, raum_status, praefix_setzen, einstellungen_speichern):
     _f.recht = "gr_raumbuch"
 ticket_preis.recht = "gr_kosten"
+ticket_frist_setzen.recht = "gr_kosten"                  # 4.8: Frist verlegen – wie Kosten (bis zu den Rollen in 4.10)

@@ -800,6 +800,13 @@ async def takt() -> None:
 
             if he := await run.io_bound(hilfsmittel_ende.pruefen):   # 4.6: Maßnahmeende → Hilfsmittel zurückholen
                 log.info("Hilfsmittel/Maßnahmeende: %s", he)
+            from . import gebaeudereinigung_kern as grk
+
+            try:                                          # 4.8: Fristen der Gebäudereinigung im Takt
+                if any((esk := await run.io_bound(grk.eskalieren)).values()):
+                    log.info("Gebäudereinigung: %s", esk)
+            except Exception:                             # noqa: BLE001 – der Rest des Takts läuft weiter
+                log.exception("Gebäudereinigung: Fristen nicht geprüft")
             from . import notfall_ablage
 
             if nf := await run.io_bound(notfall_ablage.pruefen):   # 4.5: Notfallliste nach Zeitplan in Ordner

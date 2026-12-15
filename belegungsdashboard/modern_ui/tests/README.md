@@ -94,6 +94,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_notfall_ablage_v405.py` – 4.5 – Notfallliste nach Zeitplan in Ordner speichern (Termine, Nachholen, Aufräumen)
 - `test_hm_massnahmeende_v406.py` – 4.6 – Maßnahmeende/Abbruch → Hilfsmittel-Rückgabe und Meldungen; Notfallliste als PDF
 - `test_gp_pruefung_routinen_v407.py` – 4.7 – Gebäudeplan prüfen, Einlesen Bad Pyrmont, wiederkehrende Erinnerungen
+- `test_gr_fristen_v408.py` – 4.8 – Fristen mit Wochenende/Feiertag/Notfall, Abnahme, automatische Reklamation
 - `test_menue_v199.py` – 1.99 – Werkzeuge unter dem Menüband (einmalige Umstellung), Facility-Checks unter Schäden, Technik unter Datei nur mit Verwaltungszugang
 - `test_feinschliff_v198.py` – 1.98 – natürliche Sortierung, Kostenermittlung je Gebäude, Menüs (Kostenermittlung, Einstellungen unter Datei, QR-Meldungen in der Übersicht), Facility „Nächste 3 Monate“
 - `test_absage_hilfsmittel_inventar_v197.py` – 1.97 – Absage mehrerer Personen vor dem Anreisetag (Zimmer frei), bleibt beim Speichern anderer Personen erhalten, Zurückholen, neue Anreise erscheint wieder; Hilfsmittel aus dem Inventar (Kategorie oder Name)

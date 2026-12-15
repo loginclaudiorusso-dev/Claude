@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.7)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.8)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -356,3 +356,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Notfallliste (Brandmeldeliste) wöchentlich oder täglich automatisch in einen oder mehrere Ordner speichern, mit Nachholen und Aufräumen (4.5)
 - Hilfsmittel: Meldung und Rückgabedatum bei Maßnahmeende (Cubes) und Abbruch-Mail; Notfallliste als PDF (4.6)
 - Gebäudeplan prüfen (Vergleich mit RIOS), robusteres Einlesen (Bad Pyrmont), wiederkehrende Erinnerungen (4.7)
+- Gebäudereinigung: Fristen je Stufe (Service-/Notfallzeit, Feiertage), Abnahme, automatische Reklamation (4.8)

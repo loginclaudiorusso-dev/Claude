@@ -102,7 +102,8 @@ def test_tickets_reklamationen_eskalation_abrechnung(ordner):
     einst = gr.einstellungen()
     assert einst["malus_malus"] == "10"
     # Eskalation: nach 24 h verwarnt (0 %), nach weiteren 24 h Nachfrist Malus 10 % (je Reinigung: 0,60 €)
-    assert gr.eskalieren(J + timedelta(hours=23)) == {"verwarnt": 0, "malus": 0, "archiviert": 0}
+    n = gr.eskalieren(J + timedelta(hours=23))
+    assert {k: n[k] for k in ("verwarnt", "malus", "archiviert")} == {"verwarnt": 0, "malus": 0, "archiviert": 0}
     assert gr.eskalieren(J + timedelta(hours=25))["verwarnt"] == 2
     assert gr.eskalieren(J + timedelta(hours=26))["verwarnt"] == 0                        # idempotent
     n = gr.eskalieren(J + timedelta(hours=50))
@@ -123,7 +124,7 @@ def test_tickets_reklamationen_eskalation_abrechnung(ordner):
     # Archiv nach 30 Tagen, Notiz
     assert gr.eskalieren(J + timedelta(days=31))["archiviert"] == 1
     gr.notiz("T-0002", "Termin mit Firma vereinbart", J)
-    assert gr.vorgaenge()["tickets"][1]["nachrichten"][0]["text"] == "Termin mit Firma vereinbart"
+    assert gr.vorgaenge()["tickets"][1]["nachrichten"][-1]["text"] == "Termin mit Firma vereinbart"
 
 
 def test_einstellungen(ordner):

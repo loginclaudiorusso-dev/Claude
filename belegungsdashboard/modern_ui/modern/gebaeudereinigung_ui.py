@@ -3,19 +3,20 @@ Abrechnung, Einstellungen. Daten und Regeln: ``gebaeudereinigung_kern``."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time
 
 from nicegui import ui
 
 from . import gebaeudereinigung_kern as gr
+from . import gr_fristen as gf
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 ANSICHTEN = {"start": "Start", "raumbuch": "Raumbuch", "tickets": "Tickets", "reklamationen": "Reklamationen",
              "kosten": "Kostenermittlung", "abrechnung": "Abrechnung", "einstellungen": "Einstellungen"}
 PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
 SEITE = 100
-T_FARBE = {"offen": "warn", "in_bearbeitung": "blau", "erledigt": "ok", "storniert": ""}
-R_FARBE = {"offen": "warn", "verwarnt": "krit", "malus": "krit", "erfuellt": "ok", "abgelaufen": "", "storniert": ""}
+T_FARBE = {"offen": "warn", "in_bearbeitung": "blau", "reklamiert": "krit", "erledigt": "ok", "storniert": ""}
+R_FARBE = {"offen": "warn", "verwarnt": "krit", "malus": "krit", "erfuellt": "ok", "abgelaufen": "krit", "storniert": ""}
 D_FARBE = {"niedrig": "", "mittel": "", "hoch": "warn", "kritisch": "krit"}
 
 
@@ -108,12 +109,16 @@ def _start(a) -> None:
     k = gr.kennzahlen(sts, v=a.daten["v"])
     kennzahlen([("tickets", k["tickets_offen"], "Tickets offen", "blau"),
                 ("kritisch", k["tickets_kritisch"], "davon hoch/kritisch", "warn" if k["tickets_kritisch"] else "neutral"),
+                ("tfrist", k["frist_bald"], "Ticket-Frist in 24 h", "warn" if k["frist_bald"] else "neutral"),   # 4.8
+                ("reaktion", k["reaktion_ueberfaellig"], "nicht angenommen",
+                 "warn" if k["reaktion_ueberfaellig"] else "neutral"),
+                ("abnahme", k["abnahme_offen"], "Abnahme offen", "akzent" if k["abnahme_offen"] else "neutral"),
                 ("rek", k["rek_offen"], "Reklamationen offen", "warn" if k["rek_offen"] else "neutral"),
-                ("verwarnt", k["rek_verwarnt"], "verwarnt", "krit" if k["rek_verwarnt"] else "neutral"),
-                ("malus", k["rek_malus"], "Malus", "krit" if k["rek_malus"] else "neutral"),
-                ("bald", k["rek_bald"], "Frist in 24 h", "warn" if k["rek_bald"] else "neutral")],
-               bei_klick=lambda x: a.oeffnen("gebaeudereinigung", ansicht="tickets" if x in ("tickets", "kritisch")
-                                            else "reklamationen"))
+                ("abgelaufen", k["rek_abgelaufen"] + k["rek_verwarnt"], "abgelaufen/verwarnt",
+                 "krit" if k["rek_abgelaufen"] + k["rek_verwarnt"] else "neutral"),
+                ("malus", k["rek_malus"], "Malus", "krit" if k["rek_malus"] else "neutral")],
+               bei_klick=lambda x: a.oeffnen("gebaeudereinigung", ansicht="tickets" if x in (
+                   "tickets", "kritisch", "tfrist", "reaktion", "abnahme") else "reklamationen"))
     if not a.daten["rb"]["raeume"]:
         with ui.element("div").classes("m-plan-u"):
             ui.label("Noch kein Raumbuch").classes("m-name")
@@ -123,7 +128,8 @@ def _start(a) -> None:
     with ui.element("div").classes("m-zweispaltig").style("align-items:start;gap:24px"):
         with ui.element("div"):
             ui.label("Reklamationen – nächste Fristen").classes("m-abschnitt")
-            rs = sorted((r for r in a.daten["v"]["reklamationen"] if r["standort"] in sts and r["status"] in ("offen", "verwarnt")),
+            rs = sorted((r for r in a.daten["v"]["reklamationen"] if r["standort"] in sts
+                         and r["status"] in ("offen", "verwarnt", "abgelaufen")),
                         key=lambda r: r["nachfrist_ablauf"] or r["frist_ablauf"])[:12]
             if not rs:
                 leer("Keine offenen Reklamationen.")
@@ -131,8 +137,10 @@ def _start(a) -> None:
                 _rek_zeile(a, r)
         with ui.element("div"):
             ui.label("Offene Tickets").classes("m-abschnitt")
-            ts = [t for t in a.daten["v"]["tickets"] if t["standort"] in sts and t["status"] in ("offen", "in_bearbeitung")]
-            ts.sort(key=lambda t: (["kritisch", "hoch", "mittel", "niedrig"].index(t["dringlichkeit"]), t["erstellt"]))
+            ts = [t for t in a.daten["v"]["tickets"] if t["standort"] in sts and (
+                t["status"] in gr.TICKET_AKTIV or (t["status"] == "erledigt" and not t.get("abnahme")
+                                                    and not t["archiviert"]))]
+            ts.sort(key=lambda t: (t["status"] == "erledigt", t.get("frist_bis") or "9999", t["erstellt"]))   # 4.8
             if not ts:
                 leer("Keine offenen Tickets.")
             for t in ts[:12]:
@@ -153,16 +161,31 @@ def _rek_zeile(a, r: dict) -> None:
     z.on("click", lambda r=r: reklamation_detail(a, r["id"]))
 
 
+def frist_text(t: dict, jetzt: datetime | None = None) -> tuple[str, bool]:
+    """4.8: „fällig Di 16.12. 14:00“ / „überfällig seit …“ und ob überfällig."""
+    jetzt = jetzt or datetime.now()
+    if t["status"] == "erledigt":
+        return ("Abnahme offen" if not t.get("abnahme") else f"Abnahme: {gr.ABNAHME[t['abnahme']]}"), False
+    f = gr._zeit(t.get("frist_bis", ""))
+    if f is None or t["status"] not in gr.TICKET_AKTIV:
+        return "", False
+    wt = gf.WOCHENTAGE[f.weekday()]
+    return (f"überfällig seit {wt} {f:%d.%m. %H:%M}", True) if f <= jetzt else (f"fällig {wt} {f:%d.%m. %H:%M}", False)
+
+
 def _ticket_zeile(a, t: dict) -> None:
     raum = a.daten["raeume"].get(t["raum"])
+    ft, ueber = frist_text(t)
     with ui.element("div").classes("m-mzeile m-klickbar").style("grid-template-columns:1fr auto") as z:
         with ui.element("div"):
             ui.label(f"{t['id']} · {t['beschreibung'][:80]}").classes("m-name")
             ui.label(f"{gr.STANDORTE[t['standort']]} · {_raum_text(raum) if raum else 'ohne Raum'} · "
                      f"{_zeit(t['erstellt'])}").classes("m-zweite")
+            if ft:
+                ui.label(ft).classes("m-zweite" + (" m-warn" if ueber else ""))
         with ui.element("div").style("text-align:right"):
             ui.label(gr.TICKET_STATUS[t["status"]]).classes(f"m-pille {T_FARBE.get(t['status'], '')}")
-            ui.label(gr.DRINGLICHKEIT[t["dringlichkeit"]]).classes(f"m-pille {D_FARBE.get(t['dringlichkeit'], '')}")
+            ui.label(gf.STUFEN[t["dringlichkeit"]]).classes(f"m-pille {D_FARBE.get(t['dringlichkeit'], '')}")
     z.on("click", lambda t=t: ticket_detail(a, t["id"]))
 
 
@@ -362,7 +385,7 @@ def _tickets(a) -> None:
     sts = _sts(a)
     f = getattr(a, "gr_tfilter", {"status": "aktiv", "text": ""})
     with ui.element("div").style("display:grid;grid-template-columns:220px minmax(200px,320px);gap:10px;margin-bottom:8px"):
-        stt = ui.select({"aktiv": "offen & in Bearbeitung", "alle": "alle (ohne Archiv)", **gr.TICKET_STATUS,
+        stt = ui.select({"aktiv": "offen, in Bearbeitung, Reklamation", "alle": "alle (ohne Archiv)", **gr.TICKET_STATUS,
                          "archiv": "Archiv"}, value=f["status"], label="Status").classes("m-feld").props(PROP)
         such = ui.input("Suche", value=f["text"]).classes("m-feld").props("dense outlined dark clearable debounce=300")
 
@@ -385,7 +408,7 @@ def _tickets(a) -> None:
                     continue
             elif t["archiviert"]:
                 continue
-            elif ff["status"] == "aktiv" and t["status"] not in ("offen", "in_bearbeitung"):
+            elif ff["status"] == "aktiv" and t["status"] not in gr.TICKET_AKTIV:
                 continue
             elif ff["status"] in gr.TICKET_STATUS and t["status"] != ff["status"]:
                 continue
@@ -406,13 +429,23 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
     def bauen():
         st, _geb, ra = _ort_felder(a, standort, raum, True)
         be = ui.textarea("Beschreibung (Sonderauftrag)").classes("m-feld").props("dense outlined dark autogrow")
+        texte = dict(zip(gf.STUFEN, gf.beschreibung(a.daten["e"])))
+        vorschlag = gf.stufe_vorschlag(a.daten["raeume"].get(raum), a.daten["rb"]["raumgruppen"])
         with ui.element("div").classes("m-zweispaltig"):
-            dr = ui.select(gr.DRINGLICHKEIT, value="mittel", label="Dringlichkeit").classes("m-feld").props(PROP)
+            dr = ui.select(gf.STUFEN, value=vorschlag, label="Stufe (Frist)").classes("m-feld").props(PROP)
             pr = ui.input("Auftragswert € (freiwillig)").classes("m-feld").props("dense outlined dark")
+        info = ui.label(texte[vorschlag]).classes("m-zweite").style("white-space:normal")
+        tm = ui.input("Wunschtermin (statt Frist, freiwillig)").classes("m-feld").props("dense outlined dark type=date")
+        tm.bind_visibility_from(dr, "value", lambda v: v == "niedrig")
+        dr.on_value_change(lambda e: info.set_text(texte.get(e.value, "")))
+        # 4.8: Sanitärraum → Hygiene-Notfall vorschlagen
+        ra.on_value_change(lambda e: dr.set_value(gf.stufe_vorschlag(a.daten["raeume"].get(e.value),
+                                                                    a.daten["rb"]["raumgruppen"])))
 
         async def los():
+            termin = _datum(tm.value) if dr.value == "niedrig" else None
             if await a.aendern_leicht(gr.ticket_anlegen, st.value, ra.value or "", be.value or "", dr.value,
-                                      pr.value or ""):
+                                      pr.value or "", None, termin):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             knopf("Ticket anlegen", los, "primaer", "add_task")
@@ -445,16 +478,17 @@ def ticket_detail(a, tid: str) -> None:
     def bauen():
         with ui.element("div").classes("m-paktionen").style("align-items:center"):
             ui.label(gr.TICKET_STATUS[t["status"]]).classes(f"m-pille {T_FARBE.get(t['status'], '')}")
-            ui.label(gr.DRINGLICHKEIT[t["dringlichkeit"]]).classes(f"m-pille {D_FARBE.get(t['dringlichkeit'], '')}")
+            ui.label(gf.STUFEN[t["dringlichkeit"]]).classes(f"m-pille {D_FARBE.get(t['dringlichkeit'], '')}")
         ui.label(t["beschreibung"]).classes("m-ptext").style("white-space:pre-wrap")
         ui.label(f"{gr.STANDORTE[t['standort']]} · {_raum_text(raum) if raum else 'ohne Raum'}").classes("m-zweite")
         ui.label(f"angelegt {_zeit(t['erstellt'])} von {t['von']}" + (f" · abgeschlossen {_zeit(t['erledigt'])}"
                                                                        if t["erledigt"] else "")).classes("m-zweite")
+        _fristen_block(a, t)
         ui.label("Status").classes("m-abschnitt")
         with ui.element("div").classes("m-paktionen"):
             for s, txt, ic in (("in_bearbeitung", "In Bearbeitung", "pending"), ("erledigt", "Erledigt", "check_circle"),
                                ("storniert", "Stornieren", "block"), ("offen", "Wieder offen", "undo")):
-                if s != t["status"]:
+                if s != t["status"] and not (s == "offen" and t["status"] == "reklamiert"):
                     async def setzen(s=s):
                         if await a.aendern_leicht(gr.ticket_status, tid, s):
                             ticket_detail(a, tid)
@@ -474,6 +508,61 @@ def ticket_detail(a, tid: str) -> None:
         _protokoll(a, t)
 
     a.panel(f"Ticket {tid}", bauen)
+
+
+def _fristen_block(a, t: dict) -> None:
+    """4.8: Fristen, Abnahme, Frist verlegen, zugehörige Reklamationen."""
+    tid = t["id"]
+    ui.label("Fristen").classes("m-abschnitt")
+    zeilen = [("Stufe", gf.STUFEN[t["dringlichkeit"]])]
+    if t.get("reaktion_bis"):
+        zeilen.append(("Reaktion bis", _zeit(t["reaktion_bis"]) + (f" · angenommen {_zeit(t['angenommen'])}"
+                                                                   if t.get("angenommen") else " · noch nicht angenommen")))
+    if t.get("frist_bis"):
+        ft, ueber = frist_text(t)
+        zeilen.append(("Erledigen bis", _zeit(t["frist_bis"]) + (" (Wunschtermin)" if t.get("termin") else "")
+                       + (" – überfällig" if ueber else "")
+                       + (" · Frist ab Einführung 4.8" if t.get("frist_ab_einfuehrung") else "")))
+    if t.get("abnahme"):
+        zeilen.append(("Abnahme", f"{gr.ABNAHME[t['abnahme']]} · {_zeit(t['abnahme_am'])} von {t['abnahme_von']}"
+                       + (f" – {t['abnahme_grund']}" if t.get("abnahme_grund") else "")))
+    for k, w in zeilen:
+        with ui.element("div").classes("m-raster").style("grid-template-columns:130px 1fr"):
+            ui.label(k).classes("m-zweite")
+            ui.label(w).style("white-space:normal")
+    for rid in t.get("reklamationen") or []:
+        r = next((r for r in a.daten["v"]["reklamationen"] if r["id"] == rid), None)
+        if r is not None:
+            knopf(f"{rid} · {gr.REK_STATUS[r['status']]} · bis {_zeit(r['frist_ablauf'])}",
+                  lambda rid=rid: reklamation_detail(a, rid), "leise", "report")
+    if t["status"] == "erledigt" and not t.get("abnahme"):
+        ui.label("Abnahme").classes("m-abschnitt")
+        grund = ui.input("Was muss nachgebessert werden? (nur bei Nachbesserung)").classes("m-feld").props(
+            "dense outlined dark")
+        with ui.element("div").classes("m-paktionen"):
+            async def abnehmen(ok: bool):
+                if await a.aendern_leicht(gr.ticket_abnahme, tid, ok, grund.value or ""):
+                    ticket_detail(a, tid)
+            knopf("In Ordnung", lambda: abnehmen(True), "primaer", "verified")
+            knopf("Nachbesserung", lambda: abnehmen(False), "leise", "report")
+    if t["status"] in gr.TICKET_AKTIV:
+        with ui.expansion("Frist verlegen (z. B. Termin mit der Firma vereinbart)").classes("m-zweite"):
+            with ui.element("div").classes("m-paktionen").style("flex-wrap:wrap"):
+                tg = ui.input("Tag", value=(gr._zeit(t.get("frist_bis", "")) or datetime.now()).date().isoformat()) \
+                    .props("dense outlined dark type=date").style("width:160px")
+                uz = ui.input("Uhrzeit", value="18:00").props("dense outlined dark").style("width:100px")
+                gd = ui.input("Grund").classes("m-feld").props("dense outlined dark")
+
+            async def verlegen():
+                try:
+                    h, m = (int(x) for x in (uz.value or "18:00").split(":")[:2])
+                    bis = datetime.combine(date.fromisoformat(tg.value), time(h, m))
+                except (TypeError, ValueError):
+                    a.toast("Bitte Tag und Uhrzeit (z. B. 14:00) angeben.", fehler=True)
+                    return
+                if await a.aendern_leicht(gr.ticket_frist_setzen, tid, bis, gd.value or ""):
+                    ticket_detail(a, tid)
+            knopf("Frist verlegen", verlegen, "leise", "event")
 
 
 # ---- Reklamationen --------------------------------------------------------------------------------------------------
@@ -567,7 +656,13 @@ def reklamation_detail(a, rid: str) -> None:
             ui.label(gr.REK_ART[r["art"]]).classes("m-pille")
         ui.label(r["beschreibung"]).classes("m-ptext").style("white-space:pre-wrap")
         ui.label(f"{gr.STANDORTE[r['standort']]} · {_raum_text(raum)}").classes("m-zweite")
-        zeilen = [("angelegt", f"{_zeit(r['erstellt'])} von {r['von']}"), ("Frist", f"{r['frist']} h bis {_zeit(r['frist_ablauf'])}")]
+        frist = f"{r['frist']} h" if isinstance(r["frist"], int) else str(r["frist"])
+        zeilen = [("angelegt", f"{_zeit(r['erstellt'])} von {r['von']}"), ("Frist", f"{frist} bis {_zeit(r['frist_ablauf'])}")]
+        if r.get("quelle"):                                                                  # 4.8
+            zeilen.append(("Entstanden", gr.REK_QUELLE.get(r["quelle"], r["quelle"])
+                           + (f" · Stufe {gf.STUFEN.get(r.get('stufe'), '')}" if r.get("stufe") else "")))
+        if r.get("abgelaufen_am"):
+            zeilen.append(("Abgelaufen", f"{_zeit(r['abgelaufen_am'])} – Prüfung durch Vorgesetzte (Malus ab 4.9)"))
         if r["nachfrist_ablauf"]:
             zeilen.append(("Verwarnung / Nachfrist", f"{_zeit(r['verwarnt_am'])} · bis {_zeit(r['nachfrist_ablauf'])}"))
         if r["malus_am"]:
@@ -737,6 +832,7 @@ def _einstellungen(a) -> None:
             "auftragnehmer_mail": am.value, "auftragnehmer_telefon": at.value})
     if darf_aendern:
         knopf("Speichern", speichern, "primaer", "save")
+    _fristen_einstellungen(a, darf_aendern)
     ui.label("Gebäude → Standort (Präfix des Gebäudenamens in der Kalkulationsmappe)").classes("m-abschnitt")
     for p, s in sorted(a.daten["rb"]["praefixe"].items()):
         ui.label(f"„{p}“ → {gr.STANDORTE.get(s, s)}").classes("m-zweite")
@@ -750,3 +846,56 @@ def _einstellungen(a) -> None:
             knopf("Zuordnen", dazu, "", "add")
         ui.label("Danach die Kalkulationsmappe erneut einlesen.").classes("m-zweite")
 
+
+
+def _fristen_einstellungen(a, darf_aendern: bool) -> None:
+    """4.8: Fristen je Stufe (Reaktion, Erledigung, Nachbesserung; „4 h“ oder „2 WT“) und die zwei Kalender."""
+    from . import feiertage_kern
+
+    fr, kal, land = gf.einstellungen(a.daten["e"])
+    ui.label("Fristen (SLA) – gelten für neue Tickets und Reklamationen").classes("m-abschnitt")
+    ui.label("„h“ = Stunden, „WT“ = Werktage – gezählt nur in der Zeit des Kalenders (außerhalb pausiert die Frist). "
+             "Übliche Richtwerte – was im Vertrag mit der Reinigungsfirma steht, geht vor.").classes("m-zweite").style(
+        "white-space:normal")
+    felder: dict = {}
+    with ui.element("div").style("display:grid;grid-template-columns:150px repeat(3,110px) 150px;gap:6px 10px;"
+                                 "align-items:center"):
+        for t in ("Stufe", "Reaktion", "Erledigung", "Nachbesserung", "Kalender"):
+            ui.label(t).classes("m-zweite")
+        for stufe, x in fr.items():
+            ui.label(gf.STUFEN[stufe])
+            for art in gf.ARTEN:
+                felder[(stufe, art)] = ui.input(value=x[art]).props("dense outlined dark")
+            felder[(stufe, "kalender")] = ui.select(gf.KALENDER_TEXT, value=x["kalender"]).props(PROP)
+    kfeld: dict = {}
+    with ui.element("div").style("display:grid;grid-template-columns:150px 260px 90px 90px auto;gap:6px 10px;"
+                                 "align-items:center;margin-top:8px"):
+        for t in ("Kalender", "Tage", "von", "bis", ""):
+            ui.label(t).classes("m-zweite")
+        for name, k in kal.items():
+            ui.label(gf.KALENDER_TEXT[name])
+            kfeld[(name, "tage")] = ui.select(dict(enumerate(gf.WOCHENTAGE)), value=k["tage"], multiple=True) \
+                .props(PROP + " use-chips")
+            kfeld[(name, "von")] = ui.input(value=k["von"]).props("dense outlined dark")
+            kfeld[(name, "bis")] = ui.input(value=k["bis"]).props("dense outlined dark")
+            kfeld[(name, "feiertage")] = ui.switch("Feiertage frei", value=k["feiertage"]).props("dense color=primary")
+    bl = ui.select(feiertage_kern.LAENDER, value=land, label="Bundesland (Feiertage)").classes("m-feld").props(PROP) \
+        .style("max-width:260px")
+
+    async def speichern():
+        await a.aendern_leicht(gr.einstellungen_speichern, {
+            "fristen": {s: {**{art: felder[(s, art)].value for art in gf.ARTEN},
+                            "kalender": felder[(s, "kalender")].value} for s in gf.STUFEN},
+            "kalender": {n: {"tage": kfeld[(n, "tage")].value or [], "von": kfeld[(n, "von")].value,
+                             "bis": kfeld[(n, "bis")].value, "feiertage": bool(kfeld[(n, "feiertage")].value)}
+                         for n in gf.STANDARD_KALENDER},
+            "bundesland": bl.value})
+    if darf_aendern:
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Fristen speichern", speichern, "primaer", "save")
+
+            async def standard():
+                await a.aendern_leicht(gr.einstellungen_speichern, {"fristen": gf.STANDARD_FRISTEN,
+                                                                     "kalender": gf.STANDARD_KALENDER,
+                                                                     "bundesland": gf.STANDARD_LAND})
+            knopf("Vorschlag wiederherstellen", standard, "leise", "restart_alt")
