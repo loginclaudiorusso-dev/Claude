@@ -101,17 +101,26 @@ def test_tickets_reklamationen_eskalation_abrechnung(ordner):
     assert rs["R-0002"]["abzug"] == "12.00" and rs["R-0003"]["abzug"] == "120.50"      # 2 × 6,00 €; Ticketpreis
     einst = gr.einstellungen()
     assert einst["malus_malus"] == "10"
-    # Eskalation: nach 24 h verwarnt (0 %), nach weiteren 24 h Nachfrist Malus 10 % (je Reinigung: 0,60 €)
+    # 4.9: Frist abgelaufen → „abgelaufen“ + Malus-Vorschlag (kein Malus ohne Freigabe durch Vorgesetzte)
     n = gr.eskalieren(J + timedelta(hours=23))
-    assert {k: n[k] for k in ("verwarnt", "malus", "archiviert")} == {"verwarnt": 0, "malus": 0, "archiviert": 0}
-    assert gr.eskalieren(J + timedelta(hours=25))["verwarnt"] == 2
-    assert gr.eskalieren(J + timedelta(hours=26))["verwarnt"] == 0                        # idempotent
+    assert {k: n[k] for k in ("verwarnt", "malus", "archiviert", "vorschlaege")} == \
+        {"verwarnt": 0, "malus": 0, "archiviert": 0, "vorschlaege": 0}
+    n = gr.eskalieren(J + timedelta(hours=25))
+    assert n["abgelaufen"] == 2 and n["vorschlaege"] == 2 and n["malus"] == 0
+    assert gr.eskalieren(J + timedelta(hours=26))["vorschlaege"] == 0                     # idempotent
     n = gr.eskalieren(J + timedelta(hours=50))
-    assert n["malus"] == 2 and n["verwarnt"] == 1
+    assert n["vorschlaege"] == 1 and n["malus"] == 0
+    from modern import gr_malus
+
+    ms = {m["reklamation"]: m for m in gr.vorgaenge()["malus"]}
+    assert ms["R-0001"]["status"] == "zu_pruefen" and ms["R-0001"]["betrag"] == "0.60"    # QUAL: 10 % je Reinigung
+    assert ms["R-0001"]["berechnung"]["kosten_pro_reinigung"] == "6.00"
+    gr_malus.pruefen(ms["R-0001"]["id"], True, jetzt=J + timedelta(hours=51))
+    gr_malus.pruefen(ms["R-0003"]["id"], True, jetzt=J + timedelta(hours=51))
     rs = {r["id"]: r for r in gr.vorgaenge()["reklamationen"]}
     assert rs["R-0001"]["status"] == "malus" and rs["R-0001"]["malus_betrag"] == "0.60"
-    assert rs["R-0001"]["snapshot"]["kosten_pro_reinigung"] == "6.00"
     gr.reklamation_abschliessen("R-0002", "erfuellt", J + timedelta(hours=51))          # Abzug entfällt
+    assert {m["reklamation"]: m for m in gr.vorgaenge()["malus"]}["R-0002"]["status"] == "verworfen"
     with pytest.raises(ValueError):
         gr.reklamation_abschliessen("R-0002", "storniert")
     k = gr.kennzahlen(["GS"], J + timedelta(hours=51))

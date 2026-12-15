@@ -398,17 +398,19 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Überblick", [p("Start", "a_tacho", S("gebaeudereinigung", "start"),
                                    "Offene Tickets, Reklamationen und nächste Fristen")]),
             Gruppe("Aufträge", [p("Tickets", "a_offen", S("gebaeudereinigung", "tickets"),
-                                  "Sonderaufträge an die Reinigungsfirma"),
+                                  "Sonderaufträge an die Reinigungsfirma – mit Frist je Stufe"),
                                 p("Reklama­tionen", "a_mangel", S("gebaeudereinigung", "reklamationen"),
-                                  "Mängel und nicht erbrachte Leistungen – Frist, Verwarnung, Malus")]),
+                                  "Mängel und nicht erbrachte Leistungen – Frist, Nachbesserung"),
+                                p("Malus", "a_warnung", S("gebaeudereinigung", "malus"),           # 4.9
+                                  "Malus-Vorschläge prüfen und freigeben (Vorgesetzte), Katalog")]),
             Gruppe("Objekt", [p("Raumbuch", "a_gebaeude", S("gebaeudereinigung", "raumbuch"),
                                 "Alle Räume aus der Kalkulationsmappe mit Turnus, Fläche und Kosten"),
                               p("Kosten­ermittlung", "a_lineal", S("gebaeudereinigung", "kosten"),
-                                "Wie die Turnus-Kosten entstehen: Fläche ÷ LKZ × Tage × Stundensatz, je Gebäude/Raumgruppe"),
-                              p("Abrechnung", "a_export", S("gebaeudereinigung", "abrechnung"),
-                                "Monatsabrechnung je Standort: Turnus, Tickets, Abzüge, Malus")]),
-            Gruppe("Neu", [p("Neues Ticket", "a_neu", A("gr_ticket_neu"), "Sonderauftrag anlegen"),
-                           p("Neue Reklamation", "a_dringend", A("gr_reklamation_neu"), "Reklamation mit Frist anlegen")]),
+                                "Wie die Turnus-Kosten entstehen: Fläche ÷ LKZ × Tage × Stundensatz, je Gebäude/Raumgruppe")]),
+            Gruppe("Geld", [p("Abrechnung", "a_export", S("gebaeudereinigung", "abrechnung"),
+                              "Monatsabrechnung je Standort: Turnus, Tickets, Abzüge, freigegebener Malus"),
+                            p("Auswertung", "a_saeulen", S("gebaeudereinigung", "auswertung"),           # 4.9
+                              "Malus je Monat, Standort, Kategorie, Raumgruppe; Fristquote, Reaktionszeiten; Excel")]),
         ], symbol="p:reiter_gebaeudereinigung", bereich="operativ", modul="gebaeudereinigung"),
         # 1.90: „Steuerung“ (strategisch) – Prognose und Controlling; Belegung und Engpässe stehen im Reiter „Belegung“
         Reiter("auswertung", "Steuerung", [

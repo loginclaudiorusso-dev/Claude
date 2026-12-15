@@ -9,10 +9,14 @@ from nicegui import ui
 
 from . import gebaeudereinigung_kern as gr
 from . import gr_fristen as gf
+from . import gr_malus as gm
+from .rechte_kern import darf
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
 ANSICHTEN = {"start": "Start", "raumbuch": "Raumbuch", "tickets": "Tickets", "reklamationen": "Reklamationen",
-             "kosten": "Kostenermittlung", "abrechnung": "Abrechnung", "einstellungen": "Einstellungen"}
+             "malus": "Malus", "kosten": "Kostenermittlung", "abrechnung": "Abrechnung", "auswertung": "Auswertung",
+             "einstellungen": "Einstellungen"}
+M_FARBE = {"zu_pruefen": "warn", "freigegeben": "krit", "verworfen": ""}
 PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
 SEITE = 100
 T_FARBE = {"offen": "warn", "in_bearbeitung": "blau", "reklamiert": "krit", "erledigt": "ok", "storniert": ""}
@@ -83,10 +87,14 @@ def zeichnen(a) -> None:
                 a.gr_standort = e.value or ""
                 await a.laden(voll=False)
             st.on_value_change(stw)
-        if ansicht == "tickets":
+        if ansicht in ("tickets", "start"):
             knopf("Neues Ticket", lambda: ticket_neu(a), "primaer", "add")
-        elif ansicht == "reklamationen":
-            knopf("Neue Reklamation", lambda: reklamation_neu(a), "primaer", "report")
+        if ansicht in ("reklamationen", "start"):
+            knopf("Neue Reklamation", lambda: reklamation_neu(a), "primaer" if ansicht != "start" else "", "report")
+        if ansicht == "malus":                                                                   # 4.9
+            knopf("Malus vorschlagen", lambda: malus_neu(a), "primaer", "add")
+        if ansicht == "auswertung":
+            knopf("Als Excel", lambda: _auswertung_excel(a), "", "download")
         elif ansicht == "raumbuch" or (ansicht == "start" and not a.daten["rb"]["raeume"]):
             from .seite_daten import _hochladen
 
@@ -94,7 +102,8 @@ def zeichnen(a) -> None:
                        "primaer")
     with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
         {"start": _start, "raumbuch": _raumbuch, "tickets": _tickets, "reklamationen": _reklamationen,
-         "kosten": _kostenermittlung, "abrechnung": _abrechnung, "einstellungen": _einstellungen}.get(ansicht, _start)(a)
+         "kosten": _kostenermittlung, "abrechnung": _abrechnung, "einstellungen": _einstellungen,
+         "malus": _malus, "auswertung": _auswertung}.get(ansicht, _start)(a)
 
 
 async def _import(a, dateien) -> None:
@@ -116,9 +125,9 @@ def _start(a) -> None:
                 ("rek", k["rek_offen"], "Reklamationen offen", "warn" if k["rek_offen"] else "neutral"),
                 ("abgelaufen", k["rek_abgelaufen"] + k["rek_verwarnt"], "abgelaufen/verwarnt",
                  "krit" if k["rek_abgelaufen"] + k["rek_verwarnt"] else "neutral"),
-                ("malus", k["rek_malus"], "Malus", "krit" if k["rek_malus"] else "neutral")],
+                ("mzp", k["malus_zu_pruefen"], "Malus zu prüfen", "krit" if k["malus_zu_pruefen"] else "neutral")],
                bei_klick=lambda x: a.oeffnen("gebaeudereinigung", ansicht="tickets" if x in (
-                   "tickets", "kritisch", "tfrist", "reaktion", "abnahme") else "reklamationen"))
+                   "tickets", "kritisch", "tfrist", "reaktion", "abnahme") else "malus" if x == "mzp" else "reklamationen"))
     if not a.daten["rb"]["raeume"]:
         with ui.element("div").classes("m-plan-u"):
             ui.label("Noch kein Raumbuch").classes("m-name")
@@ -689,8 +698,15 @@ def reklamation_detail(a, rid: str) -> None:
                 async def zu(s: str):
                     if await a.aendern_leicht(gr.reklamation_abschliessen, rid, s):
                         reklamation_detail(a, rid)
-                knopf("Erfüllt (behoben/nachgeholt)", lambda: zu("erfuellt"), "primaer", "check_circle")
-                knopf("Stornieren", lambda: zu("storniert"), "leise", "block")
+                if r["status"] != "malus":
+                    knopf("Erfüllt (behoben/nachgeholt)", lambda: zu("erfuellt"), "primaer", "check_circle")
+                    knopf("Stornieren", lambda: zu("storniert"), "leise", "block")
+        ms = [m for m in a.daten["v"].get("malus", []) if m.get("reklamation") == rid]           # 4.9
+        for m in ms:
+            knopf(f"{m['id']} · Malus {gm.STATUS[m['status']]}" + (f" · {gr.eur(m['betrag'])}" if darf("gr_kosten") else ""),
+                  lambda m=m: malus_detail(a, m["id"]), "leise", "gavel")
+        if not any(m["status"] != "verworfen" for m in ms) and r["status"] in gr.REK_AKTIV:
+            knopf("Malus vorschlagen", lambda: malus_neu(a, r["standort"], r["raum"], rid), "leise", "gavel")
         _protokoll(a, r)
 
     a.panel(f"Reklamation {rid}", bauen)
@@ -797,7 +813,8 @@ def _abrechnung(a) -> None:
                 ui.label(_tag(x[datum])).classes("m-mono")
                 ui.label(f"{gr.STANDORTE[x['standort']]} · {x['beschreibung'][:90]}").classes("m-zweite")
                 ui.label(gr.eur(x[betrag])).classes("m-mono")
-            zz.on("click", lambda x=x: (ticket_detail if x["id"].startswith("T-") else reklamation_detail)(a, x["id"]))
+            zz.on("click", lambda x=x: (ticket_detail if x["id"].startswith("T-") else malus_detail
+                                        if x["id"].startswith("M-") else reklamation_detail)(a, x["id"]))
 
 
 # ---- Einstellungen --------------------------------------------------------------------------------------------------
@@ -807,16 +824,15 @@ def _einstellungen(a) -> None:
 
     e = a.daten["e"]
     darf_aendern = darf("gr_raumbuch")
-    ui.label("Gelten für alle Standorte. Stundensatz und Malus wirken auf neue Berechnungen; bereits ausgelöste "
-             "Verwarnungen und Malus behalten ihren festgehaltenen Wert.").classes("m-ptext")
+    ui.label("Gelten für alle Standorte. Stundensatz und Malus-Katalog wirken auf neue Berechnungen; bereits "
+             "vorgeschlagener oder freigegebener Malus behält seinen festgehaltenen Wert.").classes("m-ptext")
     with ui.element("div").style("display:grid;grid-template-columns:repeat(3,minmax(180px,260px));gap:10px"):
         svs = ui.input("Stundenverrechnungssatz €/h", value=e["svs"].replace(".", ",")).classes("m-feld").props(
             "dense outlined dark")
-        mv = ui.input("Malus bei Verwarnung %", value=e["malus_verwarnung"]).classes("m-feld").props("dense outlined dark")
-        mm = ui.input("Malus %", value=e["malus_malus"]).classes("m-feld").props("dense outlined dark")
-        kb = ui.select(gr.KOSTEN_BASIS, value=e["kosten_basis"], label="Malus-Basis").classes("m-feld").props(PROP)
-        sf = ui.select({24: "24 Stunden", 48: "48 Stunden"}, value=int(e["standard_frist"]), label="Standard-Frist") \
+        kb = ui.select(gr.KOSTEN_BASIS, value=e["kosten_basis"], label="Malus-Basis (bei % der Raumkosten)") \
             .classes("m-feld").props(PROP)
+        sf = ui.select({24: "24 Stunden", 48: "48 Stunden"}, value=int(e["standard_frist"]),
+                       label="Frist für Reklamationen von Hand").classes("m-feld").props(PROP)
         nf = ui.number("Nachfrist nach Verwarnung (h)", value=int(e["nachfrist_stunden"]), min=1, max=720, step=1,
                        format="%d").classes("m-feld").props("dense outlined dark")
     ui.label("Reinigungsfirma").classes("m-abschnitt")
@@ -827,12 +843,13 @@ def _einstellungen(a) -> None:
 
     async def speichern():
         await a.aendern_leicht(gr.einstellungen_speichern, {
-            "svs": svs.value, "malus_verwarnung": mv.value, "malus_malus": mm.value, "kosten_basis": kb.value,
+            "svs": svs.value, "kosten_basis": kb.value,
             "standard_frist": sf.value, "nachfrist_stunden": int(nf.value or 24), "auftragnehmer": an.value,
             "auftragnehmer_mail": am.value, "auftragnehmer_telefon": at.value})
     if darf_aendern:
         knopf("Speichern", speichern, "primaer", "save")
     _fristen_einstellungen(a, darf_aendern)
+    _malus_einstellungen(a, darf_aendern)
     ui.label("Gebäude → Standort (Präfix des Gebäudenamens in der Kalkulationsmappe)").classes("m-abschnitt")
     for p, s in sorted(a.daten["rb"]["praefixe"].items()):
         ui.label(f"„{p}“ → {gr.STANDORTE.get(s, s)}").classes("m-zweite")
@@ -899,3 +916,243 @@ def _fristen_einstellungen(a, darf_aendern: bool) -> None:
                                                                      "kalender": gf.STANDARD_KALENDER,
                                                                      "bundesland": gf.STANDARD_LAND})
             knopf("Vorschlag wiederherstellen", standard, "leise", "restart_alt")
+
+
+# ---- 4.9: Malus ------------------------------------------------------------------------------------------------------
+
+def _malus(a) -> None:
+    sts = _sts(a)
+    kosten = darf("gr_kosten")
+    f = getattr(a, "gr_mfilter", "zu_pruefen")
+    stt = ui.select({"zu_pruefen": "zu prüfen", "freigegeben": "freigegeben", "verworfen": "verworfen", "alle": "alle"},
+                    value=f, label="Status").classes("m-feld").props(PROP).style("max-width:220px")
+
+    def neu(e):
+        a.gr_mfilter = e.value or "zu_pruefen"
+        liste.refresh()
+    stt.on_value_change(neu)
+    ui.label("Jeder Malus wird von Vorgesetzten geprüft: freigeben (Betrag ggf. anpassen – dann mit Begründung) oder "
+             "verwerfen. Erst ein freigegebener Malus zählt in der Abrechnung – im Monat der Freigabe."
+             ).classes("m-zweite").style("white-space:normal")
+
+    @ui.refreshable
+    def liste():
+        ff = getattr(a, "gr_mfilter", f)
+        ms = [m for m in a.daten["v"].get("malus", []) if m["standort"] in sts and (ff == "alle" or m["status"] == ff)]
+        if not ms:
+            leer("Keine Malus-Fälle." if ff != "zu_pruefen" else "Nichts zu prüfen.")
+        for m in sorted(ms, key=lambda m: m["vorgeschlagen_am"], reverse=True):
+            raum = a.daten["raeume"].get(m.get("raum"))
+            with ui.element("div").classes("m-mzeile m-klickbar").style("grid-template-columns:1fr auto") as z:
+                with ui.element("div"):
+                    ui.label(f"{m['id']} · {m['text']}").classes("m-name")
+                    ui.label(f"{gr.STANDORTE[m['standort']]} · {_raum_text(raum) if raum else 'ohne Raum'}"
+                             + (f" · {m['reklamation']}" if m.get("reklamation") else "")
+                             + f" · {gm.QUELLE.get(m['quelle'], m['quelle'])}").classes("m-zweite")
+                    ui.label(m["begruendung"][:140]).classes("m-zweite").style("white-space:normal")
+                with ui.element("div").style("text-align:right"):
+                    ui.label(gm.STATUS[m["status"]]).classes(f"m-pille {M_FARBE.get(m['status'], '')}")
+                    if kosten:
+                        ui.label(gr.eur(m["betrag"])).classes("m-mono")
+            z.on("click", lambda m=m: malus_detail(a, m["id"]))
+    liste()
+
+
+def malus_detail(a, mid: str) -> None:
+    m = next((m for m in a.daten["v"].get("malus", []) if m["id"] == mid), None)
+    if m is None:
+        return
+    kosten = darf("gr_kosten")
+    raum = a.daten["raeume"].get(m.get("raum"))
+
+    def bauen():
+        with ui.element("div").classes("m-paktionen").style("align-items:center"):
+            ui.label(gm.STATUS[m["status"]]).classes(f"m-pille {M_FARBE.get(m['status'], '')}")
+            ui.label(m.get("kategorie") or "").classes("m-pille")
+        ui.label(m["text"]).classes("m-name")
+        ui.label(m["begruendung"]).classes("m-ptext").style("white-space:pre-wrap")
+        zeilen = [("Ort", f"{gr.STANDORTE[m['standort']]} · {_raum_text(raum) if raum else 'ohne Raum'}"),
+                  ("Entstanden", f"{gm.QUELLE.get(m['quelle'], m['quelle'])} · {_zeit(m['vorgeschlagen_am'])} von "
+                                 f"{m['vorgeschlagen_von']}"),
+                  ("Leistungsmonat", m.get("leistungsmonat") or "–")]
+        if kosten:
+            b = m.get("berechnung") or {}
+            rechnung = (f"fester Betrag {gr.eur(b.get('wert'))}" if b.get("art") == "fix" else
+                        f"{b.get('flaeche')} m² ÷ {b.get('lkz')} m²/h × {b.get('svs')} €/h · Basis "
+                        f"{gr.KOSTEN_BASIS.get(b.get('kosten_basis'), b.get('kosten_basis', ''))} · {b.get('malus_prozent')} %"
+                        if b.get("kosten_basis") else b.get("hinweis", ""))
+            zeilen += [("Betrag", gr.eur(m["betrag"]) + (f" (vorgeschlagen {gr.eur(b['angepasst_von'])})"
+                                                          if b.get("angepasst_von") else "")), ("Berechnung", rechnung)]
+        if m.get("reklamation"):
+            zeilen.append(("Reklamation", m["reklamation"]))
+        if m["geprueft_am"]:
+            zeilen.append(("Geprüft", f"{gm.STATUS[m['status']]} · {_zeit(m['geprueft_am'])} von {m['geprueft_von']}"
+                           + (f" – {m['pruef_grund']}" if m.get("pruef_grund") else "")
+                           + (f" · Abrechnung {m['abrechnungsmonat']}" if m.get("abrechnungsmonat") else "")))
+        for k, w in zeilen:
+            with ui.element("div").classes("m-raster").style("grid-template-columns:140px 1fr"):
+                ui.label(k).classes("m-zweite")
+                ui.label(w).style("white-space:normal")
+        if m.get("reklamation"):
+            knopf(f"Reklamation {m['reklamation']} öffnen", lambda: reklamation_detail(a, m["reklamation"]), "leise",
+                  "report")
+        if m["status"] == "zu_pruefen" and kosten:
+            ui.label("Prüfen (Vorgesetzte)").classes("m-abschnitt")
+            with ui.element("div").classes("m-paktionen").style("flex-wrap:wrap"):
+                betrag = ui.input("Betrag €", value=m["betrag"].replace(".", ",")).props("dense outlined dark") \
+                    .style("width:140px")
+                grund = ui.input("Begründung (Pflicht bei Verwerfen oder geändertem Betrag)").classes("m-feld") \
+                    .props("dense outlined dark")
+
+            async def pruefen(frei: bool):
+                if await a.aendern_leicht(gm.pruefen, mid, frei, grund.value or "", betrag.value if frei else None):
+                    malus_detail(a, mid)
+            with ui.element("div").classes("m-paktionen"):
+                knopf("Freigeben", lambda: pruefen(True), "primaer", "gavel")
+                knopf("Verwerfen", lambda: pruefen(False), "leise", "block")
+        elif m["status"] == "zu_pruefen":
+            ui.label("Wird von Vorgesetzten geprüft.").classes("m-zweite")
+        if m["status"] == "freigegeben" and kosten:
+            with ui.expansion("Malus aufheben (nur im laufenden Abrechnungsmonat)").classes("m-zweite"):
+                gr2 = ui.input("Begründung").classes("m-feld").props("dense outlined dark")
+
+                async def aufheben():
+                    if await a.aendern_leicht(gm.aufheben, mid, gr2.value or ""):
+                        malus_detail(a, mid)
+                knopf("Aufheben", aufheben, "leise", "undo")
+
+    a.panel(f"Malus {mid}", bauen)
+
+
+def malus_neu(a, standort: str = "", raum: str = "", reklamation: str = "") -> None:
+    standort = _vorgabe_standort(a, standort)
+    kat = [k for k in gm.katalog(a.daten["e"]) if k.get("aktiv", True)]
+    kosten = darf("gr_kosten")
+
+    def bauen():
+        st, _geb, ra = _ort_felder(a, standort, raum, True)
+        opt = {k["code"]: f"{k['text']} ({k['kategorie']})" + (
+            f" – {gr.eur(k['wert'])}" if kosten and k["art"] == "fix" else f" – {k['wert']} % der Raumkosten"
+            if kosten else "") for k in kat}
+        code = ui.select(opt, value=kat[0]["code"] if kat else None, label="Katalog").classes("m-feld").props(PROP)
+        be = ui.textarea("Begründung (was, wann, wo)").classes("m-feld").props("dense outlined dark autogrow")
+        if reklamation:
+            ui.label(f"zu Reklamation {reklamation}").classes("m-zweite")
+        ui.label("Der Vorschlag wird von Vorgesetzten geprüft und erst dann in der Abrechnung berücksichtigt."
+                 ).classes("m-zweite").style("white-space:normal")
+
+        async def los():
+            if await a.aendern_leicht(gm.vorschlagen, st.value, ra.value or "", code.value, be.value or "",
+                                      reklamation):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Vorschlagen", los, "primaer", "gavel")
+            knopf("Abbrechen", a.panel_schliessen, "leise")
+
+    a.panel("Malus vorschlagen", bauen)
+
+
+def _auswertung(a) -> None:
+    if not darf("gr_kosten"):
+        leer("Die Auswertung sehen Vorgesetzte (Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“).")
+        return
+    heute = date.today()
+    von = getattr(a, "gr_aw_von", f"{heute.year}-01")
+    bis = getattr(a, "gr_aw_bis", f"{heute:%Y-%m}")
+    with ui.element("div").classes("m-paktionen").style("align-items:center"):
+        v_ = ui.input("von (JJJJ-MM)", value=von).props("dense outlined dark").style("width:140px")
+        b_ = ui.input("bis (JJJJ-MM)", value=bis).props("dense outlined dark").style("width:140px")
+
+        async def neu():
+            import re
+
+            if not all(re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", x or "") for x in (v_.value, b_.value)) \
+                    or v_.value > b_.value:
+                a.toast("Bitte Monate als JJJJ-MM angeben (von ≤ bis).", fehler=True)
+                return
+            a.gr_aw_von, a.gr_aw_bis = v_.value, b_.value
+            await a.laden(voll=False)
+        knopf("Anzeigen", neu, "", "refresh")
+    aw = gm.auswertung(von, bis, _sts(a), a.daten["v"], a.daten["rb"], a.daten["e"])
+    quote = (f"{aw['tickets_frist_ueberschritten']} von {aw['tickets']} "
+             f"({aw['tickets_frist_ueberschritten'] / aw['tickets']:.0%})" if aw["tickets"] else "–")
+    for k, w in (("Malus freigegeben", f"{aw['anzahl']} · {gr.eur(aw['summe'])}"),
+                 ("noch zu prüfen", f"{aw['zu_pruefen']} · {gr.eur(aw['zu_pruefen_betrag'])}"),
+                 ("verworfen", str(aw["verworfen"])), ("Tickets mit Frist überschritten", quote),
+                 ("Ø Reaktion", f"{aw['reaktion_h']} h (Kalenderzeit)" if aw["reaktion_h"] is not None else "–"),
+                 ("Ø Erledigung", f"{aw['erledigung_h']} h (Kalenderzeit)" if aw["erledigung_h"] is not None else "–")):
+        with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:260px 1fr"):
+            ui.label(k)
+            ui.label(w).classes("m-mono")
+    ui.label("Malus je Monat (freigegeben)").classes("m-abschnitt")
+    sp = "100px " + " ".join("120px" for _ in aw["standorte"])
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+        ui.label("Monat")
+        for s_ in aw["standorte"]:
+            ui.label(gr.STANDORTE[s_])
+    for mo in aw["monate"]:
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+            ui.label(mo).classes("m-mono")
+            for s_ in aw["standorte"]:
+                ui.label(gr.eur(aw["je_monat"][f"{mo}|{s_}"])).classes("m-mono")
+    with ui.element("div").classes("m-zweispaltig").style("align-items:start;gap:24px"):
+        for titel, daten in (("Je Kategorie", aw["je_kategorie"]), ("Je Raumgruppe", aw["je_raumgruppe"])):
+            with ui.element("div"):
+                ui.label(titel).classes("m-abschnitt")
+                if not daten:
+                    leer("–")
+                for k, (n, s_) in daten.items():
+                    with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:1fr 50px 110px"):
+                        ui.label(k)
+                        ui.label(str(n)).classes("m-mono")
+                        ui.label(gr.eur(s_)).classes("m-mono")
+
+
+async def _auswertung_excel(a) -> None:
+    from nicegui import run
+
+    from . import seiten
+
+    von = getattr(a, "gr_aw_von", f"{date.today().year}-01")
+    bis = getattr(a, "gr_aw_bis", f"{date.today():%Y-%m}")
+    try:
+        text, pfad = await run.io_bound(gm.excel_speichern, von, bis, _sts(a))
+    except Exception as exc:                            # noqa: BLE001
+        from .export_ziel import meldung
+
+        a.toast(meldung(exc) if isinstance(exc, PermissionError) else f"Nicht gespeichert: {exc}", fehler=True)
+        return
+    a.toast(text if seiten._datei_oeffnen(str(pfad)) else f"{text} – {pfad}", rueck=False)
+
+
+def _malus_einstellungen(a, darf_aendern: bool) -> None:
+    """4.9: Malus-Katalog, Vier-Augen-Prinzip, Verwarnstufe."""
+    e = a.daten["e"]
+    ui.label("Malus-Katalog").classes("m-abschnitt")
+    ui.label("Richtwerte – was im Vertrag mit der Reinigungsfirma steht, geht vor. Prozent = Anteil der Raumkosten "
+             "(Basis oben). Änderungen gelten für neue Vorschläge.").classes("m-zweite").style("white-space:normal")
+    zeilen = []
+    sp = "90px minmax(200px,1fr) 130px 170px 100px 70px"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+        for t in ("Code", "Text", "Kategorie", "Art", "Wert", "aktiv"):
+            ui.label(t)
+    for k in gm.katalog(e) + [{"code": "", "text": "", "kategorie": "", "art": "fix", "wert": "", "aktiv": True}]:
+        with ui.element("div").style(f"display:grid;grid-template-columns:{sp};gap:6px;margin:3px 0"):
+            zeilen.append({"code": ui.input(value=k["code"]).props("dense outlined dark"),
+                           "text": ui.input(value=k["text"]).props("dense outlined dark"),
+                           "kategorie": ui.input(value=k["kategorie"]).props("dense outlined dark"),
+                           "art": ui.select(gm.ARTEN, value=k["art"]).props(PROP),
+                           "wert": ui.input(value=str(k["wert"]).replace(".", ",")).props("dense outlined dark"),
+                           "aktiv": ui.checkbox(value=k.get("aktiv", True))})
+    va = ui.switch("Vier-Augen-Prinzip: eigenen Vorschlag nicht selbst freigeben", value=bool(e.get("malus_vier_augen"))
+                   ).props("dense color=primary")
+    vs = ui.switch("Von Hand angelegte Reklamationen: erst verwarnen (Nachfrist), dann Malus-Vorschlag",
+                   value=bool(e.get("verwarnstufe"))).props("dense color=primary")
+
+    async def speichern():
+        await a.aendern_leicht(gr.einstellungen_speichern, {
+            "malus_katalog": [{k: (z[k].value if k != "wert" else str(z[k].value or "").replace(",", "."))
+                               for k in z} for z in zeilen],
+            "malus_vier_augen": bool(va.value), "verwarnstufe": bool(vs.value)})
+    if darf_aendern:
+        knopf("Katalog speichern", speichern, "primaer", "save")

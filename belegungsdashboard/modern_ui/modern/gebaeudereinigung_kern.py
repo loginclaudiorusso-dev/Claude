@@ -51,7 +51,8 @@ SYSTEM = "System"
 KOSTEN_BASIS = {"pro_reinigung": "je Reinigung", "monatlich": "monatlich", "jaehrlich": "jährlich"}
 STANDARD = {"svs": "30.00", "malus_verwarnung": "0", "malus_malus": "10", "kosten_basis": "pro_reinigung",
             "standard_frist": 24, "nachfrist_stunden": 24, "auftragnehmer": "", "auftragnehmer_mail": "",
-            "auftragnehmer_telefon": "", "kontakte": {}}
+            "auftragnehmer_telefon": "", "kontakte": {},
+            "verwarnstufe": False, "malus_vier_augen": False}                  # 4.9
 
 # Spalten (1-basiert) der Kalkulationsmappe
 COL = {"hh": 2, "gebaeude": 3, "abschnitt": 4, "etage": 5, "raum_nr": 6, "bezeichnung": 7, "rg": 8, "nur_muell": 9,
@@ -170,7 +171,8 @@ def raumbuch() -> dict:
 def vorgaenge() -> dict:
     d = _lesen(VORGAENGE, {}) or {}
     return {"tickets": d.get("tickets") or [], "reklamationen": d.get("reklamationen") or [],
-            "zaehler": d.get("zaehler") or {"T": 0, "R": 0}}
+            "malus": d.get("malus") or [],                                    # 4.9
+            "zaehler": {"T": 0, "R": 0, "M": 0, **(d.get("zaehler") or {})}}
 
 
 def einstellungen() -> dict:
@@ -690,14 +692,20 @@ def reklamation_abschliessen(rid: str, status: str, jetzt: datetime | None = Non
     r = _finden(v["reklamationen"], rid)
     if r["status"] not in REK_AKTIV:
         raise ValueError(f"{rid} ist schon abgeschlossen.")
+    if r["status"] == "malus" and any(m.get("reklamation") == rid and m["status"] == "freigegeben" for m in v["malus"]):
+        raise ValueError(f"Zu {rid} ist ein Malus freigegeben – zum Zurücknehmen „Malus aufheben“ (Vorgesetzte).")
     r.update(status=status, erledigt_am=_iso(jetzt or datetime.now()), erledigt_von=_wer())
+    for m in v["malus"]:                                 # 4.9: offener Malus-Vorschlag entfällt mit
+        if m.get("reklamation") == rid and m["status"] == "zu_pruefen":
+            m.update(status="verworfen", geprueft_von=_wer(), geprueft_am=_iso(jetzt or datetime.now()),
+                     pruef_grund=f"Reklamation {REK_STATUS[status]}")
     _schreiben(VORGAENGE, v)
     return f"{rid}: {REK_STATUS[status]}"
 
 
 def _eskalieren_daten(v: dict, rb: dict, einst: dict, jetzt: datetime) -> dict:
-    raeume = {r["id"]: r for r in rb["raeume"]}
-    n = {"verwarnt": 0, "malus": 0, "archiviert": 0, "fristen": 0, "reklamiert": 0, "abgelaufen": 0}
+    n = {"verwarnt": 0, "malus": 0, "archiviert": 0, "fristen": 0, "reklamiert": 0, "abgelaufen": 0, "vorschlaege": 0,
+         "migriert": 0}
     # 4.8: Tickets ohne Frist (vor 4.8 angelegt) bekommen sie ab jetzt – nicht rückwirkend
     for t in v["tickets"]:
         if t["status"] in TICKET_AKTIV and not t.get("frist_bis"):
@@ -715,7 +723,6 @@ def _eskalieren_daten(v: dict, rb: dict, einst: dict, jetzt: datetime) -> dict:
                               einst, jetzt, SYSTEM)
             n["reklamiert"] += 1
     for r in v["reklamationen"]:
-        raum = raeume.get(r["raum"], {})
         if r.get("quelle"):
             # 4.8: automatische Reklamationen – Nachfrist abgelaufen → „abgelaufen“ (Malus nur nach Prüfung, 4.9)
             if r["status"] == "offen" and (f := _zeit(r["frist_ablauf"])) and f < jetzt:
@@ -724,15 +731,26 @@ def _eskalieren_daten(v: dict, rb: dict, einst: dict, jetzt: datetime) -> dict:
                                          "text": "Nachbesserungsfrist abgelaufen – Prüfung durch Vorgesetzte"})
                 n["abgelaufen"] += 1
             continue
+        # 4.9: von Hand angelegt – Frist abgelaufen → (optional verwarnt mit Nachfrist →) „abgelaufen“ + Malus-Vorschlag
         if r["status"] == "offen" and (f := _zeit(r["frist_ablauf"])) and f <= jetzt:
-            sn = snapshot(raum, einst, einst["malus_verwarnung"])
-            r.update(status="verwarnt", verwarnt_am=_iso(jetzt), snapshot=sn, malus_betrag=sn["malus_betrag"],
-                     nachfrist_ablauf=_iso(jetzt + timedelta(hours=int(einst["nachfrist_stunden"]))))
-            n["verwarnt"] += 1
+            if einst.get("verwarnstufe"):
+                r.update(status="verwarnt", verwarnt_am=_iso(jetzt),
+                         nachfrist_ablauf=_iso(jetzt + timedelta(hours=int(einst["nachfrist_stunden"]))))
+                n["verwarnt"] += 1
+            else:
+                r.update(status="abgelaufen", abgelaufen_am=_iso(jetzt))
+                n["abgelaufen"] += 1
         if r["status"] == "verwarnt" and (f := _zeit(r["nachfrist_ablauf"])) and f <= jetzt:
-            sn = snapshot(raum, einst, einst["malus_malus"])
-            r.update(status="malus", malus_am=_iso(jetzt), snapshot=sn, malus_betrag=sn["malus_betrag"])
-            n["malus"] += 1
+            r.update(status="abgelaufen", abgelaufen_am=_iso(jetzt))
+            n["abgelaufen"] += 1
+    # 4.9: jede abgelaufene Reklamation bekommt (einmal) einen Malus-Vorschlag – Freigabe nur durch Vorgesetzte
+    from . import gr_malus
+
+    n["migriert"] = gr_malus.migrieren(v, jetzt)
+    n["vorschlaege"] = 0
+    for r in v["reklamationen"]:
+        if r["status"] == "abgelaufen" and gr_malus.zu_reklamation(v, r, einst, rb, jetzt) is not None:
+            n["vorschlaege"] += 1
     grenze = jetzt - timedelta(days=ARCHIV_TAGE)
     for t in v["tickets"]:
         if t["status"] in ("erledigt", "storniert") and not t["archiviert"] and (e := _zeit(t["erledigt"])) and e <= grenze \
@@ -777,8 +795,9 @@ def abrechnung(jahr: int, monat: int, standorte=None, rb=None, v=None, einst=Non
     abzuege = [r for r in v["reklamationen"] if r["standort"] in sts and r["art"] != "mangel" and r.get("abzug")
                and r["status"] not in ("erfuellt", "storniert") and im_monat(r["leistungsdatum"])
                and (r["art"] != "ticket" or tk.get(r["ticket"], {}).get("status") == "erledigt")]
-    malus = [r for r in v["reklamationen"] if r["standort"] in sts and r["status"] == "malus" and r.get("malus_betrag")
-             and im_monat(r["malus_am"])]
+    from . import gr_malus                             # 4.9: freigegebener Malus im Monat der Freigabe
+
+    malus = gr_malus.fuer_abrechnung(v, f"{jahr}-{monat:02d}", sts)
     turnus = {z["standort"]: z["monat"] for z in kosten_uebersicht(sts, rb, einst)["zeilen"]}
     zeilen = []
     for st in sts:
@@ -813,6 +832,8 @@ def kennzahlen(standorte=None, jetzt: datetime | None = None, v=None) -> dict:
                               and (f := _zeit(t.get("frist_bis", ""))) and jetzt < f <= bald),
             "abnahme_offen": sum(1 for t in ts if t["status"] == "erledigt" and not t.get("abnahme")),
             "rek_abgelaufen": sum(1 for r in rs if r["status"] == "abgelaufen"),
+            "malus_zu_pruefen": sum(1 for m in v.get("malus", []) if m["status"] == "zu_pruefen"
+                                    and m["standort"] in sts),                                         # 4.9
             "rek_offen": sum(1 for r in rs if r["status"] == "offen"),
             "rek_verwarnt": sum(1 for r in rs if r["status"] == "verwarnt"),
             "rek_malus": sum(1 for r in rs if r["status"] == "malus"),
@@ -843,6 +864,13 @@ def einstellungen_speichern(werte: dict) -> str:
             e[k] = " ".join(str(werte[k] or "").split())
     if "kontakte" in werte:
         e["kontakte"] = werte["kontakte"]
+    if "malus_katalog" in werte:                                                # 4.9
+        from . import gr_malus
+
+        e["malus_katalog"] = gr_malus.katalog_norm(werte["malus_katalog"])
+    for k in ("verwarnstufe", "malus_vier_augen"):
+        if k in werte:
+            e[k] = bool(werte[k])
     if "fristen" in werte or "kalender" in werte or "bundesland" in werte:     # 4.8
         from . import feiertage_kern
         from . import gr_fristen as gf

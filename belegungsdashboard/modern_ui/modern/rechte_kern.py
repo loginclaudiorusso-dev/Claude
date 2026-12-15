@@ -84,7 +84,7 @@ MODUL_RECHT = {
     "gleiche_person_ui": "zuteilen", "rios_abgleich_kern": "zuteilen", "dz_einzeln_kern": "zuteilen", "cockpit_kern": "zuteilen",
     "anreisen_kern": "anreisen", "anreise_checkliste": "anreisen", "serien_kern": "anreisen", "absage_kern": "anreisen", "abreise_kern": "anreisen", "seite_assistenz": "anreisen",
     "kontingent_kern": "blocken",
-    "gebaeudereinigung_kern": "gr_bearbeiten",
+    "gebaeudereinigung_kern": "gr_bearbeiten", "gr_malus": "gr_bearbeiten",
     "haus_kern": "haus", "haus_ui": "haus", "schluessel_kern": "haus", "kurs_abwesenheit": "haus",
     "mieter_kern": "mieter", "mieter_checkliste": "mieter", "kuendigung_kern": "mieter", "mieter_akte": "mieter_akte",
     "teilnehmer_akte": "teilnehmer_akte",

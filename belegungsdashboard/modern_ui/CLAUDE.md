@@ -49,6 +49,25 @@ Anlegen „Hygiene-Notfall“ vor.
 - Ticket offen/in Bearbeitung und `frist_bis` überschritten → Reklamation `quelle="frist"`, Ticket „Reklamation“.
 - Erledigtes Ticket → Abnahme: „in Ordnung“ oder „Nachbesserung“ (Grund Pflicht) → Reklamation `quelle="abnahme"`.
 - Nachbesserungsfrist nach Stufe; rechtzeitig erledigt/abgenommen → Reklamation „erfüllt“; abgelaufen →
-  „abgelaufen“ (kein Malus ohne Prüfung durch Vorgesetzte – Malus-Freigabe folgt in 4.9).
-- Von Hand angelegte Reklamationen laufen bis 4.9 wie bisher (24/48 h → verwarnt → Malus).
+  „abgelaufen“ + Malus-Vorschlag.
+- Von Hand angelegte Reklamationen: Frist 24/48 h abgelaufen → „abgelaufen“ + Malus-Vorschlag (Einstellung
+  `verwarnstufe`: vorher „verwarnt“ mit Nachfrist).
 - Frist verlegen (`ticket_frist_setzen`, Grund Pflicht) braucht das Recht „Gebäudereinigung: Kosten“.
+
+### Malus (ab 4.9, `modern/gr_malus.py`)
+
+- **Jeder Malus wird von Vorgesetzten geprüft:** Status `zu_pruefen` → `freigegeben` (Betrag änderbar, dann
+  Begründung Pflicht) oder `verworfen` (Begründung Pflicht). `aufheben` nur im laufenden Abrechnungsmonat.
+- Entsteht automatisch (einmal je abgelaufener Reklamation, Katalog-Code nach `standard_code`) oder von Hand
+  („Malus vorschlagen“: Katalog + Begründung Pflicht, auch zu einer Reklamation).
+- Katalog (`malus_katalog` in `gr_einstellungen.json`): Code, Text, Kategorie, `fix` (€) oder `prozent`
+  (der Raumkosten, Basis `kosten_basis`). Standard: FRIST 10 %, HYG 50 €, SAN 25 €, QUAL 10 %, UNT 10 %, MAT 10 € –
+  Richtwerte, der Vertrag geht vor.
+- `malus_vier_augen`: Wer vorschlägt, gibt nicht selbst frei.
+- Abrechnung: freigegebener Malus zählt im **Monat der Freigabe** (`abrechnungsmonat`). Alte Reklamationen mit
+  Status „malus“ werden beim ersten `eskalieren` als freigegebener Malus übernommen (`quelle="migriert"`, Monat wie
+  bisher) – frühere Monate bleiben gleich.
+- Rechte: Vorschlagen = „Gebäudereinigung: Tickets und Reklamationen“, Prüfen/Aufheben/Auswertung =
+  „Gebäudereinigung: Kosten, Abrechnung, Malus“, Katalog = „Raumbuch, Turnus und Einstellungen“ (Rollen folgen in 4.10).
+- Auswertung (Ansicht „Auswertung“, Excel): Malus je Monat/Standort/Kategorie/Raumgruppe, verworfen, zu prüfen,
+  Fristquote, Ø Reaktion/Erledigung in Kalenderstunden.
