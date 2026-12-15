@@ -925,8 +925,37 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
         k = allergie_karte(stand, heute)
         if k is not None:
             erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
+    for k in routinen_karten(stand, heute):                       # 4.7: wiederkehrende Erinnerungen
+        if k.id not in weg:
+            erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
     termin_zimmer_setzen(erg, stand)
     return erg
+
+
+def routinen_karten(stand: zp.Planstand | None, heute: date) -> list[Karte]:
+    """4.7: Fällige Routinen (z. B. FM-Liste montags) – mit „Erledigt“ und Knopf zur passenden Seite."""
+    from datetime import datetime, time
+
+    from . import routinen_kern as rk
+
+    jetzt = datetime.now() if heute == date.today() else datetime.combine(heute, time(23, 59))
+
+    def abreisen(tag: date) -> int:
+        from . import abreise_kern
+
+        von, bis = rk.abreise_tage(tag)
+        return len(abreise_kern.abreisen(stand, von, bis)) if stand is not None else -1
+    try:
+        fs = rk.faellige(jetzt, abreisen=abreisen)
+    except Exception:                          # noqa: BLE001 – Zusatz
+        logging.getLogger(__name__).exception("Routinen")
+        return []
+    return [Karte(f"routine:{f.routine.id}", "dringend" if f.ueberfaellig else "bald",
+                  f.routine.titel + (" (überfällig)" if f.ueberfaellig else ""),
+                  f"{f.text} · fällig seit {f.termin:%d.%m. %H:%M}".lstrip(" ·"),
+                  Aktion(f"routine:{f.routine.id}", "Erledigt"),
+                  Aktion(f"zeigen:{f.routine.ziel}", rk.ZIELE.get(f.routine.ziel, "Öffnen"), f.routine.ziel)
+                  if f.routine.ziel else None) for f in fs]
 
 
 def _gleich_liste(stand: zp.Planstand, heute: date) -> list:
@@ -1125,6 +1154,10 @@ def ausfuehren(schluessel: str, heute: date | None = None) -> str:
         return reinigung_erledigt(wert == "dringend", heute)
     if art == "termin":
         return termin_erledigt(wert)
+    if art == "routine":                                      # 4.7
+        from . import routinen_kern
+
+        return routinen_kern.erledigt(wert)
     raise ValueError(f"Unbekannte Aktion: {schluessel}")
 
 

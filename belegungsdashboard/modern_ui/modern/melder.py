@@ -73,6 +73,10 @@ def sammeln(heute: date | None = None) -> list[Meldung]:
         erg += _allergiker(heute)
     except Exception:                          # noqa: BLE001
         log.exception("Allergiker konnten nicht geprüft werden")
+    try:
+        erg += _routinen()                     # 4.7: wiederkehrende Erinnerungen (FM-Liste, Abreisen …)
+    except Exception:                          # noqa: BLE001
+        log.exception("Routinen konnten nicht geprüft werden")
     for m in erg:
         _als_neuigkeit(m)
     return erg
@@ -127,6 +131,15 @@ def _allergiker(heute: date) -> list[Meldung]:
               "bitte Haus 2, 1. OG einplanen") for f in neu[:4]]
     titel = "Allergiker reist an" if len(neu) == 1 else f"{len(neu)} Allergiker reisen an"
     return [Meldung(titel, "\n".join(zeilen), "anreisen")]
+
+
+def _routinen() -> list[Meldung]:
+    from datetime import datetime
+
+    from . import routinen_kern as rk
+
+    return [Meldung(f"Erinnerung: {f.routine.titel}", f.text or rk.plan_text(f.routine),
+                    f.routine.ziel.replace("/", ":") or "termine") for f in rk.zu_melden(datetime.now())]
 
 
 def _als_neuigkeit(m: Meldung) -> None:

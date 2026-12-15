@@ -97,6 +97,12 @@ EXTRA = [
     ("Notfallliste automatisch speichern", "schedule", ("panel", "zimmer", "uebersicht", "notfall_ablage"),
      ("brandmeldeliste", "brandmelde", "notfallliste speichern", "wöchentlich speichern", "automatisch speichern",
       "brandschutz"), "Zimmer & Haus → Zimmerübersicht → Mehr"),
+    ("Wiederkehrende Erinnerungen", "schedule", ("panel", "termine", "liste", "routinen"),
+     ("routine", "wiederkehrend", "fm-liste", "fm liste", "erinnerung jede woche", "jeden montag", "erinnern"),
+     "Kalender → Wiederkehrende Erinnerungen"),
+    ("Gebäudeplan prüfen (Zahl wie in RIOS?)", "fact_check", ("panel", "zimmer", "uebersicht", "gp_pruefen"),
+     ("auslastung", "rios zahl", "zahl stimmt nicht", "gebäudeplan prüfen", "personen im haus", "belegung zählen"),
+     "Zimmer & Haus → Zimmerübersicht → Mehr"),
     ("Aufgaben-Center", "task_alt", ("aktion", "aufgaben"), ("aufgaben", "to do", "offen"), "Taste A"),
     ("Optionen", "settings", ("aktion", "optionen"), ("optionen", "darstellung", "design", "farbe", "schrift"),
      "Datei → Konto → Optionen"),                       # 1.39: nicht mehr als eigener Eintrag unter Datei

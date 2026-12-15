@@ -675,6 +675,62 @@ async def notfall_drucken(a) -> None:
     seiten.html_drucken(a, nk.druck_html(zs, datetime.now(), ort), f"Notfallliste_{a.heute:%Y-%m-%d}")
 
 
+async def gp_pruefen_panel(a, rios: int | None = None, tag: date | None = None) -> None:
+    """4.7: Zahlen des übernommenen Gebäudeplans aufschlüsseln – Personen, Betten, Zimmer, nicht erkannte Zeilen."""
+    from . import gebaeudeplan_pruefung as gpp
+
+    tag = tag or a.heute
+    try:
+        b = await run.io_bound(gpp.bericht, tag, rios)
+    except Exception as exc:                     # noqa: BLE001
+        a.toast(f"Prüfung nicht möglich: {exc}", fehler=True)
+        return
+
+    def bauen():
+        if b.get("fehlt"):
+            leer("Noch kein Gebäudeplan übernommen.")
+            return
+        z = b["zaehlung"]
+        with ui.element("div").classes("m-paktionen").style("flex-wrap:wrap;align-items:center"):
+            feld = ui.number("Zahl in RIOS (Personen)", value=rios, min=0, step=1, format="%d").props(
+                "dense outlined dark").style("width:200px")
+            stichtag = ui.input("Stichtag", value=tag.isoformat()).props("dense outlined dark type=date").style(
+                "width:170px")
+
+            async def neu():
+                try:
+                    t = date.fromisoformat(stichtag.value)
+                except (TypeError, ValueError):
+                    t = a.heute
+                await gp_pruefen_panel(a, int(feld.value) if feld.value else None, t)
+            knopf("Vergleichen", neu, "primaer", "fact_check")
+        for satz in b["saetze"]:
+            ui.label(satz).classes("m-ptext").style("white-space:normal;margin:4px 0")
+        ui.label(f"Gebäudeplan am {z.tag:%d.%m.%Y}").classes("m-abschnitt")
+        for titel, wert in (("Personen (belegte Plätze)", z.personen), ("davon Mieter", z.mieter),
+                            ("Betten gesamt", z.betten), ("Betten belegt", z.betten_belegt), ("Zimmer gesamt", z.zimmer),
+                            ("Zimmer voll belegt („belegt“)", z.zimmer_voll),
+                            ("Zimmer teilweise belegt", z.zimmer_teilweise), ("Zimmer frei", z.zimmer_frei),
+                            ("Zimmer gesperrt", z.zimmer_gesperrt)):
+            with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:1fr 80px"):
+                ui.label(titel)
+                ui.label(str(wert)).classes("m-mono")
+        r = b.get("roh")
+        if r is not None and r.status:
+            ui.label("Status-Wörter im Plan (alle Einträge · am Stichtag)").classes("m-abschnitt")
+            for w, n in r.status.most_common():
+                with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:1fr 80px 80px"):
+                    ui.label(w)
+                    ui.label(str(n)).classes("m-mono")
+                    ui.label(str(r.status_am_tag.get(w, 0))).classes("m-mono")
+        ui.label(f"Quelle: {b['quelle']}" + (f" · übernommen {b['importiert'][:16].replace('T', ' ')}"
+                                             if b.get("importiert") else "")).classes("m-zweite")
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Schließen", a.panel_zu, "leise")
+
+    a.panel("Gebäudeplan prüfen", bauen)
+
+
 def notfall_ablage_panel(a) -> None:
     """4.5: Notfallliste (Brandmeldeliste) wöchentlich oder täglich automatisch in Ordner speichern – je PC."""
     from . import notfall_ablage as na
@@ -1151,6 +1207,8 @@ def _uebersicht(a) -> None:
                 ui.separator()
                 ui.menu_item("Notfallliste drucken – wer ist im Haus? (je Haus, zum Abhaken)", lambda: notfall_drucken(a))
                 ui.menu_item("Notfallliste automatisch speichern (wöchentlich, in Ordner) …", lambda: notfall_ablage_panel(a))
+                ui.separator()
+                ui.menu_item("Gebäudeplan prüfen – warum andere Zahl als in RIOS? …", lambda: gp_pruefen_panel(a))
         knopf("Notfallliste", lambda: notfall_drucken(a), "leise", "emergency",
               "Wer ist laut Plan jetzt im Haus? Je Haus und Etage, mit Abhak-Spalte für den Sammelplatz – zum Drucken")
     with a.inhalt:

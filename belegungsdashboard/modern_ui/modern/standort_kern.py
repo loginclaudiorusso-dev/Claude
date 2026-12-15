@@ -42,7 +42,9 @@ class Standort:
 
 STANDORTE: dict[str, Standort] = {
     "GS": Standort("GS", "Goslar", "BFW GS", r"^GS-([\d.]+)-([A-Z]?\d+)$", r"^GS-Haus-([\d.]+)$", "3.2-111"),
-    "BP": Standort("BP", "Bad Pyrmont", "BFW BP", r"^BP-([A-Z])\s+([0-9U][\d.]*)$", r"^([A-Z]) Gebäude$", "A 103"),
+    # 4.7: auch „BP-A 103a“, „BP-A 103 R“, „BP-AB 1.03“ und „Gebäude A“ – sonst fehlten diese Zimmer samt Belegung
+    "BP": Standort("BP", "Bad Pyrmont", "BFW BP", r"^BP-([A-Z]{1,2})\s*([0-9U][\w.]*(?:\s+\S.*)?)$",
+                   r"^(?=.*Geb[äa]ude)(?:Geb[äa]ude\s+)?([A-Z]{1,2})(?:\s*-?\s*Geb[äa]ude)?$", "A 103"),
     "WE": Standort("WE", "Weser-Ems", "BFW WE", r"^WE-([A-Z])\s+(\d\S*(?:\s+\S.*)?)$", r"^Internat ([A-Z])$", "A 202 R"),
 }
 STANDARD = "GS"
@@ -133,7 +135,27 @@ def installieren() -> None:
 
     for mod in (konfig, speicher, datensicherung, erinnerung):
         mod.datenordner = datenordner
+    _zeilen_vereinheitlichen()
     _zustand["installiert"] = True
+
+
+def _zeilen_vereinheitlichen() -> None:
+    """4.7: Vor dem Lesen des Gebäudeplans die Zeiträume vereinheitlichen (Gedankenstrich, „bis“, zweistellige Jahre,
+    Status in derselben Zeile) – für alle Standorte, nur im Arbeitsspeicher."""
+    from belegung import gebaeudeplan
+
+    if getattr(gebaeudeplan.parse_zeilen, "_vereinheitlicht", False):
+        return
+    orig = gebaeudeplan.parse_zeilen
+
+    def parse_zeilen(zeilen, datei: str = "", stand=None):
+        from .gebaeudeplan_pruefung import normalisieren
+
+        return orig(normalisieren(list(zeilen)), datei, stand)
+
+    parse_zeilen._vereinheitlicht = True
+    parse_zeilen.__wrapped__ = orig
+    gebaeudeplan.parse_zeilen = parse_zeilen
 
 
 def waehlen(kurz: str, merken_: bool = True) -> Standort:

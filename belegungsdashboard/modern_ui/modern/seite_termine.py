@@ -104,6 +104,8 @@ def zeichnen(a) -> None:
         knopf("Neuer Termin", lambda: termin_panel(a, None, a.heute), "primaer", "add")
         knopf("Feiertage & Schließzeiten", lambda: _feiertage(a), "", "event_busy",
               "Bundesland für die Feiertage und eigene Schließzeiten (z. B. Weihnachtsschließung)")
+        knopf("Wiederkehrende Erinnerungen", lambda: routinen_panel(a), "", "schedule",      # 4.7
+              "Feste Erinnerungen, z. B. FM-Liste jeden Montag, Abreisen morgen vorbereiten")
     (_liste if ansicht == "liste" else _monat)(a)
 
 
@@ -310,3 +312,76 @@ def termin_panel(a, t, tag: date) -> None:
             knopf("Abbrechen", a.panel_zu, "leise")
 
     a.panel("Termin bearbeiten" if t else "Neuer Termin", bauen)
+
+
+# ---- 4.7: wiederkehrende Erinnerungen ---------------------------------------------------------------------------------
+
+def routinen_panel(a) -> None:
+    from datetime import datetime
+
+    from . import routinen_kern as rk
+
+    rs = rk.alle()
+    jetzt = datetime.now()
+
+    def bauen():
+        ui.label("Feste Erinnerungen für das Team – ohne KI, nach festen Regeln. Ist der Termin erreicht, steht die "
+                 "Erinnerung im Aufgaben-Center (mit „Erledigt“), in der Glocke und einmal als Windows-Meldung. Wer "
+                 "erledigt, erledigt für alle – bis zum nächsten Termin.").classes("m-ptext").style("white-space:normal")
+        for r in rs:
+            with ui.element("div").classes("m-mzeile").style("grid-template-columns:minmax(0,1fr) auto"):
+                with ui.element("div").style("min-width:0"):
+                    ui.label(r.titel + ("" if r.aktiv else " (aus)")).classes("m-name")
+                    ui.label(f"{rk.plan_text(r)}" + (f" · nächster Termin {rk.naechster_termin(r, jetzt):%d.%m. %H:%M}"
+                                                      if r.aktiv else "")
+                             + (" · nur wenn jemand abreist" if r.art == "abreisen" else "")).classes("m-zweite").style(
+                        "white-space:normal")
+                knopf("", lambda r=r: routine_panel(a, r), "leise", "edit", "Bearbeiten")
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Neue Erinnerung", lambda: routine_panel(a, None), "primaer", "add")
+            knopf("Schließen", a.panel_zu, "leise")
+
+    a.panel("Wiederkehrende Erinnerungen", bauen)
+
+
+def routine_panel(a, r) -> None:
+    from . import routinen_kern as rk
+
+    neu = r is None
+    r = r or rk.Routine("", "")
+
+    def bauen():
+        titel = ui.input("Titel", value=r.titel).classes("m-feld").props("dense outlined dark autofocus")
+        text = ui.input("Was ist zu tun? (optional)", value=r.text).classes("m-feld").props("dense outlined dark")
+        with ui.element("div").classes("m-paktionen").style("flex-wrap:wrap"):
+            rh = ui.select(rk.RHYTHMEN, value=r.rhythmus, label="Rhythmus").props("dense outlined dark").style(
+                "min-width:170px")
+            wt = ui.select(dict(enumerate(rk.WOCHENTAGE)), value=r.wochentag, label="Wochentag").props(
+                "dense outlined dark").style("min-width:140px")
+            mt = ui.number("Tag im Monat", value=r.monatstag, min=1, max=31, step=1, format="%d").props(
+                "dense outlined dark").style("width:120px")
+            uhr = ui.input("Uhrzeit", value=r.uhrzeit).props("dense outlined dark").style("width:100px")
+        wt.bind_visibility_from(rh, "value", lambda v: v == "woche")
+        mt.bind_visibility_from(rh, "value", lambda v: v == "monat")
+        ziel = ui.select(rk.ZIELE, value=r.ziel if r.ziel in rk.ZIELE else "", label="Knopf öffnet").classes(
+            "m-feld").props("dense outlined dark")
+        aktiv = ui.switch("Aktiv", value=r.aktiv).props("dense color=primary")
+        if r.art == "abreisen":
+            ui.label("Erinnert nur, wenn am nächsten Tag (freitags: bis Montag) jemand abreist.").classes("m-zweite")
+
+        async def speichern():
+            n = rk.Routine(r.id, titel.value or "", text.value or "", rh.value, int(wt.value or 0),
+                           int(mt.value or 1), uhr.value or "", ziel.value or "", r.art, bool(aktiv.value))
+            if await a.aendern(rk.speichern_routine, n):
+                routinen_panel(a)
+
+        async def loeschen():
+            if await a.aendern(rk.loeschen, r.id):
+                routinen_panel(a)
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Speichern", speichern, "primaer", "check")
+            if not neu:
+                knopf("Löschen", loeschen, "leise", "delete")
+            knopf("Zurück", lambda: routinen_panel(a), "leise")
+
+    a.panel("Neue Erinnerung" if neu else "Erinnerung bearbeiten", bauen)

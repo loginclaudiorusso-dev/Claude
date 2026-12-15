@@ -159,6 +159,14 @@ async def ausfuehren(a, ziel: tuple) -> None:
             from .seite_zimmer import notfall_drucken
 
             await notfall_drucken(a)
+        elif name == "routinen":                           # 4.7
+            from .seite_termine import routinen_panel
+
+            routinen_panel(a)
+        elif name == "gp_pruefen":                         # 4.7
+            from .seite_zimmer import gp_pruefen_panel
+
+            await gp_pruefen_panel(a)
         elif name == "notfall_ablage":                     # 4.5
             from .seite_zimmer import notfall_ablage_panel
 
