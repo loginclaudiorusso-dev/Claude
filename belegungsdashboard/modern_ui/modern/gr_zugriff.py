@@ -142,14 +142,20 @@ def sicht(v: dict, konto=None) -> dict:
     Malus-Vorschläge. Gibt eine Kopie zurück (das Original bleibt unverändert)."""
     r = rolle(konto) if kennung() is None else "admin"
     if r is None:
-        return {"tickets": [], "reklamationen": [], "malus": [], "zaehler": dict(v.get("zaehler") or {})}
+        return {"tickets": [], "reklamationen": [], "malus": [], "rueckmeldungen": [], "rm_pruefen": [],
+                "zaehler": dict(v.get("zaehler") or {})}
     sts = set(standorte(konto))
     erg = {"tickets": [copy.deepcopy(t) for t in v["tickets"] if t["standort"] in sts],
            "reklamationen": [copy.deepcopy(x) for x in v["reklamationen"] if x["standort"] in sts],
            "malus": [copy.deepcopy(m) for m in v.get("malus", []) if m["standort"] in sts],
+           "rueckmeldungen": list(v.get("rueckmeldungen") or []),
+           "rm_pruefen": [copy.deepcopy(x) for x in v.get("rm_pruefen", [])
+                          if not x.get("ticket") or x["ticket"] in {t["id"] for t in v["tickets"]
+                                                                    if t["standort"] in sts}],
            "zaehler": dict(v.get("zaehler") or {})}
     if STUFE[r] >= STUFE["vorgesetzt"]:
         return erg
+    erg["rm_pruefen"] = []
     from . import gebaeudereinigung_kern as gr
 
     ich = gr._wer()

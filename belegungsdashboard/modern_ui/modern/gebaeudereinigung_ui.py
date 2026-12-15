@@ -10,6 +10,7 @@ from nicegui import ui
 from . import gebaeudereinigung_kern as gr
 from . import gr_fristen as gf
 from . import gr_malus as gm
+from . import gr_rueckmeldung as grm
 from . import gr_zugriff as gz
 from .ui_bausteine import attr, kennzahlen, knopf, leer
 
@@ -137,9 +138,12 @@ def _start(a) -> None:
                 ("rek", k["rek_offen"], "Reklamationen offen", "warn" if k["rek_offen"] else "neutral"),
                 ("abgelaufen", k["rek_abgelaufen"] + k["rek_verwarnt"], "abgelaufen/verwarnt",
                  "krit" if k["rek_abgelaufen"] + k["rek_verwarnt"] else "neutral"),
-                ("mzp", k["malus_zu_pruefen"], "Malus zu prüfen", "krit" if k["malus_zu_pruefen"] else "neutral")],
+                ("mzp", k["malus_zu_pruefen"], "Malus zu prüfen", "krit" if k["malus_zu_pruefen"] else "neutral"),
+                ("rmp", k["rm_zu_pruefen"], "Rückmeldungen zu prüfen",                                   # 4.11
+                 "warn" if k["rm_zu_pruefen"] else "neutral")],
                bei_klick=lambda x: a.oeffnen("gebaeudereinigung", ansicht="tickets" if x in (
-                   "tickets", "kritisch", "tfrist", "reaktion", "abnahme") else "malus" if x == "mzp" else "reklamationen"))
+                   "tickets", "kritisch", "tfrist", "reaktion", "abnahme") else "malus" if x == "mzp" else "reklamationen")
+               if x != "rmp" else rm_pruefen_panel(a))
     if not a.daten["rb"]["raeume"]:
         with ui.element("div").classes("m-plan-u"):
             ui.label("Noch kein Raumbuch").classes("m-name")
@@ -466,10 +470,17 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
         ra.on_value_change(lambda e: dr.set_value(gf.stufe_vorschlag(a.daten["raeume"].get(e.value),
                                                                     a.daten["rb"]["raumgruppen"])))
 
+        rm = grm.einstellung(a.daten["e"])                                                # 4.11: Empfänger
+        em = ui.select({x["id"]: f"{x['name']} ({grm.ARTEN[x['art']]})" for x in rm["empfaenger"]},
+                       value=grm.empfaenger_pruefen(a.daten["e"], st.value, None), multiple=True,
+                       label="Empfänger (Mail mit Antwort-Link)").classes("m-feld").props(PROP + " use-chips")
+        em.set_visibility(bool(rm["empfaenger"]))
+        st.on_value_change(lambda e: em.set_value(grm.empfaenger_pruefen(a.daten["e"], e.value, None)))
+
         async def los():
             termin = _datum(tm.value) if dr.value == "niedrig" else None
             if await a.aendern_leicht(gr.ticket_anlegen, st.value, ra.value or "", be.value or "", dr.value,
-                                      pr.value or "", None, termin):
+                                      pr.value or "", None, termin, list(em.value or [])):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             knopf("Ticket anlegen", los, "primaer", "add_task")
@@ -479,13 +490,17 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
 
 
 def _protokoll(a, x: dict) -> None:
-    ui.label("Protokoll").classes("m-abschnitt")
+    ui.label("Verlauf").classes("m-abschnitt")
     if not x["nachrichten"]:
         leer("Noch keine Einträge.")
     for n in x["nachrichten"]:
-        ui.label(f"{_zeit(n['zeit'])} · {n['von']}: {n['text']}").classes("m-zweite" + (" m-leise" if n.get("system") else "")) \
+        formular = n.get("kanal") == "formular"                  # 4.11: Antwort per Formular hervorheben
+        ui.label(("↩ " if formular else "") + f"{_zeit(n['zeit'])} · {n['von']}: {n['text']}"
+                 + (" (per Formular)" if formular else "")).classes(
+            "m-zweite" + (" m-leise" if n.get("system") else "") + (" m-name" if formular else "")) \
             .style("white-space:normal")
-    tx = ui.input("Eintrag (z. B. Rückmeldung der Reinigungsfirma)").classes("m-feld").props("dense outlined dark")
+    tx = ui.input("Nachricht (geht mit dem Verlauf an die Empfänger des Tickets)" if x["id"].startswith("T-")
+                  and x.get("empfaenger") else "Eintrag").classes("m-feld").props("dense outlined dark")
 
     async def dazu():
         if await a.aendern_leicht(gr.notiz, x["id"], tx.value or ""):
@@ -530,6 +545,7 @@ def ticket_detail(a, tid: str) -> None:
         if raum:
             knopf("Reklamation „nicht erbracht“", lambda: reklamation_neu(a, t["standort"], t["raum"], "ticket", tid),
                   "leise", "report")
+        _empfaenger_block(a, t)
         _protokoll(a, t)
 
     a.panel(f"Ticket {tid}", bauen)
@@ -860,6 +876,7 @@ def _einstellungen(a) -> None:
         knopf("Speichern", speichern, "primaer", "save")
     _fristen_einstellungen(a, darf_aendern)
     _malus_einstellungen(a, darf_aendern)
+    _rueckmeldung_einstellungen(a, darf_aendern)
     ui.label("Gebäude → Standort (Präfix des Gebäudenamens in der Kalkulationsmappe)").classes("m-abschnitt")
     for p, s in sorted(a.daten["rb"]["praefixe"].items()):
         ui.label(f"„{p}“ → {gr.STANDORTE.get(s, s)}").classes("m-zweite")
@@ -1166,3 +1183,125 @@ def _malus_einstellungen(a, darf_aendern: bool) -> None:
             "malus_vier_augen": bool(va.value), "verwarnstufe": bool(vs.value)})
     if darf_aendern:
         knopf("Katalog speichern", speichern, "primaer", "save")
+
+
+# ---- 4.11: Rückmeldung per Formular, Mail ------------------------------------------------------------------------------
+
+def _empfaenger_block(a, t: dict) -> None:
+    rm = grm.einstellung(a.daten["e"])
+    if not rm["empfaenger"]:
+        return
+    tid = t["id"]
+    ui.label("Empfänger (Mail mit persönlichem Antwort-Link)").classes("m-abschnitt")
+    em = ui.select({x["id"]: f"{x['name']} ({grm.ARTEN[x['art']]})" for x in rm["empfaenger"]},
+                   value=[e for e in t.get("empfaenger") or [] if e in {x["id"] for x in rm["empfaenger"]}],
+                   multiple=True).classes("m-feld").props(PROP + " use-chips")
+
+    async def setzen():
+        if await a.aendern_leicht(grm.empfaenger_setzen, tid, list(em.value or [])):
+            ticket_detail(a, tid)
+    knopf("Empfänger speichern", setzen, "leise", "group")
+    if t.get("mail_offen"):
+        if rm["auto_mail"]:
+            ui.label("Benachrichtigung wird im nächsten Takt (≤ 5 Min.) über Outlook gesendet.").classes("m-zweite")
+        else:
+            faellig = [m for m in grm.mails_faellig({"tickets": [t]}, a.daten["e"], a.daten["raeume"])]
+            ui.label("Benachrichtigung bereit – automatisches Senden ist aus. Text kopieren und selbst senden:"
+                     ).classes("m-zweite").style("white-space:normal")
+            for m in faellig:
+                with ui.expansion(f"Mail an {m['an']}").classes("m-zweite"):
+                    ui.label(m["betreff"]).classes("m-name")
+                    ui.label(m["text"]).classes("m-zweite").style("white-space:pre-wrap")
+                    knopf("Text kopieren", lambda m=m: ui.clipboard.write(f"{m['betreff']}\n\n{m['text']}"),
+                          "leise", "content_copy")
+
+            async def gesendet():
+                if await a.aendern_leicht(grm.als_gesendet, tid):
+                    ticket_detail(a, tid)
+            knopf("Als gesendet markieren", gesendet, "leise", "mark_email_read")
+    for m in (t.get("mails") or [])[-3:]:
+        ui.label(f"Mail {_zeit(m['zeit'])} an {m['an']}: " + ("gesendet" if m["ok"] else f"nicht gesendet – {m['fehler']}")
+                 ).classes("m-zweite" + ("" if m["ok"] else " m-warn")).style("white-space:normal")
+
+
+def rm_pruefen_panel(a) -> None:
+    offen = [x for x in a.daten["v"].get("rm_pruefen", []) if not x.get("erledigt")]
+
+    def bauen():
+        ui.label("Formular-Antworten, die nicht automatisch übernommen wurden (Code passt nicht, Ticket unbekannt) oder "
+                 "die Vorgesetzte sehen sollten (Terminvorschlag, „nicht möglich“).").classes("m-ptext").style(
+            "white-space:normal")
+        if not offen:
+            leer("Nichts zu prüfen.")
+        for x in sorted(offen, key=lambda x: x["zeit"], reverse=True):
+            with ui.element("div").classes("m-mzeile").style("grid-template-columns:1fr auto"):
+                with ui.element("div"):
+                    ui.label(f"{x.get('ticket') or '?'} · {x['grund']}").classes("m-name").style("white-space:normal")
+                    r = x.get("roh") or {}
+                    ui.label(f"{_zeit(x['zeit'])} · {r.get('name', '')} · {r.get('aktion_text', '')}"
+                             + (f" · {r['termin']}" if r.get("termin") else "")
+                             + (f" · „{r['text']}“" if r.get("text") else "")).classes("m-zweite").style(
+                        "white-space:normal")
+                with ui.element("div").classes("m-paktionen").style("margin:0"):
+                    if x.get("ticket") and any(t["id"] == x["ticket"] for t in a.daten["v"]["tickets"]):
+                        knopf("Ticket", lambda x=x: ticket_detail(a, x["ticket"]), "leise", "open_in_new")
+
+                    async def ok(x=x):
+                        if await a.aendern_leicht(grm.pruefen_erledigt, x["id"]):
+                            a.panel_zu()
+                    knopf("Geprüft", ok, "primaer", "check")
+
+    a.panel(f"Rückmeldungen zu prüfen ({len(offen)})", bauen)
+
+
+def _rueckmeldung_einstellungen(a, darf_aendern: bool) -> None:
+    """4.11: Microsoft Forms (Link mit NR/CODE), Empfänger, Mails, Antwortdatei (je PC)."""
+    rm = grm.einstellung(a.daten["e"])
+    ui.label("Rückmeldung per Microsoft Forms (Reinigungsfirma und interne Leute ohne INNternat)").classes("m-abschnitt")
+    with ui.element("div").classes("m-zweite").style("white-space:normal;max-width:950px"):
+        ui.label("1. In Microsoft Forms ein Formular „Rückmeldung Reinigung“ anlegen – Einstellungen: „Jeder kann "
+                 "antworten“. Fragen genau so (Reihenfolge egal):").style("margin:2px 0")
+        for f, h in grm.FRAGEN:
+            ui.label(f"   • {f} – {h}").style("margin:0 0 0 16px")
+        for i, tx in enumerate((
+                "„…“ → „Vorausgefüllten Link abrufen“: bei „Ticket-Nr.“ NR und bei „Code“ CODE eintragen, Link kopieren "
+                "und unten einfügen.",
+                "In Forms → Antworten → „In Excel öffnen“; die Excel-Datei in OneDrive auf einem PC synchronisieren und "
+                "ihren Pfad unten eintragen – INNternat liest sie alle 5 Minuten.",
+                "Empfänger eintragen (Reinigungsfirma, Hausmeister …). Jeder bekommt je Ticket seinen eigenen Link – "
+                "INNternat erkennt am Code, wer geantwortet hat."), 2):
+            ui.label(f"{i}. {tx}").style("margin:2px 0")
+    lk = ui.input("Vorausgefüllter Forms-Link (mit NR und CODE)", value=rm["link"]).classes("m-feld").props(
+        "dense outlined dark clearable").style("max-width:900px;width:100%")
+    zeilen = []
+    sp = "minmax(160px,1fr) minmax(200px,1.2fr) 190px 220px"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+        for tx in ("Name", "E-Mail", "Art", "Standorte (leer = alle)"):
+            ui.label(tx)
+    for x in rm["empfaenger"] + [{"id": "", "name": "", "mail": "", "art": "firma", "standorte": []}]:
+        with ui.element("div").style(f"display:grid;grid-template-columns:{sp};gap:6px;margin:3px 0"):
+            zeilen.append({"id": x["id"], "name": ui.input(value=x["name"]).props("dense outlined dark"),
+                           "mail": ui.input(value=x["mail"]).props("dense outlined dark"),
+                           "art": ui.select(grm.ARTEN, value=x["art"]).props(PROP),
+                           "standorte": ui.select(gr.STANDORTE, value=x["standorte"], multiple=True).props(
+                               PROP + " use-chips")})
+    au = ui.switch("Mails automatisch über Outlook senden (klassisches Outlook muss auf dem PC laufen)",
+                   value=rm["auto_mail"]).props("dense color=primary")
+    ab = ui.input("Absender-Postfach (freiwillig, z. B. ein Gruppenpostfach)", value=rm["absender"]).classes(
+        "m-feld").props("dense outlined dark").style("max-width:500px")
+
+    async def speichern():
+        await a.aendern_leicht(grm.speichern, {
+            "link": lk.value or "", "auto_mail": bool(au.value), "absender": ab.value or "",
+            "empfaenger": [{"id": z["id"], "name": z["name"].value, "mail": z["mail"].value, "art": z["art"].value,
+                            "standorte": list(z["standorte"].value or [])} for z in zeilen]})
+    if darf_aendern:
+        knopf("Rückmeldung speichern", speichern, "primaer", "save")
+    if gz.hat("vorgesetzt"):
+        pf = ui.input("Antwortdatei auf diesem PC (Excel aus Forms, mit OneDrive synchronisiert)",
+                      value=grm.antwortdatei()).classes("m-feld").props("dense outlined dark clearable").style(
+            "max-width:900px;width:100%")
+
+        async def datei():
+            await a.aendern_leicht(grm.antwortdatei_setzen, pf.value or "")
+        knopf("Antwortdatei speichern", datei, "leise", "save")

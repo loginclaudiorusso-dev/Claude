@@ -174,6 +174,8 @@ def vorgaenge() -> dict:
     d = _lesen(VORGAENGE, {}) or {}
     return {"tickets": d.get("tickets") or [], "reklamationen": d.get("reklamationen") or [],
             "malus": d.get("malus") or [],                                    # 4.9
+            "rueckmeldungen": d.get("rueckmeldungen") or [],                  # 4.11: verbuchte Formular-Antworten
+            "rm_pruefen": d.get("rm_pruefen") or [],                          # 4.11: zu prüfen
             "zaehler": {"T": 0, "R": 0, "M": 0, **(d.get("zaehler") or {})}}
 
 
@@ -486,7 +488,7 @@ def _fristen_setzen(t: dict, einst: dict, start: datetime, termin: date | None =
 @gz.braucht("nutzer", "Tickets anlegen")
 @_gesperrt
 def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: str = "mittel", preis="",
-                   jetzt: datetime | None = None, termin: date | None = None) -> str:
+                   jetzt: datetime | None = None, termin: date | None = None, empfaenger: list[str] | None = None) -> str:
     jetzt = (jetzt or datetime.now()).replace(microsecond=0)
     if standort not in STANDORTE:
         raise ValueError("Bitte einen Standort wählen.")
@@ -504,7 +506,12 @@ def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: s
     t = {"id": nr, "standort": standort, "raum": raum or "", "beschreibung": beschreibung.strip(),
          "dringlichkeit": dringlichkeit, "status": "offen", "preis": _preis(preis), "erstellt": _iso(jetzt),
          "von": _wer(), "erledigt": "", "archiviert": "", "nachrichten": [], **TICKET_NEU}
-    _fristen_setzen(t, einstellungen(), jetzt, termin)
+    einst = einstellungen()
+    _fristen_setzen(t, einst, jetzt, termin)
+    from . import gr_rueckmeldung as grm                # 4.11: wer per Mail/Formular informiert wird
+
+    t["empfaenger"] = grm.empfaenger_pruefen(einst, standort, empfaenger)
+    t["mail_offen"] = bool(t["empfaenger"])
     v["tickets"].append(t)
     _schreiben(VORGAENGE, v)
     return f"Ticket {nr} angelegt – zu erledigen bis {_zeit(t['frist_bis']):%d.%m. %H:%M}"
@@ -512,7 +519,8 @@ def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: s
 
 # 4.8: Felder, die Tickets seit 4.8 haben (ältere bekommen sie beim ersten Fristen-Lauf)
 TICKET_NEU = {"reaktion_bis": "", "frist_bis": "", "termin": "", "angenommen": "", "abnahme": "", "abnahme_von": "",
-              "abnahme_am": "", "abnahme_grund": "", "reklamationen": [], "frist_ab_einfuehrung": False}
+              "abnahme_am": "", "abnahme_grund": "", "reklamationen": [], "frist_ab_einfuehrung": False,
+              "empfaenger": [], "mail_offen": False, "mails": []}                   # 4.11
 ABNAHME = {"": "offen", "ok": "in Ordnung", "nachbesserung": "Nachbesserung"}
 
 
@@ -532,6 +540,15 @@ def ticket_status(tid: str, status: str, jetzt: datetime | None = None) -> str:
     v = vorgaenge()
     t = _finden(v["tickets"], tid)
     gz.standort(t["standort"])                  # 4.10: nur eigene Standorte
+    status_setzen(v, t, status, jetzt, _wer())
+    t["mail_offen"] = bool(t.get("empfaenger"))          # 4.11: Empfänger benachrichtigen
+    _schreiben(VORGAENGE, v)
+    return f"{tid}: {TICKET_STATUS[status]}"
+
+
+def status_setzen(v: dict, t: dict, status: str, jetzt: datetime, wer: str) -> None:
+    """Status eines Tickets ändern (ohne Speichern) – auch für Rückmeldungen per Formular (4.11). Ändert ``v``."""
+    tid = t["id"]
     for k, w in TICKET_NEU.items():
         t.setdefault(k, list(w) if isinstance(w, list) else w)
     t["status"] = status
@@ -545,13 +562,11 @@ def ticket_status(tid: str, status: str, jetzt: datetime | None = None) -> str:
         t["abnahme"], t["abnahme_von"], t["abnahme_am"], t["abnahme_grund"] = "", "", "", ""
         for r in v["reklamationen"]:                     # Frist-Reklamation: rechtzeitig nachgeholt → erfüllt
             if r.get("ticket") == tid and r.get("quelle") == "frist" and r["status"] == "offen":
-                r.update(status="erfuellt", erledigt_am=_iso(jetzt), erledigt_von=_wer())
+                r.update(status="erfuellt", erledigt_am=_iso(jetzt), erledigt_von=wer)
                 r["nachrichten"].append({"zeit": _iso(jetzt), "von": SYSTEM, "system": True,
                                          "text": f"Ticket {tid} innerhalb der Nachfrist erledigt"})
-    t["nachrichten"].append({"zeit": _iso(jetzt), "von": _wer(),
-                             "text": f"Status: {TICKET_STATUS[status]}", "system": True})
-    _schreiben(VORGAENGE, v)
-    return f"{tid}: {TICKET_STATUS[status]}"
+    t["nachrichten"].append({"zeit": _iso(jetzt), "von": wer, "text": f"Status: {TICKET_STATUS[status]}",
+                             "system": True})
 
 
 def _auto_reklamation(v: dict, t: dict, quelle: str, text: str, einst: dict, jetzt: datetime, von: str) -> dict:
@@ -575,6 +590,8 @@ def _auto_reklamation(v: dict, t: dict, quelle: str, text: str, einst: dict, jet
         t["status"] = "reklamiert"
         t["erledigt"], t["archiviert"] = "", ""
     t["nachrichten"].append({"zeit": _iso(jetzt), "von": von, "system": True, "text": f"Reklamation {nr}: {text}"})
+    if t.get("empfaenger"):
+        t["mail_offen"] = True                           # 4.11: Firma erfährt von der Reklamation
     return r
 
 
@@ -650,6 +667,8 @@ def notiz(vid: str, text: str, jetzt: datetime | None = None) -> str:
     x = _finden(v["tickets"] if vid.startswith("T-") else v["reklamationen"], vid)
     gz.standort(x["standort"])
     x["nachrichten"].append({"zeit": _iso(jetzt or datetime.now()), "von": _wer(), "text": text.strip()})
+    if vid.startswith("T-") and x.get("empfaenger"):
+        x["mail_offen"] = True                           # 4.11: Antwort geht an die Empfänger (Mail mit Verlauf)
     _schreiben(VORGAENGE, v)
     return "Eintrag gespeichert"
 
@@ -859,6 +878,8 @@ def kennzahlen(standorte=None, jetzt: datetime | None = None, v=None) -> dict:
             "rek_abgelaufen": sum(1 for r in rs if r["status"] == "abgelaufen"),
             "malus_zu_pruefen": sum(1 for m in v.get("malus", []) if m["status"] == "zu_pruefen"
                                     and m["standort"] in sts),                                         # 4.9
+            "rm_zu_pruefen": sum(1 for x in v.get("rm_pruefen", []) if not x.get("erledigt")),         # 4.11
+            "mails_offen": sum(1 for t in ts if t.get("mail_offen")),
             "rek_offen": sum(1 for r in rs if r["status"] == "offen"),
             "rek_verwarnt": sum(1 for r in rs if r["status"] == "verwarnt"),
             "rek_malus": sum(1 for r in rs if r["status"] == "malus"),
@@ -890,6 +911,8 @@ def einstellungen_speichern(werte: dict) -> str:
             e[k] = " ".join(str(werte[k] or "").split())
     if "kontakte" in werte:
         e["kontakte"] = werte["kontakte"]
+    if "rueckmeldung" in werte:                                                 # 4.11 (über gr_rueckmeldung.speichern)
+        e["rueckmeldung"] = werte["rueckmeldung"]
     if "malus_katalog" in werte:                                                # 4.9
         from . import gr_malus
 

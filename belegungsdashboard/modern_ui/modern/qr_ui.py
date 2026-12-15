@@ -807,6 +807,17 @@ async def takt() -> None:
                     log.info("Gebäudereinigung: %s", esk)
             except Exception:                             # noqa: BLE001 – der Rest des Takts läuft weiter
                 log.exception("Gebäudereinigung: Fristen nicht geprüft")
+            try:                                          # 4.11: Formular-Antworten lesen, Mails senden
+                from . import gr_rueckmeldung as grm
+
+                n_rm, f_rm = await run.io_bound(grm.einlesen)
+                if n_rm or f_rm:
+                    log.info("Gebäudereinigung: %s Rückmeldung(en) %s", n_rm, f_rm)
+                n_m, f_m = await run.io_bound(grm.mails_senden)
+                if n_m or f_m:
+                    log.info("Gebäudereinigung: %s Mail(s) gesendet %s", n_m, f_m)
+            except Exception:                             # noqa: BLE001
+                log.exception("Gebäudereinigung: Rückmeldungen/Mails")
             from . import notfall_ablage
 
             if nf := await run.io_bound(notfall_ablage.pruefen):   # 4.5: Notfallliste nach Zeitplan in Ordner

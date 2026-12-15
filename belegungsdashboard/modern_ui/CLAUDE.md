@@ -91,3 +91,20 @@ Anlegen „Hygiene-Notfall“ vor.
 - Feste Kennungen: `with gz.als(gz.SYSTEM)` (Automatik), `gz.FORMULAR` (Rückmeldung per Forms, nur
   `FORMULAR_DARF`: `ticket_status`, `notiz`).
 - Grenze: schützt das Programm, nicht die Dateien im Netzwerkordner (Ordnerfreigabe der IT).
+
+### Rückmeldung per Microsoft Forms und Mail (ab 4.11, `modern/gr_rueckmeldung.py`)
+
+- Einstellungen (Admin, `rueckmeldung` in `gr_einstellungen.json`): vorausgefüllter Forms-Link mit `NR` (Ticket) und
+  `CODE`, Empfänger (Name, Mail, Art Firma/intern, Standorte), `auto_mail` (Outlook), Absender-Postfach, Geheimwert.
+  Antwortdatei (Excel aus Forms, OneDrive) je PC (`netz_kern.persoenlich("gr_antwortdatei")`, Vorgesetzte/r).
+- Forms-Fragen: Ticket-Nr., Code, Ihr Name, Was möchten Sie melden? (Angenommen, Erledigt, Rückfrage, Antwort,
+  Terminvorschlag, Nicht möglich), Termin, Nachricht. Formular: „Jeder kann antworten“.
+- Code = HMAC(Geheimwert, `gr:<Ticket>:<Empfänger>`) – je Ticket und Empfänger; daran erkennt INNternat den Absender.
+- `einlesen` (5-Minuten-Takt): jede Antwort genau einmal (`rueckmeldungen`), unter `gz.FORMULAR`: angenommen →
+  in Bearbeitung, erledigt → erledigt (Abnahme offen), sonst Nachricht im Verlauf (`kanal="formular"`). Falscher
+  Code, unbekanntes Ticket, Terminvorschlag, „nicht möglich“ → `rm_pruefen` (Vorgesetzte: „Geprüft“).
+- Mails: neues Ticket, interne Nachricht, Statuswechsel, Reklamation setzen `mail_offen`; `mails_senden` (Takt,
+  nur mit `auto_mail`) merkt erst unter der Sperre vor (kein PC sendet doppelt), sendet über `fm_mail_kern.senden`
+  und trägt das Ergebnis in `mails` ein; Fehler → erneut im nächsten Takt. Ohne `auto_mail`: Text kopieren und
+  „Als gesendet markieren“.
+- Grenzen: Forms zeigt keinen Verlauf (der steht in der Mail), keine Fotos bei „Jeder kann antworten“.
