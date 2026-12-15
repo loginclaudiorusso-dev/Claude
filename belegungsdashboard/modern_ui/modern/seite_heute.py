@@ -116,6 +116,23 @@ def daten(a) -> None:
         a.daten.protokoll = pk.heute(a.heute)
     except Exception:                          # noqa: BLE001 – Anzeige darf das Cockpit nie blockieren
         a.daten.protokoll = []
+    ki_laden(a.daten)
+
+
+def ki_laden(t) -> None:
+    """4.13: KI-Meldungen (nur wenn eingeschaltet) – was dieses Konto sehen darf."""
+    from . import ki_feed, ki_kern
+
+    try:
+        if not ki_kern.an():
+            t.ki, t.ki_neu = None, 0
+            return
+        liste = ki_feed.laden()
+        t.ki = ki_feed.sichtbar(liste=liste)
+        t.ki_neu = ki_feed.ungelesen(liste=liste)
+        t.ki_status = ki_kern.status()
+    except Exception:                          # noqa: BLE001 – Zusatz, darf Heute nie blockieren
+        t.ki, t.ki_neu = None, 0
 
 
 MONATE_LANG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
@@ -242,6 +259,7 @@ def feed_eintraege(t: Tag, karten: list, heute: date) -> dict:
 UEBERBLICK = "ueberblick"
 POSTFACH = "postfach_outlook"                               # 1.40: Outlook-Postfach als Eintrag links
 AENDERUNGEN = "aenderungen_heute"                           # 1.42: wer hat heute was geändert
+KI_FEED = "ki_feed"                                         # 4.13: KI-Meldungen (lokale KI, nur Vorschläge)
 NACHRICHTEN = "nachrichten"                               # 1.39: Sprung aus dem Menüband (= menueband.NACHRICHTEN)
 STUFEN_PF = (("dringend", "Dringend"), ("bald", "Als Nächstes"), ("info", "Zur Info"))
 LISTE_JE_STUFE = 15                    # 2.9: so viele Meldungen je Stufe sofort (Dringend immer alle)
@@ -296,7 +314,7 @@ def auswahl(a) -> str:
     if alt == NACHRICHTEN:                            # 1.39: Menüband „Nachrichten“ → erste (neueste) Nachricht
         ns = getattr(getattr(a, "daten", None), "nachrichten", None) or []
         return f"nachricht:{ns[0].id}" if ns else UEBERBLICK
-    if alt in ids or alt in (UEBERBLICK, POSTFACH, AENDERUNGEN):
+    if alt in ids or alt in (UEBERBLICK, POSTFACH, AENDERUNGEN, KI_FEED):
         return alt
     nachr = [f"nachricht:{n.id}" for n in getattr(getattr(a, "daten", None), "nachrichten", []) or []]
     if alt in nachr:
@@ -333,7 +351,7 @@ def _postfach(a, t: Tag) -> None:
         fuellen()
 
     def schritt(richtung: int) -> None:
-        reihe = [UEBERBLICK, AENDERUNGEN, POSTFACH] + [f"nachricht:{n.id}" for n in getattr(t, "nachrichten", [])] + [k.id for k in a.karten]
+        reihe = [UEBERBLICK, KI_FEED, AENDERUNGEN, POSTFACH] + [f"nachricht:{n.id}" for n in getattr(t, "nachrichten", [])] + [k.id for k in a.karten]
         i = reihe.index(a.pf_auswahl) if a.pf_auswahl in reihe else 0
         zeigen(reihe[max(0, min(len(reihe) - 1, i + richtung))])
 
@@ -391,6 +409,9 @@ def _postfach(a, t: Tag) -> None:
                 return
             if a.pf_auswahl == AENDERUNGEN:
                 _aenderungen(a, t, fuellen)
+                return
+            if a.pf_auswahl == KI_FEED:
+                ki_feed_zeigen(a, t, fuellen, zeigen)
                 return
             if a.pf_auswahl == POSTFACH:          # 1.40: Outlook-Postfach (z. B. Internatsdienst) auf Klick
                 from . import outlook_kern
@@ -453,6 +474,18 @@ def _liste_kopf(a, t: Tag, zeigen) -> None:
             ui.label(f"{an} Anreise{'n' if an != 1 else ''} · Auslastung und freie Zimmer"
                      + (f" · {frei} frei" if frei is not None else "")).classes("m-pf-unter")
     z.on("click", lambda: zeigen(UEBERBLICK))
+    if getattr(t, "ki", None) is not None:            # 4.13: KI-Meldungen (Newsfeed der lokalen KI)
+        ki = t.ki
+        neu = getattr(t, "ki_neu", 0)
+        z = ui.element("button").classes("m-pf-zeile info m-ki-zeile" + (" an" if a.pf_auswahl == KI_FEED else "")
+                                         + (" m-pf-neu" if neu else ""))
+        attr(z, title="Meldungen der lokalen KI – sie meldet nur, geändert wird nichts automatisch")
+        with z:
+            ui.icon("auto_awesome").classes("m-pf-symbol info m-ki-symbol")
+            with ui.element("div").classes("m-pf-text"):
+                ui.label(f"KI-Meldungen · {len(ki)}" + (f" ({neu} neu)" if neu else "")).classes("m-pf-titel")
+                ui.label(ki[0]["titel"] if ki else "Keine offenen Meldungen").classes("m-pf-unter")
+        z.on("click", lambda: zeigen(KI_FEED))
     prot = getattr(t, "protokoll", []) or []
     if prot:                                          # 1.42: „Anna: 5 Änderungen · Ben: 2 Änderungen“
         from . import protokoll_kern as pk
@@ -492,6 +525,12 @@ def _liste_kopf(a, t: Tag, zeigen) -> None:
                 letzte = n.antworten[-1] if n.antworten else n
                 ui.label(f"{letzte.von} · {_zeit_kurz(letzte.zeit)} · {letzte.text[:70]}").classes("m-pf-unter")
         z.on("click", lambda kid=kid: zeigen(kid))
+
+
+def ki_feed_zeigen(a, t: Tag, fuellen, zeigen) -> None:
+    from . import ki_feed_ui
+
+    ki_feed_ui.zeigen(a, t, fuellen, zeigen)
 
 
 def _aenderungen(a, t: Tag, fuellen) -> None:

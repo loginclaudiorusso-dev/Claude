@@ -127,3 +127,37 @@ Anlegen „Hygiene-Notfall“ vor.
   Eigene Beiträge darf jede/r löschen. Gelöscht ist endgültig.
 - Beiträge: `von_id` (Kennung), `antwort` (Zitat), `reaktionen` {Emoji: [Kennungen]} (`REAKTIONEN`).
 - Grenze: Die Chatdatei liegt im gemeinsamen Datenordner – vor direktem Dateizugriff schützt die Ordnerfreigabe.
+
+## KI-Meldungen (ab 4.13, `modern/ki_kern.py`, `ki_aktionen.py`, `ki_feed.py`, `ki_feed_ui.py`)
+
+Zweckgebundene KI fürs Hauptprogramm. **Nur lokal** (Ollama), **kein freier Chat**, **meldet nur – ändert nie**.
+
+- Anbieter: nur `ki_kern.OllamaAnbieter` (`/api/chat`, `format` = JSON-Schema, Temperatur 0, ohne Proxy).
+  `nur_lokal()` lässt nur `localhost`/`127.0.0.1`/`::1` zu – keine externen Dienste, keine API-Schlüssel. Die alte
+  Einstellung „KI für freie Fragen“ (Assistenz) wird hier nicht benutzt.
+- Aktionen (`ki_aktionen`): `BRIEFING`, `BELEGUNG` – je fester Auftrag (`RAHMEN` + Aufgabe), festes Schema
+  (`additionalProperties: false`, Pflichtfeld `passt`), Fachprüfung: Belege/Schlüssel nur aus der Eingabe, **jede
+  Zahl im KI-Text muss in der Eingabe stehen**. Neue Aktion = neue `Aktion` + Bereich in `ki_kern.BEREICHE` + Tests.
+- `ki_kern.ausfuehren` wirft nie: Bereich aus / Not-Aus / Pause / kein Anbieter / Fehler / Schema- oder Fachfehler /
+  `passt=false` → `Ergebnis(ok=False, grund)`; dann gilt der Regel-Text. Nutzertext nur als Datenfeld
+  (`sauber()`: ohne Mail, Telefon, Steuerzeichen, gekürzt).
+- Feed (`ki_feed`, je Standort `importe/modern_ki_meldungen.json`): 15-Minuten-Takt (`oberflaeche._melde_takt`
+  → `takt`). Jeder PC trägt Regel-Meldungen ein (Schlüssel je Tag, ohne Doppelungen, verworfen bleibt verworfen,
+  weggefallene Aufgabe → erledigt; Briefing ab 5 Uhr einmal am Tag, danach fest); geschrieben wird nur bei
+  Änderungen. Nur der **Rechen-PC** fragt die KI: reservieren unter der Sperre (`RESERVIERT_MIN`), Anfrage
+  außerhalb, Rückschreiben nur bei eigener Reservierung. Sichtbar nach `recht` der Meldung (`rechte_kern.darf`);
+  gelesen je Person (`chat_kern.ich_id`, sonst PC).
+- Oberfläche: „Heute“ → Zeile „KI-Meldungen“ (`seite_heute.KI_FEED`), Live-Aktualisierung über
+  `oberflaeche._ki_pruefen` (Änderungszeit der Datei, 30-s-Prüfung), Punkt am Aufgaben-Knopf.
+- Einstellungen: Standort `modern_ki` {an, bereiche} (Admin, Standard **aus**); je PC `ki_rechnet`, `ki_url`,
+  `ki_modell` (Admin). Einstellungen → Allgemein → „KI-Meldungen (lokal)“, „Verbindung testen“ (`ki_kern.testen`).
+
+| Umgebungsvariable | Wirkung |
+|---|---|
+| `INNTERNAT_KI_AUS=1` | Not-Aus: keine Anfrage, kein Feed |
+| `INNTERNAT_KI_URL` | Adresse des lokalen Ollama (Standard `http://localhost:11434`, nur localhost) |
+| `INNTERNAT_KI_MODELL` | Modell (Standard `qwen2.5:7b-instruct`) |
+| `INNTERNAT_KI_TIMEOUT` | Sekunden je Anfrage (Standard 60, 5–600) |
+
+Fallback: Ist die KI aus, nicht eingerichtet oder nicht erreichbar, bleibt alles bedienbar; Meldungen stehen mit
+dem Regel-Text da („nur Regel“). Nach einem Fehler pausiert die KI auf diesem PC `PAUSE_MIN` (10) Minuten.

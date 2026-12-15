@@ -53,6 +53,9 @@ def daten(a) -> None:
         a.daten = {"zahlen": {k: int(s if e.get(k) in (None, "") else e.get(k)) for k, (_t, s, _a, _b) in ZAHLEN.items()},
                    "bool": sk.einstellungen(), "termine": tm.einstellungen(), "grenzen": eintragen.grenzen(),
                    "ki": e.get("ki", {}), "ki_mail": bool((e.get("ki_mail") or {}).get("an"))}
+        from . import ki_kern                      # 4.13: KI-Meldungen (nur lokal)
+
+        a.daten["ki_meldungen"] = {"einst": ki_kern.einstellungen(), "pc": ki_kern.pc(), "status": ki_kern.status()}
     elif ansicht == "benutzer":                    # 1.33
         from . import benutzer_ui
 
@@ -397,6 +400,9 @@ def _allgemein(a) -> None:
                         return
                     await a.aendern(ki_erkennung.setzen, bool(ev.value))
                 sw_mail.on_value_change(mail_ki)
+            from . import ki_einstellungen_ui           # 4.13: KI-Meldungen (lokale KI, nur Vorschläge)
+
+            ki_einstellungen_ui.block(a, d.get("ki_meldungen"))
 
 
 # ---- Stammdaten -------------------------------------------------------------------------

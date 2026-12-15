@@ -40,6 +40,16 @@ STUFEN = [("dringend", "Dringend"), ("bald", "Als Nächstes"), ("info", "Zur Inf
 AMPEL = {"dringend": "krit", "bald": "warn", "info": "ok"}
 
 
+def _ki_ungelesen() -> int:
+    """4.13: Ungelesene KI-Meldungen (0, wenn die KI aus ist)."""
+    from . import ki_feed, ki_kern
+
+    try:
+        return ki_feed.ungelesen() if ki_kern.an() else 0
+    except Exception:                          # noqa: BLE001 – Komfort
+        return 0
+
+
 def _stempel() -> tuple:
     """Änderungszeit der Daten – ändert sie sich, wird neu geladen."""
     from belegung import aenderungen, speicher
@@ -233,6 +243,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             self.neu_liste, self.ungelesen = kern.neuigkeiten()
         except Exception:                      # noqa: BLE001
             self.neu_liste, self.ungelesen = [], 0
+        self.ki_neu = _ki_ungelesen()          # 4.13: ungelesene KI-Meldungen (Punkt am Aufgaben-Knopf)
 
     def _seite_laden(self) -> None:
         if not _seite_erlaubt(self.seite):     # 1.75: ohne Recht nichts laden (z. B. Pivot der Auswertung)
@@ -356,6 +367,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
                 self._version_gemeldet = True
                 self.toast(f"Neue Version {v} ist eingespielt – bitte INNternat schließen und neu starten.",
                            rueck=False, dauer=120)
+        await self._ki_pruefen()
         try:
             neu = await run.io_bound(_stempel)
         except OSError:
@@ -372,6 +384,40 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self._datenstand(extern=True)
         await self._fremd_melden()
         await self._nachrichten_melden()
+
+    async def _ki_pruefen(self) -> None:
+        """4.13: Neue KI-Meldungen (vom Rechen-PC oder vom Takt) – Zähler, kurzer Hinweis und der Feed auf „Heute“."""
+        from . import ki_feed
+
+        try:
+            zeit = await run.io_bound(ki_feed.aenderungszeit)
+        except Exception:                      # noqa: BLE001 – Komfort
+            return
+        alt = getattr(self, "_ki_zeit", None)
+        self._ki_zeit = zeit
+        if alt is None or zeit == alt:
+            return
+        try:
+            sichtbar = await run.io_bound(ki_feed.sichtbar)
+        except Exception:                      # noqa: BLE001
+            return
+        bekannt = getattr(self, "_ki_ids", None)
+        self._ki_ids = {e["id"] for e in sichtbar}
+        await self._ki_zaehler()
+        frisch = [e for e in sichtbar if bekannt is not None and e["id"] not in bekannt]
+        if frisch:
+            self.toast(f"✨ KI-Meldung: {frisch[0]['titel']}" + (f" (+{len(frisch) - 1})" if len(frisch) > 1 else ""),
+                       rueck=False, dauer=8)
+        if self.seite == "heute" and self.panel_def is None and getattr(self, "daten", None) is not None \
+                and hasattr(self.daten, "anreisen"):
+            from . import seite_heute
+
+            await run.io_bound(seite_heute.ki_laden, self.daten)
+            self.zeichnen()
+
+    async def _ki_zaehler(self) -> None:
+        self.ki_neu = await run.io_bound(_ki_ungelesen)
+        self._aufgaben_knopf()
 
     async def _nachrichten_melden(self) -> None:
         """1.37: Neue Nachricht eines anderen → Hinweis im Programm und Windows-Meldung (je Nachricht einmal)."""
@@ -732,7 +778,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
 
     def _aufgaben_knopf(self) -> None:
         self.aufgaben_knopf.clear()
-        z = knopf_zahlen(self.karten, self.ungelesen)
+        z = knopf_zahlen(self.karten, self.ungelesen + getattr(self, "ki_neu", 0))
         with self.aufgaben_knopf:
             ui.icon("inbox")
             ui.label("Aufgaben")
@@ -1256,6 +1302,12 @@ async def _melde_takt() -> None:
             await run.io_bound(briefing_kern.pruefen)  # Tagesbriefing per Outlook, einmal am Tag ab der Uhrzeit
         except Exception:                      # noqa: BLE001
             log.exception("Tagesbriefing nicht gesendet")
+        try:                                   # 4.13: KI-Meldungen – Regeln eintragen, auf dem Rechen-PC mit KI ergänzen
+            from . import ki_feed
+
+            await run.io_bound(ki_feed.takt)
+        except Exception:                      # noqa: BLE001
+            log.exception("KI-Meldungen")
         await asyncio.sleep(melder.TAKT_MINUTEN * 60)
 
 

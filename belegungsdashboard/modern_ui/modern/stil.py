@@ -589,6 +589,22 @@ html, body, .q-layout, .q-page-container { background:
 .m-ksymbol.krit { --c: #F87171; } .m-ksymbol.warn { --c: #FBBF24; } .m-ksymbol.ok { --c: #818CF8; }
 .m-kstufe { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text3); }
 .m-kstufe.krit { color: #F87171; } .m-kstufe.warn { color: #FBBF24; } .m-kstufe.ok { color: #A5B4FC; }
+/* 4.13: KI-Meldungen (Newsfeed der lokalen KI) */
+.m-ki-symbol { color: #C4B5FD !important; }
+.m-ki-karte { border: 1px solid var(--rand); border-left: 3px solid #A5B4FC; border-radius: 10px; padding: 10px 12px;
+  margin: 8px 0; background: var(--fl); display: flex; flex-direction: column; gap: 4px; }
+.m-ki-karte.krit { border-left-color: #F87171; } .m-ki-karte.warn { border-left-color: #FBBF24; }
+.m-ki-karte.m-ki-erledigt { opacity: .6; }
+.m-ki-kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.m-ki-bereich { font-size: 11px; font-weight: 600; color: var(--text2); }
+.m-ki-marke { font-size: 11px; font-weight: 700; color: #C4B5FD; }
+.m-ki-zeit { margin-left: auto; }
+.m-ki-titel { font-weight: 600; }
+.m-ki-text { line-height: 1.45; }
+.m-ki-schritt { font-size: 12.5px; color: var(--text2); }
+.m-ki-hinweis { font-size: 12.5px; padding-left: 4px; }
+.m-ki-vor { white-space: pre-line; font-size: 12.5px; color: var(--text2); }
+.m-ki-regel { font-size: 12px; }
 .m-karte.dringend .m-ksymbol { box-shadow: 0 0 14px rgba(239,68,68,.35); animation: m-puls 2.4s ease-in-out infinite; }
 @keyframes m-puls { 50% { box-shadow: 0 0 22px rgba(239,68,68,.55); } }
 @media (prefers-reduced-motion: reduce) { .m-karte.dringend .m-ksymbol { animation: none; } }
