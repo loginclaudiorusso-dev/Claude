@@ -813,6 +813,11 @@ async def takt() -> None:
                 n_rm, f_rm = await run.io_bound(grm.einlesen)
                 if n_rm or f_rm:
                     log.info("Gebäudereinigung: %s Rückmeldung(en) %s", n_rm, f_rm)
+                from . import gr_mail_antwort as gma          # 4.21: Antworten direkt per Mail
+
+                n_ma, f_ma = await run.io_bound(gma.einlesen)
+                if n_ma or f_ma:
+                    log.info("Gebäudereinigung: %s Mail-Antwort(en) %s", n_ma, f_ma)
                 n_m, f_m = await run.io_bound(grm.mails_senden)
                 if n_m or f_m:
                     log.info("Gebäudereinigung: %s Mail(s) gesendet %s", n_m, f_m)

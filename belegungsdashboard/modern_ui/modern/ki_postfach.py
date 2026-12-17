@@ -179,6 +179,10 @@ def postfach_lauf(heute: date | None = None, jetzt: datetime | None = None, lese
     for m in [m for m in frisch if m.eintrag in neu_ids]:
         if _im_posteingang(m.betreff, m.absender):
             continue
+        from .gr_mail_antwort import ticket_aus_betreff
+
+        if ticket_aus_betreff(m.betreff):              # 4.21: Antwort zu einem Reinigungs-Ticket – steht am Ticket
+            continue
         try:
             inh = inhalt(m.eintrag, m.ablage)
             kandidaten += mail_bearbeiten(m, inh, heute, jetzt, anbieter)

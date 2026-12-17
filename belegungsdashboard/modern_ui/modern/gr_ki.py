@@ -133,7 +133,7 @@ def _offene_antworten(v: dict, jetzt: datetime) -> list[tuple[dict, dict]]:
     erg = []
     for t in v["tickets"]:
         for n in t.get("nachrichten", []):
-            if (n.get("kanal") == "formular" and n.get("art") in ("angenommen", "erledigt") and "ki" not in n
+            if (n.get("kanal") in ("formular", "mail") and n.get("art") in ("angenommen", "erledigt") and "ki" not in n
                     and n.get("zeit", "") >= grenze and ":" in n.get("text", "")):
                 erg.append((t, n))
     return erg
@@ -208,7 +208,7 @@ _CACHE: dict[str, dict] = {}
 
 
 def _rolle(n: dict) -> str:
-    if n.get("kanal") == "formular":
+    if n.get("kanal") in ("formular", "mail"):
         return "Rückmeldung Reinigung"
     if n.get("system") or n.get("von") == gr.SYSTEM:
         return "System"

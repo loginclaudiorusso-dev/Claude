@@ -109,6 +109,18 @@ Anlegen „Hygiene-Notfall“ vor.
   „Als gesendet markieren“.
 - Grenzen: Forms zeigt keinen Verlauf (der steht in der Mail), keine Fotos bei „Jeder kann antworten“.
 
+### Antworten per Mail (ab 4.21, `modern/gr_mail_antwort.py`)
+
+- Schalter `rueckmeldung.mail_antwort` (Admin): `mailtext(per_mail=True)` sagt „direkt antworten, Betreff nicht
+  ändern“. Ordner je PC `netz_kern.persoenlich("gr_mail_ordner")` (`ordner_setzen`, nur `vorgesetzt`).
+- `einlesen` (5-Minuten-Takt in `qr_ui`, nach `grm.einlesen`): `outlook_kern.lesen(ordner, 40)`, nur Betreff mit
+  `[INNternat T-…]`, ≤ 14 Tage, Kennung `mail:<EntryID>` in `rueckmeldungen` (genau einmal, unter der Sperre).
+  Absender = `rueckmeldung.absender` → überspringen (eigene Benachrichtigung).
+- `verbuchen`: Ticket aus dem Betreff; `absender` – Adresse muss einem Empfänger gehören, der das Ticket hat; sonst
+  `rm_pruefen`. `antwort_text` schneidet das Zitat ab, `aktion_und_text` liest das Stichwort der ersten Zeile, dann
+  `grm.eintragen(..., kanal="mail")` – dieselbe Logik und Kennung `gz.FORMULAR` wie das Formular.
+- `gr_ki` prüft `kanal` „formular“ und „mail“; `ki_postfach` überspringt Ticket-Antworten.
+
 ## Rollen der Konten (ab 4.12, `benutzer_kern.ROLLEN`)
 
 - **Administrator** (`admin`): alles, alle Standorte, Benutzerverwaltung, heikle Aufgaben (`admin_pruefen`).

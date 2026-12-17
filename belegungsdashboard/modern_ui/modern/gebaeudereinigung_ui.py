@@ -522,9 +522,9 @@ def _protokoll(a, x: dict) -> None:
     if not x["nachrichten"]:
         leer("Noch keine Einträge.")
     for n in x["nachrichten"]:
-        formular = n.get("kanal") == "formular"                  # 4.11: Antwort per Formular hervorheben
+        formular = n.get("kanal") in ("formular", "mail")        # 4.11: Antwort per Formular hervorheben (4.21: Mail)
         ui.label(("↩ " if formular else "") + f"{_zeit(n['zeit'])} · {n['von']}: {n['text']}"
-                 + (" (per Formular)" if formular else "")).classes(
+                 + ({"formular": " (per Formular)", "mail": " (per Mail)"}.get(n.get("kanal"), ""))).classes(
             "m-zweite" + (" m-leise" if n.get("system") else "") + (" m-name" if formular else "")) \
             .style("white-space:normal")
         k = n.get("ki") or {}
@@ -1435,12 +1435,15 @@ def _rueckmeldung_einstellungen(a, darf_aendern: bool) -> None:
                                PROP + " use-chips")})
     au = ui.switch("Mails automatisch über Outlook senden (klassisches Outlook muss auf dem PC laufen)",
                    value=rm["auto_mail"]).props("dense color=primary")
+    ma = ui.switch("Antworten direkt per Mail erlauben (die Mail sagt dann „einfach antworten“)",
+                   value=rm["mail_antwort"]).props("dense color=primary")
     ab = ui.input("Absender-Postfach (freiwillig, z. B. ein Gruppenpostfach)", value=rm["absender"]).classes(
         "m-feld").props("dense outlined dark").style("max-width:500px")
 
     async def speichern():
         await a.aendern_leicht(grm.speichern, {
             "link": lk.value or "", "auto_mail": bool(au.value), "absender": ab.value or "",
+            "mail_antwort": bool(ma.value),
             "empfaenger": [{"id": z["id"], "name": z["name"].value, "mail": z["mail"].value, "art": z["art"].value,
                             "standorte": list(z["standorte"].value or [])} for z in zeilen]})
     if darf_aendern:
@@ -1453,3 +1456,15 @@ def _rueckmeldung_einstellungen(a, darf_aendern: bool) -> None:
         async def datei():
             await a.aendern_leicht(grm.antwortdatei_setzen, pf.value or "")
         knopf("Antwortdatei speichern", datei, "leise", "save")
+        from . import gr_mail_antwort as gma                    # 4.21: Mail-Antworten aus Outlook lesen
+
+        ui.label("Mail-Antworten: Outlook-Ordner, in dem die Antworten ankommen – z. B. „Posteingang“ oder "
+                 "„Gruppenpostfach/Posteingang“. Nur auf einem PC eintragen, auf dem Outlook läuft; INNternat liest "
+                 "die Mails nur (nichts wird verschoben oder als gelesen markiert).").classes("m-zweite").style(
+            "white-space:normal;max-width:900px")
+        mo = ui.input("Outlook-Ordner für Mail-Antworten auf diesem PC", value=gma.ordner()).classes("m-feld").props(
+            "dense outlined dark clearable").style("max-width:900px;width:100%")
+
+        async def mordner():
+            await a.aendern_leicht(gma.ordner_setzen, mo.value or "")
+        knopf("Ordner speichern", mordner, "leise", "save")

@@ -54,7 +54,8 @@ def einstellung(einst: dict | None = None) -> dict:
     rm = dict(e.get("rueckmeldung") or {})
     return {"link": str(rm.get("link") or ""), "geheim": str(rm.get("geheim") or ""),
             "empfaenger": [dict(x) for x in rm.get("empfaenger") or [] if isinstance(x, dict)],
-            "auto_mail": bool(rm.get("auto_mail")), "absender": str(rm.get("absender") or "")}
+            "auto_mail": bool(rm.get("auto_mail")), "absender": str(rm.get("absender") or ""),
+            "mail_antwort": bool(rm.get("mail_antwort"))}
 
 
 def link_pruefen(wert: str) -> str:
@@ -98,7 +99,7 @@ def speichern(werte: dict) -> str:
         rm["link"] = link_pruefen(werte["link"])
     if "empfaenger" in werte:
         rm["empfaenger"] = empfaenger_norm(werte["empfaenger"])
-    for k in ("auto_mail",):
+    for k in ("auto_mail", "mail_antwort"):
         if k in werte:
             rm[k] = bool(werte[k])
     if "absender" in werte:
@@ -190,7 +191,8 @@ def aktion_aus(text: str) -> str:
 
 # ---- Mail (rein) -----------------------------------------------------------------------------------------------------
 
-def mailtext(t: dict, empf: dict, link: str, raum_text: str = "", jetzt: datetime | None = None) -> tuple[str, str]:
+def mailtext(t: dict, empf: dict, link: str, raum_text: str = "", jetzt: datetime | None = None,
+             per_mail: bool = False) -> tuple[str, str]:
     """(Betreff, Text) der Benachrichtigung an einen Empfänger – mit Verlauf und persönlichem Antwort-Link. Rein."""
     from . import gr_fristen as gf
 
@@ -210,7 +212,12 @@ def mailtext(t: dict, empf: dict, link: str, raum_text: str = "", jetzt: datetim
             zt = gr._zeit(n.get("zeit", ""))
             z.append(f"- {zt:%d.%m. %H:%M} {n.get('von', '')}: {n.get('text', '')}" if zt else f"- {n.get('text', '')}")
         z.append("")
-    if link:
+    if per_mail:                                       # 4.21: Antwort direkt per Mail
+        z += ["Sie können direkt auf diese Mail antworten (den Betreff bitte nicht ändern). Beginnt Ihre Antwort mit",
+              "„Angenommen“ oder „Erledigt“, wird der Auftrag entsprechend gesetzt; alles andere kommt als Nachricht an."]
+        if link:
+            z += ["", "Oder über diesen Link (angenommen, erledigt, Rückfrage, Terminvorschlag …):", link]
+    elif link:
         z += ["Bitte antworten Sie über diesen Link (angenommen, erledigt, Rückfrage, Terminvorschlag …):", link, "",
               "Bitte nicht direkt auf diese Mail antworten – Antworten bitte über den Link."]
     z += ["", "Vielen Dank!"]
@@ -233,7 +240,7 @@ def mails_faellig(v: dict, einst: dict, raeume: dict | None = None) -> list[dict
             if e is None:
                 continue
             link = persoenlicher_link(rm["link"], t["id"], eid, rm["geheim"])
-            betreff, text = mailtext(t, e, link, raum_text)
+            betreff, text = mailtext(t, e, link, raum_text, per_mail=rm["mail_antwort"])
             erg.append({"ticket": t["id"], "empfaenger": eid, "an": e["mail"], "betreff": betreff, "text": text})
     return erg
 
@@ -308,20 +315,25 @@ def verbuchen(v: dict, roh: dict, rm: dict, jetzt: datetime) -> str:
         return f"Unbekannte Auswahl „{roh['aktion_text']}“"
     zeit = gr._zeit(roh["zeit"]) or jetzt
     von = f"{roh['name'] or e['name']} ({e['name']})" if roh["name"] and roh["name"] != e["name"] else e["name"]
-    text = AKTIONEN[roh["aktion"]] + (f" – Termin {roh['termin']}" if roh["termin"] else "") + \
-        (f": {roh['text']}" if roh["text"] else "")
+    return eintragen(v, t, e, roh["aktion"], roh["termin"], roh["text"], zeit, von, "formular")
+
+
+def eintragen(v: dict, t: dict, e: dict, aktion: str, termin: str, freitext: str, zeit: datetime, von: str,
+              kanal: str) -> str:
+    """4.21: gemeinsam für Formular und Mail – Status (nur angenommen/erledigt) und Eintrag im Verlauf unter der
+    Kennung „Formular“. Rückgabe: "" oder Grund für „Zu prüfen“. Ändert ``v``."""
+    text = AKTIONEN[aktion] + (f" – Termin {termin}" if termin else "") + (f": {freitext}" if freitext else "")
     hinweis = ""
     with gz.als(gz.FORMULAR):
-        if roh["aktion"] == "angenommen" and t["status"] == "offen":
+        if aktion == "angenommen" and t["status"] == "offen":
             gr.status_setzen(v, t, "in_bearbeitung", zeit, von)
-        elif roh["aktion"] == "erledigt" and t["status"] in gr.TICKET_AKTIV:
+        elif aktion == "erledigt" and t["status"] in gr.TICKET_AKTIV:
             gr.status_setzen(v, t, "erledigt", zeit, von)
-        elif roh["aktion"] in ("angenommen", "erledigt") and t["status"] not in gr.TICKET_AKTIV:
-            hinweis = f"„{AKTIONEN[roh['aktion']]}“ zu einem Ticket mit Status {gr.TICKET_STATUS[t['status']]}"
-        if roh["aktion"] in ("termin", "nicht_moeglich"):
+        elif aktion in ("angenommen", "erledigt") and t["status"] not in gr.TICKET_AKTIV:
+            hinweis = f"„{AKTIONEN[aktion]}“ zu einem Ticket mit Status {gr.TICKET_STATUS[t['status']]}"
+        if aktion in ("termin", "nicht_moeglich"):
             hinweis = f"{e['name']}: {text}"
-    t["nachrichten"].append({"zeit": gr._iso(zeit), "von": von, "text": text, "kanal": "formular",
-                             "art": roh["aktion"]})
+    t["nachrichten"].append({"zeit": gr._iso(zeit), "von": von, "text": text, "kanal": kanal, "art": aktion})
     return hinweis
 
 
