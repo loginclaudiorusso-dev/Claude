@@ -449,6 +449,12 @@ def _postfach(a, t: Tag) -> None:
             _anleitung(a, k)                          # 1.36: „Was ist zu tun?“ – damit jeder weiß, was gemeint ist
             ui.label("Tasten: ↑ ↓ Aufgabe wählen" + (" · L lösen" if k.aktion else "") + " · S später").classes(
                 "m-tasten-hinweis")
+            if k.id == "tierzimmer":                    # 4.20: Liste mit Senden/Erinnern je Person
+                from . import tierzimmer_ui
+
+                tierzimmer_ui.cockpit(a, fuellen)
+                _danach(a, k)
+                return
             if getattr(k, "fall", None) is not None:          # 0.91: ein Fall → Vergleich geplant ↔ Vorschlag
                 _fall_vergleich(a, k)
                 _danach(a, k)

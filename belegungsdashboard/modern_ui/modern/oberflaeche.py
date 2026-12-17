@@ -1329,6 +1329,12 @@ async def _melde_takt() -> None:
             await run.io_bound(internat_reinigung.ablegen)
         except Exception:                      # noqa: BLE001
             log.exception("Internat-Reinigung")
+        try:                                   # 4.20: Tierzimmer-Unterlagen für alle in Tierzimmern
+            from . import tierzimmer_kern
+
+            await run.io_bound(tierzimmer_kern.abgleichen)
+        except Exception:                      # noqa: BLE001
+            log.exception("Tierzimmer-Unterlagen")
         try:                                   # 4.14: Archiv aufräumen (Aufbewahrungszeit abgelaufen)
             from . import meldungen_archiv
 

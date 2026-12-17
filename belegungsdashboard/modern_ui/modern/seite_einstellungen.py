@@ -56,6 +56,9 @@ def daten(a) -> None:
         from . import ki_kern                      # 4.13: KI-Meldungen (nur lokal)
 
         a.daten["ki_meldungen"] = {"einst": ki_kern.einstellungen(), "pc": ki_kern.pc(), "status": ki_kern.status()}
+        from . import tierzimmer_kern              # 4.20: Tierzimmer-Unterlagen
+
+        a.daten["tierzimmer"] = tierzimmer_kern.einstellungen_daten()
     elif ansicht == "benutzer":                    # 1.33
         from . import benutzer_ui
 
@@ -406,6 +409,9 @@ def _allgemein(a) -> None:
             from . import ki_einstellungen_ui           # 4.13: KI-Meldungen (lokale KI, nur Vorschläge)
 
             ki_einstellungen_ui.block(a, d.get("ki_meldungen"))
+            from . import tierzimmer_ui                 # 4.20: Tierzimmer-Unterlagen (Vorlage, Mapping, E-Mails)
+
+            tierzimmer_ui.einstellungen_block(a, d.get("tierzimmer"))
 
 
 # ---- Stammdaten -------------------------------------------------------------------------

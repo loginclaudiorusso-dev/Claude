@@ -243,3 +243,37 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   (`malus_daten`), Code muss im aktiven Katalog stehen (oder „KEIN“), Bezüge nur Reklamation/Ticket aus der Eingabe,
   jede Zahl der Begründung muss in der Eingabe stehen; füllt nur den Dialog. `haeufungen` (rein, Zählungen) +
   `analyse` (Bereich `reinigung_analyse`, nur `vorgesetzt`): Belege = Kennzahl-Schlüssel, Zahlen nur aus Kennzahlen.
+
+## Tierzimmer-Unterlagen (ab 4.20, `modern/tierzimmer_kern.py`, `tierzimmer_ui.py`, `tn_kontakt.py`)
+
+- **Vorlage:** `<gemeinsamer Datenordner>/Vorlagen/Tierzimmer/Unterbringung_mit_Tier.docx` (`netz_kern.basis()`,
+  gilt für alle Standorte). Hochladen nur über Einstellungen → Allgemein (`vorlage_setzen`, prüft DOCX mit
+  FORMTEXT-Feldern). Das echte Dokument (mit Namen der Standortleitungen) kommt **nie** ins Repo; Tests bauen eine
+  synthetische Mini-Vorlage.
+- **Befüllen** (`befuellen`, rein, ohne lxml): je `<w:tr>` die Beschriftung der Zelle ohne Feld (`norm`: klein, ohne
+  `:`/`*`) → erstes FORMTEXT-Feld der Zeile; ersetzt wird nur das Feldergebnis zwischen `separate` und `end`, das
+  Feld bleibt. `TN-ID:` (Kopf-/Fußzeile, Dokument) bekommt die TN-Nummer, `{{MITARBEITER}}` = angemeldetes Konto
+  (`benutzer_kern.anzeige()`). Alle anderen Archivteile byte-gleich.
+- **Mapping** (Einstellung `modern_tierzimmer.mapping`, {normierte Beschriftung: Quelle aus `QUELLEN`}), Standard
+  `STANDARD_MAPPING`: „name, vorname“→name, „maßnahme“→massnahme, „unterbringungszeitraum“→zeitraum,
+  „unterbringung in“→zimmer. Alles andere (Tier, Gewicht, Chip, Notfallperson, Nachweise, Unterschriften) bleibt leer.
+- **Mail-Vorlagen** `VORLAGE_A` (Erstversand) / `VORLAGE_B` (Erinnerung), Platzhalter `{{Vorname}}`, `{{Nachname}}`,
+  `{{Zimmernummer}}` (`mail_text`); in den Einstellungen änderbar (`mail_a`/`mail_b` = [Betreff, Text]).
+- **Auslöser:** Hook auf `zimmerplan.zuweisungen_speichern` (`installieren()` in `kern.py`) → `zuweisung_pruefen`:
+  Tierzimmer → erzeugen bzw. bei Zimmerwechsel/fehlender Vorlage neu vorbefüllen (solange offen); kein Tierzimmer →
+  „entfällt“. Takt `abgleichen` in `oberflaeche._melde_takt`: nur Anreisen ab heute (oder schon bekannte), Auszüge →
+  „entfällt“.
+- **Daten** je Standort `importe/modern_tierzimmer.json` {schluessel: {name, zimmer, von, bis, status, datei,
+  datei_unterschrieben, erstversand, erinnerungen[iso], verlauf[{status, zeit, wer, notiz}], fehlt}}; Dateien in der
+  Teilnehmer-Akte (`_ablegen`: vorbefüllt überschreibt, Upload bekommt „ (2)“). E-Mail der Teilnehmenden
+  `importe/modern_tn_kontakt.json` (`tn_kontakt.email_setzen`, geprüft mit `mieter_kontakt.email_pruefen`).
+- **Status:** `vorbefuellt` → `ausgehaendigt` (Erstversand per Outlook ohne Entwurf, oder „Als ausgehändigt
+  markieren“) → `unterschrieben` (Upload); `zuruecksetzen`. Rechte: `anreisen` (Einstellungen/Vorlage:
+  `einstellungen`).
+- **Versand** `senden(schluessel, art, sender=None)`: `outlook_senden` (klassisches Outlook, Anhang, Absender-Postfach,
+  optional nur Entwurf). Grund mit „Outlook“ → `.eml` (`eml`, `X-Unsent: 1`, DOCX-Anhang) als Download, Erstversand
+  dann ohne Statuswechsel; andere Gründe → Fehler. Ohne Adresse: ValueError, Knöpfe gesperrt.
+- **Cockpit:** `kern.tierzimmer_karte` (`offen()`: offene Datensätze, Frist `hinweis_tage` ab Erzeugung, Anreise in
+  ≤ 3 Tagen = `bald`/dringend); Detail `tierzimmer_ui.cockpit` in `seite_heute.detail_fuellen`. Box in der Akte über
+  `mieter_akte_ui.akte_panel(oben=…)`.
+

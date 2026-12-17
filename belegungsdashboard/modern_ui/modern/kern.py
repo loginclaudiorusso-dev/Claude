@@ -925,11 +925,27 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
         k = allergie_karte(stand, heute)
         if k is not None:
             erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
+    if "tierzimmer" not in weg and (k := tierzimmer_karte(heute)) is not None:   # 4.20: Rücklauf Tierzimmer
+        erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
     for k in routinen_karten(stand, heute):                       # 4.7: wiederkehrende Erinnerungen
         if k.id not in weg:
             erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
     termin_zimmer_setzen(erg, stand)
     return erg
+
+
+def tierzimmer_karte(heute: date) -> Karte | None:
+    """4.20: Tierzimmer-Bewohner, deren unterschriebene Unterlagen noch fehlen."""
+    from . import tierzimmer_kern as tk
+
+    try:
+        offen = tk.offen(heute)
+    except Exception:                          # noqa: BLE001 – Zusatz
+        return None
+    if not offen:
+        return None
+    stufe, titel, detail = tk.karte_text(offen)
+    return Karte("tierzimmer", stufe, titel, detail)
 
 
 def routinen_karten(stand: zp.Planstand | None, heute: date) -> list[Karte]:
@@ -1221,11 +1237,15 @@ def nach_planung(stand: zp.Planstand, heute: date | None = None, wochen: int = 1
 SYMBOL = {"fm": "key_off", "anreise": "flight_land", "konflikte": "warning", "unbewohnbar": "report", "strittig": "sync_problem", "rios": "compare_arrows", "eintragen": "edit_note",
           "reinigung": "cleaning_services", "abreisen": "flight_takeoff", "facility": "electrical_services",
           "maengel": "build", "engpass": "trending_down", "termin": "event", "mail": "mail", "posteingang": "mail",
-          "mieterende": "key", "gebaeudeplan": "description", "umzug": "swap_horiz", "n": "campaign"}
+          "mieterende": "key", "gebaeudeplan": "description", "umzug": "swap_horiz", "n": "campaign",
+          "tierzimmer": "pets"}
 
 
 # 1.36: „Was ist zu tun?“ – ein kurzer Satz je Aufgabentyp in der Lesespalte der Startseite
 ANLEITUNG = {
+    "tierzimmer": "Wer in einem Tierzimmer wohnt, braucht die unterschriebenen Unterlagen zur Unterbringung mit Tier. "
+                  "Das Dokument wurde vorbefüllt und liegt in der Akte. Per E-Mail senden oder erinnern – kommt es "
+                  "unterschrieben zurück, in der Akte der Person unter „Tierzimmer-Unterlagen“ hochladen.",
     "anreise": "Für diese Anreise fehlen noch Zimmer. Die Vorschläge prüfen und mit einem Klick übernehmen – oder "
                "einzelne Personen unter Anreisen → Zuteilen von Hand umsetzen.",
     "konflikte": "Geplante Zimmer passen nicht mehr (z. B. belegt, gesperrt, Mangel). Für jeden Fall das vorgeschlagene "
@@ -1537,3 +1557,7 @@ _kontingent.installieren()                         # 1.75: Zimmer für Gruppen b
 from . import gruppen_kern as _gruppen  # noqa: E402
 
 _gruppen.installieren()                            # 4.15: Gäste einer Gruppe dürfen in die Zimmer ihrer Gruppe
+
+from . import tierzimmer_kern as _tierzimmer  # noqa: E402
+
+_tierzimmer.installieren()                         # 4.20: Tierzimmer-Unterlagen bei Zuweisung in ein Tierzimmer

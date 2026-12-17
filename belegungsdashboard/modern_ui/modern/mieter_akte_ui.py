@@ -36,13 +36,17 @@ async def panel(a, mv) -> None:
         lambda: panel(a, mv))
 
 
-async def akte_panel(a, titel: str, info: str, liste_fn, ordner_fn, ablegen_aufruf, entfernen_aufruf, neu) -> None:
-    """1.81: gemeinsames Panel für Mieter- und Teilnehmer-Akte (``*_aufruf`` liefern (Funktion, *Argumente))."""
+async def akte_panel(a, titel: str, info: str, liste_fn, ordner_fn, ablegen_aufruf, entfernen_aufruf, neu,
+                     oben=None) -> None:
+    """1.81: gemeinsames Panel für Mieter- und Teilnehmer-Akte (``*_aufruf`` liefern (Funktion, *Argumente)).
+    4.20: ``oben`` – optionaler Baustein über der Dateiliste (z. B. Tierzimmer-Unterlagen)."""
     liste = await run.io_bound(liste_fn)
     ordner = await run.io_bound(ordner_fn)
 
     def bauen():
         ui.label(info).classes("m-ptext")
+        if oben is not None:
+            oben()
         up_ordner = Path(tempfile.gettempdir()) / "belegung_uploads" / uuid.uuid4().hex[:8]
 
         async def hochgeladen(e):
