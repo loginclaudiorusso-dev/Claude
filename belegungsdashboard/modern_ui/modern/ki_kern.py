@@ -54,7 +54,9 @@ PC_MODELL = "ki_modell"
 BEREICHE = {"briefing": "Tagesbriefing", "belegung": "Belegung & Gebäudeplan",
             "postfach": "Mails & Postfach", "hilfsmittel": "Hilfsmittel",           # 4.17
             "reinigung_klassifizieren": "Reinigung: Ticket einordnen",               # 4.18
-            "reinigung_rueckmeldung": "Reinigung: Rückmeldungen prüfen und Verlauf zusammenfassen"}
+            "reinigung_rueckmeldung": "Reinigung: Rückmeldungen prüfen und Verlauf zusammenfassen",
+            "reinigung_malus": "Reinigung: Malus-Entwurf (Vorgesetzte)",            # 4.19
+            "reinigung_analyse": "Reinigung: Musteranalyse (Vorgesetzte)"}
 
 
 class KIFehler(RuntimeError):

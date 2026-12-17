@@ -487,7 +487,7 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
             ki_info.set_text((f"✨ KI-Vorschlag: {erg['begruendung']} – bitte prüfen, gespeichert wird erst mit "
                               "„Ticket anlegen“." if erg["quelle"] == "KI" else "")
                              + (" " if erg["quelle"] == "KI" and erg["hinweis"] else "") + erg["hinweis"])
-        knopf("✨ Vorschlag", ki_vorschlag, "leise", "auto_awesome",
+        knopf("KI-Vorschlag", ki_vorschlag, "leise", "auto_awesome",
               "Kategorie und Stufe aus der Beschreibung vorschlagen (lokale KI; ohne KI gilt die Regel)")
         tm = ui.input("Wunschtermin (statt Frist, freiwillig)").classes("m-feld").props("dense outlined dark type=date")
         tm.bind_visibility_from(dr, "value", lambda v: v == "niedrig")
@@ -619,7 +619,7 @@ def _zusammenfassung(a, t: dict) -> None:
             for p_ in erg["punkte"]:
                 ui.label("• Offen: " + p_).classes("m-ki-hinweis")
             ui.label("Nur zur Übersicht – maßgeblich ist der Verlauf unten.").classes("m-zweite")
-    knopf("✨ Verlauf zusammenfassen", los, "leise", "auto_awesome", "Zusammenfassung der lokalen KI (ohne Namen)")
+    knopf("Verlauf zusammenfassen (KI)", los, "leise", "auto_awesome", "Zusammenfassung der lokalen KI (ohne Namen)")
 
 
 def _fristen_block(a, t: dict) -> None:
@@ -1151,6 +1151,24 @@ def malus_neu(a, standort: str = "", raum: str = "", reklamation: str = "") -> N
         be = ui.textarea("Begründung (was, wann, wo)").classes("m-feld").props("dense outlined dark autogrow")
         if reklamation:
             ui.label(f"zu Reklamation {reklamation}").classes("m-zweite")
+        if reklamation and gz.hat("vorgesetzt"):                                        # 4.19: KI-Entwurf
+            from . import gr_ki
+
+            ki_info = ui.label("").classes("m-zweite").style("white-space:normal")
+
+            async def entwurf():
+                ki_info.set_text("Die lokale KI entwirft …")
+                try:
+                    erg = await run.io_bound(gr_ki.malus_entwurf, reklamation)
+                except ValueError as exc:
+                    ki_info.set_text(str(exc))
+                    return
+                if erg["code"] in opt:
+                    code.set_value(erg["code"])
+                be.set_value(erg["begruendung"])
+                ki_info.set_text(erg["hinweis"])
+            knopf("KI-Entwurf", entwurf, "leise", "auto_awesome",
+                  "Begründung und Katalog-Code aus Reklamation und Verlauf entwerfen (lokale KI) – nur vorausfüllen")
         ui.label("Der Vorschlag wird von Vorgesetzten geprüft und erst dann in der Abrechnung berücksichtigt."
                  ).classes("m-zweite").style("white-space:normal")
 
@@ -1208,6 +1226,7 @@ def _auswertung(a) -> None:
             ui.label(mo).classes("m-mono")
             for s_ in aw["standorte"]:
                 ui.label(gr.eur(aw["je_monat"][f"{mo}|{s_}"])).classes("m-mono")
+    _haeufungen(a, von, bis)                                                            # 4.19
     with ui.element("div").classes("m-zweispaltig").style("align-items:start;gap:24px"):
         for titel, daten in (("Je Kategorie", aw["je_kategorie"]), ("Je Raumgruppe", aw["je_raumgruppe"])):
             with ui.element("div"):
@@ -1219,6 +1238,49 @@ def _auswertung(a) -> None:
                         ui.label(k)
                         ui.label(str(n)).classes("m-mono")
                         ui.label(gr.eur(s_)).classes("m-mono")
+
+
+def _haeufungen(a, von: str, bis: str) -> None:
+    """4.19: Häufungen (gezählt von INNternat) und auf Klick die Einordnung der lokalen KI."""
+    from . import gr_ki
+
+    kz = gr_ki.haeufungen(a.daten["v"], a.daten["rb"], von, bis, _sts(a))
+    ui.label("Häufungen (Tickets und Reklamationen im Zeitraum)").classes("m-abschnitt")
+    top = sorted(((k, n) for k, n in kz.items() if "gesamt" not in k), key=lambda x: -x[1])[:12]
+    if not top:
+        leer("Keine Tickets oder Reklamationen im Zeitraum.")
+        return
+    for k, n in top:
+        with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:1fr 60px"):
+            ui.label(k)
+            ui.label(str(n)).classes("m-mono")
+    box = ui.element("div")
+
+    async def erklaeren():
+        box.clear()
+        with box:
+            ui.label("Die lokale KI sucht Auffälligkeiten …").classes("m-zweite")
+        try:
+            erg = await run.io_bound(gr_ki.analyse, von, bis, _sts(a))
+        except ValueError as exc:
+            erg = {"ok": False, "grund": str(exc)}
+        box.clear()
+        with box:
+            if not erg["ok"]:
+                ui.label(f"Keine KI-Einordnung: {erg['grund']}").classes("m-zweite")
+                return
+            for b in erg["befunde"]:
+                with ui.element("article").classes("m-ki-karte"):
+                    with ui.element("div").classes("m-ki-kopf"):
+                        ui.label("✨ KI").classes("m-ki-marke")
+                        ui.label(b["titel"]).classes("m-ki-titel")
+                    ui.label(b["text"]).classes("m-ki-text")
+                    ui.label("Beleg: " + " · ".join(f"{k}: {n}" for k, n in b["beleg"])).classes("m-zweite")
+            for e in erg["empfehlungen"]:
+                ui.label("→ " + e).classes("m-ki-hinweis")
+            ui.label("Die Zahlen zählt INNternat; die KI ordnet nur ein.").classes("m-zweite")
+    knopf("Auffälligkeiten erklären (KI)", erklaeren, "leise", "auto_awesome",
+          "Häufungen von der lokalen KI einordnen lassen (nur Zählungen, keine Namen, keine Beträge)")
 
 
 async def _auswertung_excel(a) -> None:

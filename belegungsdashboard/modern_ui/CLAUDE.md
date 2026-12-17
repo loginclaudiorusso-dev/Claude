@@ -239,3 +239,7 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   letzten 7 Tage, höchstens 5 je Lauf, reserviert unter der Sperre (`nachricht["ki"]`). Rückfrage/Widerspruch zu
   „erledigt“ → `rm_pruefen` (`quelle="ki"`); der Ticket-Status wird nie geändert.
 - `zusammenfassen` (Knopf im Ticket): Verlauf mit Rollen statt Namen (`verlauf_daten`), Zwischenspeicher je Stand.
+- Ab 4.19: `malus_entwurf(rid)` (nur `vorgesetzt`, Bereich `reinigung_malus`): Daten ohne Namen und Beträge
+  (`malus_daten`), Code muss im aktiven Katalog stehen (oder „KEIN“), Bezüge nur Reklamation/Ticket aus der Eingabe,
+  jede Zahl der Begründung muss in der Eingabe stehen; füllt nur den Dialog. `haeufungen` (rein, Zählungen) +
+  `analyse` (Bereich `reinigung_analyse`, nur `vorgesetzt`): Belege = Kennzahl-Schlüssel, Zahlen nur aus Kennzahlen.

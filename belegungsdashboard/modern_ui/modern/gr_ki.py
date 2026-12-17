@@ -242,3 +242,194 @@ def zusammenfassen(tid: str, anbieter=None, jetzt: datetime | None = None) -> di
     if r.ok:
         _CACHE[schl] = erg
     return erg
+
+
+# ---- 4.19: Malus-Entwurf (nur Vorgesetzte/Admin) ----------------------------------------------------------------------
+
+MALUS = kk.Aktion(
+    name="reinigung_malus", bereich="reinigung_malus",
+    aufgabe=("DATEN enthält eine Reklamation in der Gebäudereinigung (ggf. mit Ticket und Verlauf, nur Rollen statt "
+             "Namen) und den Malus-Katalog. Entwirf eine sachliche Begründung für einen Malus (was war vereinbart, was "
+             "ist passiert, wann, welche Frist) in höchstens 4 Sätzen und wähle den passenden Katalog-Code – oder "
+             "\"KEIN\", wenn die Daten keinen Malus tragen. In \"bezug\" die Kennungen (Reklamation/Ticket) aus DATEN, "
+             "auf die du dich stützt. Keine Beträge, keine Wertungen über Personen, nur Zahlen und Daten aus DATEN."),
+    schema={"type": "object", "additionalProperties": False, "required": ["passt", "code", "begruendung", "bezug"],
+            "properties": {"passt": {"type": "boolean"}, "code": {"type": "string", "maxLength": 12},
+                           "begruendung": kk.text_feld(500, 4, 10),
+                           "bezug": {"type": "array", "minItems": 1, "maxItems": 3,
+                                     "items": {"type": "string", "maxLength": 12}}}},
+)
+
+
+def _zahlen_erlaubt(daten: dict) -> set[int]:
+    return {int(z) for z in re.findall(r"\d+", json.dumps(daten, ensure_ascii=False))}
+
+
+def _malus_fachlich(antwort: dict, daten: dict) -> list[str]:
+    from . import ki_aktionen as ka
+
+    codes = {k["code"] for k in daten.get("katalog", [])} | {"KEIN"}
+    ids = {daten.get("reklamation", {}).get("id")} | {daten.get("ticket", {}).get("id")}
+    fehler = [] if antwort.get("code") in codes else [f"Code {antwort.get('code')} nicht im Katalog"]
+    fehler += [f"Bezug {b} nicht in den Daten" for b in antwort.get("bezug", []) if b not in ids]
+    return fehler + ka.zahlen_belegt([antwort.get("begruendung", "")], _zahlen_erlaubt(daten))
+
+
+MALUS.fachlich = _malus_fachlich
+
+
+def malus_daten(rid: str, v: dict | None = None, einst: dict | None = None) -> dict:
+    """Reklamation (+ Ticket) ohne Namen und Beträge, aktiver Katalog ohne Werte. Rein bis auf Lesen."""
+    from . import gr_malus as gm
+
+    v = v or gz.sicht(gr.vorgaenge())
+    einst = einst or gr.einstellungen()
+    r = next((x for x in v["reklamationen"] if x["id"] == rid), None)
+    if r is None:
+        raise ValueError("Reklamation nicht gefunden.")
+    d = {"reklamation": {"id": r["id"], "art": gr.REK_ART.get(r.get("art"), r.get("art", "")),
+                         "quelle": gr.REK_QUELLE.get(r.get("quelle", ""), ""), "status": r.get("status", ""),
+                         "beschreibung": kk.sauber(r.get("beschreibung", ""), 600),
+                         "frist_stunden": r.get("frist") or "",
+                         "frist_bis": str(r.get("frist_ablauf") or r.get("frist_bis") or "")[:16],
+                         "leistungsdatum": str(r.get("leistungsdatum") or "")[:10],
+                         "erstellt": str(r.get("erstellt", ""))[:16],
+                         "verlauf": [{"zeit": n.get("zeit", "")[:16], "wer": _rolle(n),
+                                      "text": kk.sauber(n.get("text", ""), 300)} for n in r.get("nachrichten", [])[-10:]]},
+         "katalog": [{"code": k["code"], "text": k["text"], "kategorie": k["kategorie"]}
+                     for k in gm.katalog(einst) if k.get("aktiv", True)],
+         "regel_code": gm.standard_code(r)}
+    t = next((x for x in v["tickets"] if x["id"] == r.get("ticket")), None)
+    if t is not None:
+        d["ticket"] = {"id": t["id"], **verlauf_daten(t)["ticket"], "verlauf": verlauf_daten(t)["verlauf"][-10:]}
+    return d
+
+
+def malus_entwurf(rid: str, anbieter=None, jetzt: datetime | None = None) -> dict:
+    """{ok, code, begruendung, quelle, hinweis} – füllt nur den Malus-Dialog; vorgeschlagen und freigegeben wird von
+    Menschen (Vier-Augen bleibt). Ohne KI: Regel-Code und eine Vorlage für die Begründung."""
+    gz.pruefen("vorgesetzt", "Malus-Entwurf")
+    d = malus_daten(rid)
+    rk = d["reklamation"]
+    vorlage = (f"Reklamation {rk['id']} ({rk['art']}, {rk['quelle']}) vom {rk['erstellt'][:10]}: {rk['beschreibung']}"
+               + (f" Frist bis {rk['frist_bis'][:16].replace('T', ' ')}." if rk["frist_bis"] else ""))
+    erg = {"ok": False, "code": d["regel_code"], "begruendung": vorlage[:500], "quelle": "Regel", "hinweis": ""}
+    r = kk.ausfuehren(MALUS, d, anbieter, jetzt)
+    if not r.ok:
+        erg["hinweis"] = f"Ohne KI-Entwurf ({r.grund}) – Code laut Regel, Begründung als Vorlage."
+        return erg
+    if r.werte["code"] == "KEIN":
+        erg["hinweis"] = f"Die KI sieht keinen Malus-Grund: {r.werte['begruendung']}"
+        return erg
+    erg.update(ok=True, code=r.werte["code"], begruendung=r.werte["begruendung"], quelle="KI",
+               hinweis="✨ KI-Entwurf – bitte prüfen und anpassen. Gespeichert wird erst mit „Vorschlagen“; "
+                       "freigegeben wird wie immer im Vier-Augen-Prinzip.")
+    return erg
+
+
+# ---- 4.19: Musteranalyse (nur Vorgesetzte/Admin) ----------------------------------------------------------------------
+
+WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+ANALYSE = kk.Aktion(
+    name="reinigung_analyse", bereich="reinigung_analyse",
+    aufgabe=("DATEN enthält Kennzahlen der Gebäudereinigung für einen Zeitraum (Schlüssel → Zahl; die Schlüssel "
+             "beschreiben Bereich, Raum, Kategorie, Wochentag oder Standort). Finde höchstens 5 Häufungen oder "
+             "Auffälligkeiten (z. B. ein Bereich mit vielen Reklamationen, ein Wochentag mit vielen Tickets) – je mit "
+             "titel, text (höchstens 2 Sätze) und beleg = die Kennzahl-Schlüssel, auf die du dich stützt. Dazu "
+             "höchstens 3 sachliche Empfehlungen. Nenne nur Zahlen, die genau so in den Kennzahlen stehen."),
+    schema={"type": "object", "additionalProperties": False, "required": ["passt", "befunde", "empfehlungen"],
+            "properties": {
+                "passt": {"type": "boolean"},
+                "befunde": {"type": "array", "maxItems": 5, "items": {
+                    "type": "object", "additionalProperties": False, "required": ["titel", "text", "beleg"],
+                    "properties": {"titel": kk.text_feld(80, 1, 3), "text": kk.text_feld(240, 2, 5),
+                                   "beleg": {"type": "array", "minItems": 1, "maxItems": 4,
+                                             "items": {"type": "string", "maxLength": 120}}}}},
+                "empfehlungen": {"type": "array", "maxItems": 3, "items": kk.text_feld(160, 2, 5)}}},
+)
+
+
+def _analyse_fachlich(antwort: dict, daten: dict) -> list[str]:
+    from . import ki_aktionen as ka
+
+    kz = daten.get("kennzahlen", {})
+    fehler = [f"Beleg {b} nicht in den Kennzahlen" for x in antwort.get("befunde", []) for b in x.get("beleg", [])
+              if b not in kz]
+    erlaubt = {int(w) for w in kz.values()} | _zahlen_erlaubt({"z": daten.get("zeitraum", ""), "k": list(kz)})
+    texte = [x.get("titel", "") + " " + x.get("text", "") for x in antwort.get("befunde", [])] + \
+        list(antwort.get("empfehlungen", []))
+    return fehler + ka.zahlen_belegt(texte, erlaubt)
+
+
+ANALYSE.fachlich = _analyse_fachlich
+
+
+def haeufungen(v: dict, rb: dict, von: str, bis: str, standorte) -> dict[str, int]:
+    """Kennzahlen für die Musteranalyse (rein, nur Zählungen): je Standort, Raumgruppe, Raum (Top 8), Kategorie,
+    Wochentag und Reklamationsart – Tickets, Reklamationen, Fristüberschreitungen."""
+    from . import gr_malus as gm
+
+    monate = set(gm._monate(von, bis))
+    sts = set(standorte)
+    raeume = {r["id"]: r for r in rb.get("raeume", [])}
+    rgs = rb.get("raumgruppen") or {}
+
+    def rg_name(rid: str) -> str:
+        rg = (raeume.get(rid) or {}).get("raumgruppe") or ""
+        return ((rgs.get(rg) or {}).get("bezeichnung", rg) if rg else "ohne Raum") or "ohne Raumgruppe"
+
+    def raum_name(rid: str) -> str:
+        r = raeume.get(rid)
+        return f"{r.get('gebaeude', '')} {r.get('raum_nr', '')} {r.get('bezeichnung', '')}".strip() if r else "ohne Raum"
+
+    kz: dict[str, int] = {}
+
+    def plus(k: str, n: int = 1) -> None:
+        kz[k] = kz.get(k, 0) + n
+    tickets = [t for t in v.get("tickets", []) if t["standort"] in sts and (t.get("erstellt") or "")[:7] in monate]
+    reks = [r for r in v.get("reklamationen", []) if r["standort"] in sts and (r.get("erstellt") or "")[:7] in monate]
+    raum_zahl: dict[str, int] = {}
+    for t in tickets:
+        plus("Tickets gesamt")
+        plus(f"Tickets · Standort {gr.STANDORTE.get(t['standort'], t['standort'])}")
+        plus(f"Tickets · Raumgruppe {rg_name(t.get('raum', ''))}")
+        plus(f"Tickets · Kategorie {KATEGORIEN.get(t.get('kategorie') or '', 'nicht eingeordnet')}")
+        z = gr._zeit(t.get("erstellt", ""))
+        if z is not None:
+            plus(f"Tickets · {WOCHENTAGE[z.weekday()]}")
+        raum_zahl[raum_name(t.get("raum", ""))] = raum_zahl.get(raum_name(t.get("raum", "")), 0) + 1
+    for r in reks:
+        plus("Reklamationen gesamt")
+        plus(f"Reklamationen · Standort {gr.STANDORTE.get(r['standort'], r['standort'])}")
+        plus(f"Reklamationen · Raumgruppe {rg_name(r.get('raum', ''))}")
+        plus(f"Reklamationen · Art {gr.REK_ART.get(r.get('art'), r.get('art', ''))}")
+        if r.get("quelle") == "frist":
+            plus("Fristüberschreitungen gesamt")
+            plus(f"Fristüberschreitungen · Raumgruppe {rg_name(r.get('raum', ''))}")
+        raum_zahl[raum_name(r.get("raum", ""))] = raum_zahl.get(raum_name(r.get("raum", "")), 0) + 1
+    for name, n in sorted(raum_zahl.items(), key=lambda x: (-x[1], x[0]))[:8]:
+        if n >= 2:
+            kz[f"Tickets+Reklamationen · Raum {name}"] = n
+    return kz
+
+
+def analyse(von: str, bis: str, standorte, anbieter=None, jetzt: datetime | None = None) -> dict:
+    """{kennzahlen, ok, befunde [{titel, text, beleg [(Schlüssel, Zahl)]}], empfehlungen, grund}. Die Zahlen kommen
+    immer aus :func:`haeufungen`; die KI ordnet nur ein."""
+    gz.pruefen("vorgesetzt", "Musteranalyse")
+    v = gz.sicht(gr.vorgaenge())
+    rb = gz.raumbuch_sicht(gr.raumbuch())
+    sts = [s for s in standorte if s in gz.standorte()]
+    kz = haeufungen(v, rb, von, bis, sts)
+    erg = {"kennzahlen": kz, "ok": False, "befunde": [], "empfehlungen": [], "grund": ""}
+    if kz.get("Tickets gesamt", 0) + kz.get("Reklamationen gesamt", 0) < 3:
+        erg["grund"] = "Zu wenige Tickets und Reklamationen im Zeitraum für eine Musteranalyse."
+        return erg
+    r = kk.ausfuehren(ANALYSE, {"zeitraum": f"{von} bis {bis}", "kennzahlen": kz}, anbieter, jetzt)
+    if not r.ok:
+        erg["grund"] = r.grund
+        return erg
+    erg.update(ok=True, empfehlungen=list(r.werte["empfehlungen"]),
+               befunde=[{"titel": b["titel"], "text": b["text"], "beleg": [(k, kz[k]) for k in b["beleg"]]}
+                        for b in r.werte["befunde"]])
+    return erg
