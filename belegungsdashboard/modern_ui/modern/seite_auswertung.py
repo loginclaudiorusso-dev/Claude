@@ -57,6 +57,12 @@ def daten(a) -> None:
         a.daten = {"zr": ak.zeitraum(ds, a.aw_standort, a.aw_von, a.aw_bis, a.aw_brutto, mzr), "stichtag": ds.stichtag,
                    "det": ak.belegung_details(ds, a.aw_standort, a.aw_von, a.aw_bis, a.aw_brutto,
                                               mzr)}
+        try:                                    # 4.22.1: dieselbe Zahl wie RIOS („Zimmerbelegung“) zum Vergleich
+            from . import gebaeudeplan_pruefung as gpp
+
+            a.daten["gp"] = gpp.rios_zahl(a.aw_standort, a.heute)
+        except Exception:                       # noqa: BLE001 – Zusatz
+            a.daten["gp"] = None
     else:
         seite_prognose.daten(a, ds)
 
@@ -262,6 +268,9 @@ def _belegung(a) -> None:
                             ui.element("div").classes("m-bar akzent").style(
                                 f"width:{max(1, min(100, round(100 * zr.mittel / zr.kapazitaet)))}%")
                         ui.label(f"{round(100 * zr.mittel / zr.kapazitaet)} % der Plätze · {zr.tage} Tage").classes("m-zweite")
+                    ui.label("Personen laut Belegungsliste (Pivot), Durchschnitt über den Zeitraum").classes(
+                        "m-zweite").style("white-space:normal")
+                _gebaeudeplan_kpi(a)
                 _kpi("Vollster Tag", _zahl(zr.hoechst), f"am {zr.hoechst_tag:%d.%m.%Y}" if zr.hoechst_tag else "")
                 _kpi("Leerster Tag", _zahl(det.tiefst), f"am {det.tiefst_tag:%d.%m.%Y}" if det.tiefst_tag else "")
             _belegung_charts(a, det, zr)
@@ -274,10 +283,33 @@ def _belegung(a) -> None:
             _kpi("Ø belegt", _zahl(zr.mittel, 1), "inkl. Prognose" if not all(det.ist) else f"{zr.tage} Tage Ist")
             _kpi("Ø Auslastung", f"{round(100 * det.auslastung)} %" if det.auslastung is not None else "–",
                  f"Spitze {round(100 * det.spitze)} %" if det.spitze is not None else "Kapazität fehlt")
+            _gebaeudeplan_kpi(a)                        # 4.22.1: Vergleich mit RIOS
             _kpi("Höchststand", _zahl(zr.hoechst), f"am {zr.hoechst_tag:%d.%m.%Y}" if zr.hoechst_tag else "")
             _kpi("Tiefststand", _zahl(det.tiefst), f"am {det.tiefst_tag:%d.%m.%Y}" if det.tiefst_tag else "")
         _belegung_charts(a, det, zr)
         _belegung_unten(a, zr)
+
+
+def _gebaeudeplan_kpi(a) -> None:
+    """4.22.1: Zum Vergleich mit RIOS: Zimmer mit mindestens einer Person heute laut Gebäudeplan."""
+    gp = a.daten.get("gp")
+    if gp is None:
+        return
+    with ui.element("div").classes("m-kpikarte"):
+        ui.label("Heute laut Gebäudeplan (wie RIOS)").classes("m-zweite")
+        if not gp.zimmer:
+            ui.label("–").classes("m-kpiwert")
+            ui.label("Kein Gebäudeplan übernommen" + (f" ({', '.join(gp.fehlt)})" if gp.fehlt else "")).classes(
+                "m-zweite")
+            return
+        ui.label(f"{gp.belegt} von {gp.zimmer} Zimmern").classes("m-kpiwert")
+        with ui.element("div").classes("m-spur").style("margin:4px 0"):
+            ui.element("div").classes("m-bar akzent").style(f"width:{max(1, min(100, round(100 * gp.auslastung)))}%")
+        ui.label(f"{100 * gp.auslastung:.2f} % Zimmerauslastung · {gp.personen} Personen".replace(".", ",")
+                 + (f" · Gebäudeplan vom {gp.stand}" if gp.stand else "")
+                 + (f" · ohne {', '.join(gp.fehlt)}" if gp.fehlt else "")).classes("m-zweite").style("white-space:normal")
+        ui.label("Zimmer mit mindestens einer Person – so zählt RIOS „Zimmerbelegung“").classes("m-zweite").style(
+            "white-space:normal")
 
 
 def _belegung_unten(a, zr) -> None:

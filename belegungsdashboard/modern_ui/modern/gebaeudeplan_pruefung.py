@@ -227,3 +227,56 @@ def normalisieren(zeilen: list[str]) -> list[str]:
         else:
             erg.append(z)
     return erg
+
+
+# ---- 4.22.1: Vergleichszahl wie RIOS („Zimmerbelegung“) für die Auswertung ------------------------------------------
+
+@dataclass
+class RiosZahl:
+    zimmer: int = 0
+    belegt: int = 0               # Zimmer mit mindestens einer Person (so zählt RIOS „Zimmerbelegung“)
+    personen: int = 0
+    betten: int = 0
+    betten_belegt: int = 0
+    stand: str = ""               # Datum des Gebäudeplans
+    fehlt: list[str] = field(default_factory=list)   # Standorte ohne Gebäudeplan
+
+    @property
+    def auslastung(self) -> float | None:
+        return self.belegt / self.zimmer if self.zimmer else None
+
+
+def rios_zahl(schluessel: str, tag: date) -> RiosZahl:
+    """Zimmer, belegte Zimmer (≥ 1 Person) und Personen laut übernommenem Gebäudeplan am Tag – für einen Standort
+    („BFW BP“) oder „Gesamt“. Liest den Gebäudeplan im Ordner des jeweiligen Standorts. Nie eine Ausnahme."""
+    from belegung import gebaeudeplan, konfig
+
+    from . import standort_kern as sk
+
+    sts = [s for s in sk.STANDORTE.values() if schluessel in (konfig.GESAMT, s.schluessel)]
+    erg = RiosZahl()
+    staende = []
+    for s in sts:
+        vorher = getattr(sk._lokal, "ordner", None)
+        sk._lokal.ordner = sk.ordner(s.kurz)
+        try:
+            plan, _meta = gebaeudeplan.laden()
+        except Exception:                              # noqa: BLE001
+            plan = None
+        finally:
+            sk._lokal.ordner = vorher
+        if plan is None:
+            erg.fehlt.append(s.name)
+            continue
+        z = zaehlen(plan, tag)
+        erg.zimmer += z.zimmer
+        erg.belegt += z.zimmer_voll + z.zimmer_teilweise
+        erg.personen += z.personen
+        erg.betten += z.betten
+        erg.betten_belegt += z.betten_belegt
+        if plan.stand:
+            staende.append(plan.stand)
+    if staende:
+        erg.stand = f"{min(staende):%d.%m.%Y}"
+    return erg
+

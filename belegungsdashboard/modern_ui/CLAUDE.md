@@ -332,3 +332,10 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   `gruppen_kern.platzhalter_zuteilungen` („<Gruppe> – Platz n (Name folgt)“ mit Zimmer). `gruppen_ui.anreise_hinweis`
   über der Liste der Anreise.
 
+## Auswertung → Belegung vs. RIOS (ab 4.22.1)
+
+- „Im Schnitt belegt“ = `datenstand.verlauf` (Belegungs-Pivot „Reha“ + Einträge netto/brutto), Durchschnitt über den
+  Zeitraum, Personen – **nicht** der Gebäudeplan. RIOS „Zimmerbelegung“ = Zimmer mit ≥ 1 Person am Tag.
+- Vergleichszahl `gebaeudeplan_pruefung.rios_zahl(schluessel, tag)` (liest den Gebäudeplan im Ordner jedes Standorts,
+  `standort_kern._lokal.ordner` kurz umgesetzt), Karte `seite_auswertung._gebaeudeplan_kpi`.
+
