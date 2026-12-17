@@ -96,6 +96,7 @@ SYMBOLE: dict[tuple, tuple] = {   # (Seite, Ansicht) → (Fluent-Symbol, Bedeutu
     ("mieter", None): ("key", AMBER),
     ("mieter", "mieter"): ("key", AMBER),
     ("mieter", "gaeste"): ("bed", TEAL),
+    ("mieter", "gruppen"): ("people", TEAL),
     ("zimmer", "uebersicht"): ("grid", BLAU),
     ("zimmer", "zeitstrahl"): ("gantt_chart", GRUEN),
     ("zimmer", "liste"): ("table", TEAL),
@@ -347,6 +348,8 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
                                                 "doppelt geplant wird")])]),
             Gruppe("Gäste & Mieter", [p("Gäste", "a_bett", S("mieter", "gaeste"),
                                         "Gäste anlegen – auch im Doppelzimmer, allein oder mit Begleitperson"),
+                                      p("Gäste­gruppen", "a_team", S("mieter", "gruppen"),
+                                        "Ganze Gruppen anlegen, Zimmer verteilen (Gästeetage zuerst), Namen nachtragen"),
                                       p("Mieter", "mieter", S("mieter", "mieter"), "Mieter und Mietverträge")]),
         ], symbol="p:anreisen", bereich="operativ"),
         Reiter("zimmer", "Zimmer & Haus", [

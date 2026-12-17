@@ -605,6 +605,13 @@ html, body, .q-layout, .q-page-container { background:
 .m-ki-hinweis { font-size: 12.5px; padding-left: 4px; }
 .m-ki-vor { white-space: pre-line; font-size: 12.5px; color: var(--text2); }
 .m-ki-regel { font-size: 12px; }
+/* 4.15: Kontakt-Links bei Mietern */
+.m-kontakt { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.m-kontakt-link { color: var(--akzent); text-decoration: none; }
+.m-kontakt-link:hover { text-decoration: underline; }
+.m-gruppe-karte { border: 1px solid var(--rand); border-radius: 10px; padding: 10px 12px; margin: 8px 0;
+  background: var(--fl); display: flex; flex-direction: column; gap: 4px; }
+.m-gruppe-vorschlag { margin: 6px 0; }
 /* 4.14: Archiv */
 .m-arch-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
 .m-arch-filter > .m-feld { flex: 1 1 180px; max-width: 260px; width: auto; }

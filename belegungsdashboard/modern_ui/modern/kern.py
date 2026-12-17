@@ -1533,3 +1533,7 @@ _zimmer_halten.installieren()                      # 1.74: Zimmer bei Unterbrech
 from . import kontingent_kern as _kontingent  # noqa: E402
 
 _kontingent.installieren()                         # 1.75: Zimmer für Gruppen blockiert (Kontingent, ohne Namen)
+
+from . import gruppen_kern as _gruppen  # noqa: E402
+
+_gruppen.installieren()                            # 4.15: Gäste einer Gruppe dürfen in die Zimmer ihrer Gruppe

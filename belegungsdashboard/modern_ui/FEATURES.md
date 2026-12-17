@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.14)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.15)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -363,3 +363,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Chat: private Chats, Standort-Kanäle nur für den eigenen Standort, Löschen, Antworten, Reaktionen; Rolle Vorgesetzte/r (4.12)
 - KI-Meldungen auf „Heute“: lokale KI (Ollama, Rechen-PC), Tagesbriefing und Auffälligkeiten Belegung/Gebäudeplan; feste Aktionen mit JSON-Schema, nur Vorschläge, Regel-Text ohne KI (4.13)
 - Archiv für Meldungen im Cockpit: automatisch nach Tagen oder „gültig bis“, von Hand per Knopf, Archiv-Ansicht mit Filtern und Wiederherstellen, Zeiträume in den Einstellungen (4.14)
+- Gästegruppen: anlegen ohne Namen, Zimmer automatisch (Gästeetage zuerst, dann nächstgelegene Etage), Blockierung, Namen per Einfügen, CSV/Excel mit Vorlage oder je Platz; Mieter mit Telefon, geprüfter E-Mail und mailto/tel-Links (4.15)

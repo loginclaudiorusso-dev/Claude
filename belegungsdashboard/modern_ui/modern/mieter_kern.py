@@ -379,6 +379,10 @@ def _neuer_vertrag(werte: dict) -> tuple[str, Path]:
     """Vertrag anlegen, Unterlagen erstellen. (Meldung, Pfad der PDF/HTML)."""
     if werte.get("nr_auto", False) or not str(werte.get("nr", "")).strip():
         werte = {**werte, "nr": nummer_vorschlag(werte["von"])[0]}    # 1.69: immer die nächste freie Nummer
+    from . import mieter_kontakt as mko                                 # 4.15: Kontakt prüfen
+
+    werte = {**werte, "email": mko.email_pruefen(werte.get("email", "")),
+             "telefon": mko.telefon_pruefen(werte.get("telefon", ""))}
     mv = mt.Mietvertrag(werte["nr"].strip(), werte["anrede"], werte["vorname"].strip(), werte["nachname"].strip(),
                         werte["zimmer"] or "", werte["von"], werte["bis"], round(float(werte["miete"]), 2),
                         int(werte["flaeche"]), int(werte["schluessel"]), werte["kaution_bis"] if werte["kaution"] else None,
@@ -417,6 +421,8 @@ def _neuer_vertrag(werte: dict) -> tuple[str, Path]:
         _flex_setzen(mv.nr, flex)
         if adr.strip():
             _anschrift_setzen(mv.nr, adr)
+        if werte["telefon"]:
+            mko.telefon_setzen(mv.nr, werte["telefon"])
         if auswahl is not None:
             speicher.einstellung_setzen(DOKU_EINSTELLUNG, [d for d in auswahl if d in DOKUMENTE])
         if trotz:
@@ -425,7 +431,7 @@ def _neuer_vertrag(werte: dict) -> tuple[str, Path]:
             protokoll.eintragen([{"aktion": "Zimmer trotz Hinweis gewählt", "name": f"{mv.nachname}, {mv.vorname}",
                                   "person": mv.person, "alt": "", "neu": mv.zimmer, "von": mv.von.isoformat(),
                                   "quelle": f"Mieter · {trotz}"}])
-    _schritt(f"Mietvertrag {mv.nr}", anlegen, [mt.DATEI, FLEX_DATEI, ANSCHRIFT_DATEI])
+    _schritt(f"Mietvertrag {mv.nr}", anlegen, [mt.DATEI, FLEX_DATEI, ANSCHRIFT_DATEI, mko.DATEI])
     _in_akte(mv, [ziel, ziel.with_name(ziel.stem.replace("Mietunterlagen", "Mietvertrag") + ".html")])
     return (f"{'Flexibler ' if flex else ''}Mietvertrag {mv.nr} für {mv.name} ({mv.zimmer_kurz}) erstellt"
             + (": " + ", ".join(teile) if teile else "") + "." + extra + ablage_hinweis(ziel.parent)
@@ -480,6 +486,11 @@ def vertrag_aendern(nr: str, werte: dict, unterlagen: bool = True) -> tuple[str,
     alt = mt.nach_nummer(nr)
     if alt is None:
         raise ValueError("Den Vertrag gibt es nicht mehr.")
+    from . import mieter_kontakt as mko                                 # 4.15: Kontakt prüfen
+
+    werte = {**werte, "email": mko.email_pruefen(werte.get("email", ""))}
+    tel_alt = mko.telefon(nr)
+    tel_neu = mko.telefon_pruefen(werte["telefon"]) if "telefon" in werte else tel_alt
     neu = replace(alt, nr=(werte.get("nr") or nr).strip(), anrede=werte["anrede"], vorname=werte["vorname"].strip(), nachname=werte["nachname"].strip(),
                   zimmer=werte["zimmer"] or "", von=werte["von"], bis=werte["bis"], miete=round(float(werte["miete"]), 2),
                   flaeche=int(werte["flaeche"]), schluessel=int(werte["schluessel"]), kaution=bool(werte["kaution"]),
@@ -504,7 +515,7 @@ def vertrag_aendern(nr: str, werte: dict, unterlagen: bool = True) -> tuple[str,
         raise ValueError("Bitte prüfen: " + " ".join(fehler))
     geaendert = [(k, getattr(alt, k), getattr(neu, k)) for k in AENDERBAR if getattr(alt, k) != getattr(neu, k)]
     flex_alt, flex_neu = nr in flexible(), bool(werte.get("flexibel", nr in flexible()))
-    if not geaendert and flex_alt == flex_neu:
+    if not geaendert and flex_alt == flex_neu and tel_alt == tel_neu:
         raise ValueError("Es wurde nichts geändert.")
 
     def tun():
@@ -516,6 +527,10 @@ def vertrag_aendern(nr: str, werte: dict, unterlagen: bool = True) -> tuple[str,
             _flex_setzen(nr, False)
         mt._zuweisung_setzen(neu)
         _flex_setzen(neu.nr, flex_neu)
+        if neu.nr != nr:
+            mko.umbenennen(nr, neu.nr)
+        if tel_neu != tel_alt:
+            mko.telefon_setzen(neu.nr, tel_neu)
         if trotz:
             protokoll.eintragen([{"aktion": "Zimmer trotz Hinweis gewählt", "name": f"{neu.nachname}, {neu.vorname}",
                                   "person": neu.person, "alt": alt.zimmer, "neu": neu.zimmer, "von": neu.von.isoformat(),
@@ -524,12 +539,21 @@ def vertrag_aendern(nr: str, werte: dict, unterlagen: bool = True) -> tuple[str,
                               "person": alt.person, "alt": _wert_text(k, a_), "neu": _wert_text(k, n_),
                               "von": neu.von.isoformat(), "quelle": f"Mieter · {AENDERBAR[k]}"}
                              for k, a_, n_ in geaendert] or
-                            [{"aktion": "Mietvertrag geändert", "name": f"{neu.nachname}, {neu.vorname}",
+                            ([{"aktion": "Mietvertrag geändert", "name": f"{neu.nachname}, {neu.vorname}",
                               "person": alt.person, "alt": "üblich" if not flex_alt else "flexibel",
                               "neu": "flexibel" if flex_neu else "üblich", "von": neu.von.isoformat(),
-                              "quelle": "Mieter · Vertragsart"}])
-    _schritt(f"Mietvertrag {nr} geändert", tun, [mt.DATEI, FLEX_DATEI])
-    was = ", ".join(f"{AENDERBAR[k]} {_wert_text(k, a_)} → {_wert_text(k, n_)}" for k, a_, n_ in geaendert) or "Vertragsart"
+                              "quelle": "Mieter · Vertragsart"}] if flex_alt != flex_neu else []))
+        if tel_neu != tel_alt:
+            protokoll.eintragen([{"aktion": "Mietvertrag geändert", "name": f"{neu.nachname}, {neu.vorname}",
+                                  "person": alt.person, "alt": tel_alt or "–", "neu": tel_neu or "–",
+                                  "von": neu.von.isoformat(), "quelle": "Mieter · Telefon"}])
+    _schritt(f"Mietvertrag {nr} geändert", tun, [mt.DATEI, FLEX_DATEI, mko.DATEI])
+    teile = [f"{AENDERBAR[k]} {_wert_text(k, a_)} → {_wert_text(k, n_)}" for k, a_, n_ in geaendert]
+    if flex_alt != flex_neu:
+        teile.append("Vertragsart")
+    if tel_neu != tel_alt:
+        teile.append(f"Telefon {tel_alt or '–'} → {tel_neu or '–'}")
+    was = ", ".join(teile)
     text = f"MV {neu.nr} geändert: {was}"
     if not unterlagen:
         return text + " – Unterlagen bitte bei Bedarf neu erstellen.", None

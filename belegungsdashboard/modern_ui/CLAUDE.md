@@ -175,3 +175,24 @@ dem Regel-Text da („nur Regel“). Nach einem Fehler pausiert die KI auf diese
   Aufräumen: Nachrichten beim Schreiben, Neuigkeiten und Zusatzdatei im 15-Minuten-Takt (`aufraeumen`),
   KI-Meldungen bleiben so lange wie das Archiv.
 - Gefiltert wird in `nachrichten_kern.offene`, `kern.neuigkeiten` (Glocke), `ki_feed.sichtbar`.
+
+## Gästegruppen (ab 4.15, `modern/gruppen_kern.py`, `gruppen_ui.py`)
+
+- Je Standort `importe/modern_gaeste_gruppen.json`: Gruppe {name, von, bis, personen, belegung einzeln|voll,
+  zimmer [{zid, plaetze, stufe, ort}], plaetze [{platz, zimmer, schluessel, name}], kontingent}.
+- Blockieren über ein Kontingent je Gruppe (`kontingent_kern`, Titel „Gästegruppe …“); benannte Betten gibt das
+  Kontingent von selbst frei.
+- `verteilen` (rein): Gästezimmer (Stufe 0), dasselbe Haus nach Etagen-Abstand zur Gästeetage (bei Gleichstand
+  unterhalb zuerst; Goslar: 5. OG), dann andere Häuser; innerhalb nach Haus/Etage/Nummer, Tier-Zimmer zuletzt. Die
+  Gästeetage kommt aus allen Zimmern (`gaesteetage_lage`), auch wenn sie voll ist. Nie: EMR-Zimmer, Tier-UG,
+  Mieter-Haus, Bad über den Flur, unbewohnbar, nicht ganz frei.
+- Namen: `namen_parsen` (Einfügen), `datei_lesen` (CSV ; , Tab, UTF-8/Windows-1252, .xlsx), `namen_uebernehmen`
+  (alles geprüft, Fehler mit Zeilennummer, sonst nichts übernommen) → Gast in der Anreiseliste + Zuweisung.
+- Regel-Ausnahme `_passt`: Gäste einer Gruppe dürfen in die Zimmer ihrer Gruppe (Gruppen-, DZ- und Belegt-Gründe
+  durch das eigene Kontingent entfallen); für alle anderen gilt die Regel.
+
+## Mieter-Kontakt (ab 4.15, `modern/mieter_kontakt.py`)
+
+- E-Mail: Feld am Vertrag (Hauptprogramm); Telefon: `importe/modern_mieter_kontakt.json` {nr: {telefon}}.
+- Prüfung beim Anlegen/Ändern (`email_pruefen`, `telefon_pruefen`: 6–20 Ziffern, + nur vorne);
+  `tel_link` normalisiert (0… → +49…, 00… → +…). Liste: `seiten.kontakt_links`.

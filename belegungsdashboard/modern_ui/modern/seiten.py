@@ -810,7 +810,22 @@ def html_drucken(a, text: str, name: str) -> None:
 # Mieter
 # =======================================================================================
 
-MT_ANSICHTEN = {"gaeste": "Gäste", "mieter": "Mieter"}      # 1.49: Bereich „Gäste & Mieter“
+MT_ANSICHTEN = {"gaeste": "Gäste", "gruppen": "Gruppen", "mieter": "Mieter"}   # 1.49; 4.15: Gästegruppen
+
+
+def kontakt_links(email: str, telefon: str) -> None:
+    """4.15: E-Mail und Telefon als Links – Klick öffnet das Mailprogramm bzw. die Telefon-App des PCs."""
+    from . import mieter_kontakt as mko
+
+    if not (email or telefon):
+        return
+    with ui.element("div").classes("m-kontakt"):
+        if email:
+            el = ui.link(email, mko.mail_link(email)).classes("m-kontakt-link")
+            attr(el, title=f"Mail an {email} schreiben")
+        if telefon:
+            el = ui.link(f"☎ {telefon}", mko.tel_link(telefon)).classes("m-kontakt-link")
+            attr(el, title=f"{telefon} anrufen (Telefon-App des PCs)")
 
 
 def mt_daten(a) -> None:
@@ -825,7 +840,18 @@ def mt_daten(a) -> None:
 
         a.daten = gk.liste(zp.laden(), a.heute)
         return
+    if a.ansicht_von("mieter", "mieter") == "gruppen":
+        from . import gruppen_ui
+
+        gruppen_ui.daten(a)
+        return
     a.daten = sk.mieter(a.heute)
+    try:                                       # 4.15: Telefon je Vertrag
+        from . import mieter_kontakt
+
+        a.mt_kontakt = mieter_kontakt.alle()
+    except Exception:                          # noqa: BLE001
+        a.mt_kontakt = {}
     try:                                       # 1.63: Kündigungen
         from . import kuendigung_kern as kk
 
@@ -855,6 +881,11 @@ def mt_zeichnen(a) -> None:
         segmente(MT_ANSICHTEN, ansicht, lambda v: a.oeffnen("mieter", ansicht=v))
     if ansicht == "gaeste":
         _gaeste_zeichnen(a)
+        return
+    if ansicht == "gruppen":
+        from . import gruppen_ui
+
+        gruppen_ui.zeichnen(a)
         return
     vertraege, weitere = a.daten
     offen = [m for m in vertraege if m.mail_offen]
@@ -887,8 +918,7 @@ def mt_zeichnen(a) -> None:
                     ui.label(m.nr).classes("m-mono")
                     with ui.element("div"):
                         ui.label(m.name).classes("m-name")
-                        if m.email:
-                            ui.label(m.email).classes("m-zweite")
+                        kontakt_links(m.email, (getattr(a, "mt_kontakt", None) or {}).get(m.nr, {}).get("telefon", ""))
                     ui.label(m.zimmer).classes("m-mono")
                     ui.label(f"{m.von:%d.%m.%Y} – {m.bis:%d.%m.%Y}").classes("m-mono")
                     with ui.element("div"):
@@ -1044,6 +1074,7 @@ def mieter_neu_panel(a, vorgabe: dict | None = None) -> None:
                 "dense outlined dark")
             schl = ui.number("Schlüssel", value=1, min=0, step=1, format="%d").classes("m-feld").props("dense outlined dark")
             mail = ui.input("E-Mail (optional)").classes("m-feld").props("dense outlined dark")
+            tel = ui.input("Telefon (optional)").classes("m-feld").props("dense outlined dark")      # 4.15
         adresse = ui.input("Anschrift vor Einzug (optional, steht im Vertrag)",
                            placeholder="Straße Nr., PLZ Ort").classes("m-feld").props("dense outlined dark")
         woher = ui.label("Vertragsnummer wird abgeglichen …").classes("m-zweite")
@@ -1142,6 +1173,7 @@ def mieter_neu_panel(a, vorgabe: dict | None = None) -> None:
             werte = {"nr": nr.value or "", "anrede": anrede.value, "vorname": vor.value or "", "nachname": nach.value or "",
                      "zimmer": zimmer.value, "von": v, "bis": b, "miete": miete.value or 0, "flaeche": flaeche.value or 1,
                      "schluessel": schl.value or 0, "kaution": kaution.value, "kaution_bis": v, "email": mail.value or "",
+                     "telefon": tel.value or "",
                      "flexibel": bool(flex.value), "trotzdem": bool(trotz.value), "nr_auto": not hand.value,
                      "anschrift": adresse.value or "", "dokumente": [d for d, cb in doks.items() if cb.value]}
             if await _mit_datei(a, mk.neuer_vertrag, werte):
@@ -1182,6 +1214,9 @@ def vertrag_bearbeiten_panel(a, nr: str) -> None:
             schl = ui.number("Schlüssel", value=mv.schluessel, min=0, step=1, format="%d").classes("m-feld").props(
                 "dense outlined dark")
             mail = ui.input("E-Mail (optional)", value=mv.email).classes("m-feld").props("dense outlined dark")
+            from . import mieter_kontakt as _mko                       # 4.15
+
+            tel = ui.input("Telefon (optional)", value=_mko.telefon(mv.nr)).classes("m-feld").props("dense outlined dark")
         zimmer = ui.select({mv.zimmer: mv.zimmer_kurz}, value=mv.zimmer, label="Zimmer", with_input=True).classes(
             "m-feld").props('dense outlined dark options-dense popup-content-class="m-popup"')
         alle = ui.switch("auch Zimmer zeigen, die nicht passen").props("dense color=primary")
@@ -1240,6 +1275,7 @@ def vertrag_bearbeiten_panel(a, nr: str) -> None:
                      "zimmer": zimmer.value, "von": v, "bis": b, "miete": miete.value or 0, "flaeche": flaeche.value or 1,
                      "schluessel": schl.value or 0, "kaution": kaution.value,
                      "kaution_bis": mv.kaution_bis if mv.kaution and mv.von == v else v, "email": mail.value or "",
+                     "telefon": tel.value or "",
                      "flexibel": bool(flex.value)}
             ergebnis = {}
 
