@@ -196,3 +196,24 @@ dem Regel-Text da („nur Regel“). Nach einem Fehler pausiert die KI auf diese
 - E-Mail: Feld am Vertrag (Hauptprogramm); Telefon: `importe/modern_mieter_kontakt.json` {nr: {telefon}}.
 - Prüfung beim Anlegen/Ändern (`email_pruefen`, `telefon_pruefen`: 6–20 Ziffern, + nur vorne);
   `tel_link` normalisiert (0… → +49…, 00… → +…). Liste: `seiten.kontakt_links`.
+
+## Wasserhygiene und Grundreinigung (ab 4.16, `modern/internat_reinigung.py`, `internat_reinigung_ui.py`)
+
+- Rein: `leer_phasen` (leer = kein Bett belegt/geplant; gesperrt zählt als leer), `spueltermine` (Beginn + Schwelle,
+  dann alle Intervall Tage, solange leer; Rückblick 400 Tage), `wasserhygiene_zimmer` (je Monat, Ist ≤ heute,
+  sonst Prognose), `grundreinigung_zeilen` (aus `zimmerplan.reinigungen`, nur Auszüge, Kontingent zählt nicht;
+  Kategorie Gästezimmer/Mieter-Haus/Doppel/Einzel).
+- `berechnen(stand, jahr, monat)` je Standort; `ablegen` (15-Minuten-Takt, Vormonat/laufend/nächster) →
+  `importe/gr_internat_<Standort>.json` im gemeinsamen Ordner; `abgelegt`/`summen` für Kostenermittlung und
+  `gebaeudereinigung_kern.abrechnung` (Spalten `wasserhygiene`, `grundreinigung`, in Netto; `internat_hinweis`).
+- Einstellungen in `gr_einstellungen.json` (nur Admin über `einstellungen_speichern`):
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `wasserhygiene.schwelle_tage` | 7 | ab so vielen leeren Tagen wird gespült (1–365) |
+| `wasserhygiene.intervall_tage` | 7 | danach alle … Tage (1–90) |
+| `wasserhygiene.preis` | leer | € je Spülung (leer = nur Anzahl) |
+| `wasserhygiene.flurbad_ausnehmen` | an | Zimmer mit Bad über den Flur nicht zählen |
+| `grundreinigung.saetze.{einzel,doppel,gaeste,mieter}` | leer | € je Grundreinigung (leer = „Satz fehlt“) |
+| `grundreinigung.zaehlweise` | `zimmer_tag` | oder `person` |
+| `internat_abrechnung` | an | beides als Zeilen der Monatsabrechnung |

@@ -752,8 +752,11 @@ def _kostenermittlung(a) -> None:
         return
     e = a.daten["e"]
     raeume = [r for r in a.daten["rb"]["raeume"] if r["standort"] in _sts(a)]
+    from . import internat_reinigung_ui                 # 4.16: Wasserhygiene + Grundreinigung aus der Belegung
+
     if not raeume:
         leer("Noch kein Raumbuch eingelesen.")
+        internat_reinigung_ui.block(a, _sts(a))
         return
     nach = getattr(a, "gr_kosten_nach", "gebaeude")
     with ui.element("div").classes("m-plan-u"):
@@ -797,6 +800,7 @@ def _kostenermittlung(a) -> None:
             ui.label(gr.eur(z["kosten"])).classes("m-mono")
             ui.label(str(z["ohne_lkz"]) if z["ohne_lkz"] else "–").classes("m-mono" + (" m-warn" if z["ohne_lkz"] else ""))
     ui.label("Einzelwerte je Raum: Raumbuch → Raum anklicken.").classes("m-zweite").style("margin-top:6px")
+    internat_reinigung_ui.block(a, _sts(a))
 
 
 # ---- Abrechnung -----------------------------------------------------------------------------------------------------
@@ -816,18 +820,26 @@ def _abrechnung(a) -> None:
         ui.label(f"{['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][mo - 1]} {j}").classes("m-titel")
         knopf("", lambda: wechseln(1), "leise", "chevron_right", "Folgemonat")
     ab = gr.abrechnung(j, mo, _sts(a), a.daten["rb"], a.daten["v"], a.daten["e"])
+    mit_int = ab.get("internat", False)                 # 4.16: Wasserhygiene + Grundreinigung (Internat)
     ui.label("Turnus-Pauschale (aus Fläche, LKZ, Stundensatz, Reinigungstagen) + erledigte Tickets mit Preis − Abzüge "
-             "für nicht erbrachte Leistungen − Malus.").classes("m-zweite")
-    sp = "minmax(140px,1fr) repeat(5, 130px)"
+             "für nicht erbrachte Leistungen − Malus" + (" + Wasserhygiene + Grundreinigung nach Auszügen "
+                                                         "(Aufschlüsselung unter Kostenermittlung)" if mit_int else "")
+             + ".").classes("m-zweite")
+    spalten = (("Standort", None), ("Turnus", "turnus"), ("+ Tickets", "tickets"), ("− Abzüge", "abzuege"),
+               ("− Malus", "malus")) + ((("+ Wasserhyg.", "wasserhygiene"), ("+ Grundrein.", "grundreinigung"))
+                                        if mit_int else ()) + (("= Netto", "netto"),)
+    sp = f"minmax(140px,1fr) repeat({len(spalten) - 1}, 120px)"
     with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
-        for t in ("Standort", "Turnus", "+ Tickets", "− Abzüge", "− Malus", "= Netto"):
+        for t, _k in spalten:
             ui.label(t)
     for z in ab["zeilen"] + ([{"name": "Gesamt", **ab["summe"]}] if len(ab["zeilen"]) > 1 else []):
         with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}" +
                                                                  (";font-weight:600" if z["name"] == "Gesamt" else "")):
             ui.label(z["name"]).classes("m-name")
-            for k in ("turnus", "tickets", "abzuege", "malus", "netto"):
+            for _t, k in spalten[1:]:
                 ui.label(gr.eur(z[k])).classes("m-mono")
+        if z.get("internat_hinweis"):
+            ui.label(f"{z['name']}: {z['internat_hinweis']}").classes("m-warn-text")
     for titel, liste, betrag, datum in (("Tickets", ab["tickets"], "preis", "erledigt"),
                                         ("Abzüge", ab["abzuege"], "abzug", "leistungsdatum"),
                                         ("Malus", ab["malus"], "malus_betrag", "malus_am")):
@@ -877,6 +889,9 @@ def _einstellungen(a) -> None:
     _fristen_einstellungen(a, darf_aendern)
     _malus_einstellungen(a, darf_aendern)
     _rueckmeldung_einstellungen(a, darf_aendern)
+    from . import internat_reinigung_ui                 # 4.16
+
+    internat_reinigung_ui.einstellungen_block(a, darf_aendern)
     ui.label("Gebäude → Standort (Präfix des Gebäudenamens in der Kalkulationsmappe)").classes("m-abschnitt")
     for p, s in sorted(a.daten["rb"]["praefixe"].items()):
         ui.label(f"„{p}“ → {gr.STANDORTE.get(s, s)}").classes("m-zweite")

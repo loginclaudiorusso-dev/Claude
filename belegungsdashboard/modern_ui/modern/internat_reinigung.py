@@ -1,0 +1,337 @@
+"""4.16: Reinigungskosten aus der Belegung des Internats – Wasserhygiene bei Leerstand und Grundreinigung nach Auszügen.
+
+* **Wasserhygiene (Leerstandsspülung):** Ein Zimmer ist leer, wenn kein Bett belegt oder geplant ist (Sperrung,
+  Renovierung und „unbewohnbar“ zählen als leer – das Wasser steht trotzdem; ein Doppelzimmer erst, wenn beide
+  Betten frei sind). Gespült wird am Tag *Leerstandsbeginn + Schwelle*, danach alle *Intervall* Tage, solange das
+  Zimmer leer ist. Vergangene Tage = Ist, kommende = Prognose laut Planung.
+* **Grundreinigung nach Auszügen:** aus ``zimmerplan.reinigungen`` (Auszugsreinigungen – Ränder des Pivot-Zeitraums
+  und nahtlose Verlängerungen zählen dort schon nicht). Zählweise je Zimmer und Auszugstag (Standard) oder je Person;
+  Satz je Zimmerkategorie (Einzelzimmer, Doppelzimmer, Gästezimmer, Mieter-Apartment).
+* **Je Standort** gerechnet (Zimmerdaten liegen je Standort) und im 15-Minuten-Takt als Monatswerte in den
+  gemeinsamen Ordner gelegt (``importe/gr_internat_<Standort>.json``) – die Reinigungskosten zeigen so alle Standorte.
+
+Einstellungen in den Einstellungen der Gebäudereinigung (``gr_einstellungen.json``, Admin):
+``wasserhygiene`` {schwelle_tage, intervall_tage, preis, flurbad_ausnehmen}, ``grundreinigung`` {saetze, zaehlweise},
+``internat_abrechnung`` (beides als eigene Zeilen in der Monatsabrechnung). Rein bis auf Lesen/Schreiben.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
+KATEGORIEN = {"einzel": "Einzelzimmer", "doppel": "Doppelzimmer", "gaeste": "Gästezimmer", "mieter": "Mieter-Apartment"}
+ZAEHLWEISE = {"zimmer_tag": "je Zimmer und Auszugstag", "person": "je ausziehender Person"}
+STANDARD_WH = {"schwelle_tage": 7, "intervall_tage": 7, "preis": "", "flurbad_ausnehmen": True}
+STANDARD_GR = {"saetze": {k: "" for k in KATEGORIEN}, "zaehlweise": "zimmer_tag"}
+RUECKBLICK_TAGE = 400                  # so weit zurück wird ein laufender Leerstand gesucht
+ABLAGE = "importe/gr_internat_{kurz}.json"
+KONTINGENT = "kontingent:"
+
+
+# ---- Einstellungen (rein) ---------------------------------------------------------------------------------------------
+
+def _betrag(w) -> str:
+    """„12,50“ → "12.50"; leer bleibt leer (= Satz fehlt). Fehler → ValueError."""
+    s = str(w if w is not None else "").strip().replace("€", "").replace(" ", "")
+    if not s:
+        return ""
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        d = Decimal(s)
+    except InvalidOperation as exc:
+        raise ValueError(f"„{w}“ ist kein Betrag.") from exc
+    if d < 0 or d > 100000:
+        raise ValueError(f"Betrag {w} liegt außerhalb 0–100.000 €.")
+    return str(d.quantize(Decimal("0.01")))
+
+
+def wh_norm(w: dict | None) -> dict:
+    w = {**STANDARD_WH, **(w or {})}
+    try:
+        s, i = int(w["schwelle_tage"]), int(w["intervall_tage"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Wasserhygiene: bitte ganze Tage angeben.") from exc
+    if not 1 <= s <= 365 or not 1 <= i <= 90:
+        raise ValueError("Wasserhygiene: Schwelle 1–365 Tage, Intervall 1–90 Tage.")
+    return {"schwelle_tage": s, "intervall_tage": i, "preis": _betrag(w["preis"]),
+            "flurbad_ausnehmen": bool(w["flurbad_ausnehmen"])}
+
+
+def gr_norm(g: dict | None) -> dict:
+    g = g or {}
+    saetze = {k: _betrag((g.get("saetze") or {}).get(k, "")) for k in KATEGORIEN}
+    zw = g.get("zaehlweise") or "zimmer_tag"
+    if zw not in ZAEHLWEISE:
+        raise ValueError("Unbekannte Zählweise.")
+    return {"saetze": saetze, "zaehlweise": zw}
+
+
+def einstellungen(e: dict | None = None) -> tuple[dict, dict, bool]:
+    """(Wasserhygiene, Grundreinigung, in Abrechnung) – kaputte Werte fallen auf den Standard zurück."""
+    if e is None:
+        from . import gebaeudereinigung_kern as gr
+
+        e = gr.einstellungen()
+    try:
+        wh = wh_norm(e.get("wasserhygiene"))
+    except ValueError:
+        wh = dict(STANDARD_WH)
+    try:
+        gg = gr_norm(e.get("grundreinigung"))
+    except ValueError:
+        gg = {"saetze": dict(STANDARD_GR["saetze"]), "zaehlweise": "zimmer_tag"}
+    return wh, gg, bool(e.get("internat_abrechnung", True))
+
+
+# ---- Wasserhygiene (rein) ---------------------------------------------------------------------------------------------
+
+def leer_phasen(belegt: list[tuple[date, date]], von: date, bis: date) -> list[tuple[date, date]]:
+    """Leere Zeiträume zwischen ``von`` und ``bis`` (je einschließlich). ``belegt``: (von, bis) der Personen-Belegungen
+    (bis = letzter Tag im Zimmer; der Tag danach ist der erste leere Tag). Rein."""
+    tage = (bis - von).days + 1
+    if tage <= 0:
+        return []
+    besetzt = [False] * tage
+    for a, b in belegt:
+        i0, i1 = max(0, (a - von).days), min(tage - 1, (b - von).days)
+        for i in range(i0, i1 + 1):
+            besetzt[i] = True
+    erg, start = [], None
+    for i, x in enumerate(besetzt):
+        if not x and start is None:
+            start = i
+        elif x and start is not None:
+            erg.append((von + timedelta(days=start), von + timedelta(days=i - 1)))
+            start = None
+    if start is not None:
+        erg.append((von + timedelta(days=start), bis))
+    return erg
+
+
+def spueltermine(leer_von: date, leer_bis: date, schwelle: int, intervall: int) -> list[date]:
+    """Spülungen in einem Leerstand: Beginn + Schwelle, dann alle ``intervall`` Tage, solange leer. Rein."""
+    erg, t = [], leer_von + timedelta(days=schwelle)
+    while t <= leer_bis:
+        erg.append(t)
+        t += timedelta(days=intervall)
+    return erg
+
+
+@dataclass
+class WhZeile:
+    zimmer: str
+    leer_seit: date
+    leer_bis: date                   # Ende des Leerstands (höchstens Monatsende)
+    termine: list[date]
+    ist: int
+    prognose: int
+    offen_ende: bool = False         # Leerstand geht über das Monatsende hinaus
+
+
+def monat_grenzen(jahr: int, monat: int) -> tuple[date, date]:
+    a = date(jahr, monat, 1)
+    return a, (date(jahr + (monat == 12), monat % 12 + 1, 1) - timedelta(days=1))
+
+
+def wasserhygiene_zimmer(zid: str, belegt: list[tuple[date, date]], jahr: int, monat: int, schwelle: int,
+                         intervall: int, heute: date) -> list[WhZeile]:
+    """Spülungen eines Zimmers im Monat (ein Eintrag je Leerstand mit mindestens einer Spülung im Monat). Rein."""
+    m_von, m_bis = monat_grenzen(jahr, monat)
+    erg = []
+    for a, b in leer_phasen(belegt, m_von - timedelta(days=RUECKBLICK_TAGE), m_bis):
+        if b < m_von:
+            continue
+        im = [t for t in spueltermine(a, b, schwelle, intervall) if m_von <= t <= m_bis]
+        if not im:
+            continue
+        ist = sum(1 for t in im if t <= heute)
+        erg.append(WhZeile(zid, a, b, im, ist, len(im) - ist, b >= m_bis))
+    return erg
+
+
+# ---- Grundreinigung (rein) --------------------------------------------------------------------------------------------
+
+def kategorie(z, mieter_haeuser: set[str]) -> str:
+    if getattr(z, "gaeste", False):
+        return "gaeste"
+    if z.haus in mieter_haeuser:
+        return "mieter"
+    return "doppel" if (z.betten or 1) > 1 else "einzel"
+
+
+@dataclass
+class GrZeile:
+    tag: date
+    zimmer: str
+    kategorie: str
+    anzahl: int
+    satz: str                         # "" = Satz fehlt
+    betrag: str                       # "" = nicht berechenbar
+    ist: bool
+
+
+def grundreinigung_zeilen(reinigungen: list, jahr: int, monat: int, saetze: dict, zaehlweise: str, heute: date,
+                          mieter_haeuser: set[str]) -> list[GrZeile]:
+    """Aus ``zimmerplan.Reinigung``-Einträgen die Auszugsreinigungen des Monats (Kontingent-Blockierungen sind keine
+    Auszüge). Rein."""
+    m_von, m_bis = monat_grenzen(jahr, monat)
+    erg = []
+    for r in reinigungen:
+        if not (m_von <= r.tag <= m_bis):
+            continue
+        aus = [b for b in r.auszug if not str(getattr(b, "person", "") or "").startswith(KONTINGENT)]
+        if not aus:
+            continue
+        k = kategorie(r.zimmer, mieter_haeuser)
+        n = 1 if zaehlweise == "zimmer_tag" else len(aus)
+        satz = saetze.get(k, "")
+        betrag = str((Decimal(satz) * n).quantize(Decimal("0.01"))) if satz else ""
+        erg.append(GrZeile(r.tag, r.zimmer.id, k, n, satz, betrag, r.tag <= heute))
+    return erg
+
+
+# ---- Monatswerte eines Standorts --------------------------------------------------------------------------------------
+
+@dataclass
+class Monat:
+    standort: str
+    monat: str                                                 # JJJJ-MM
+    stand: str                                                 # wann gerechnet
+    wh: list[dict] = field(default_factory=list)
+    gr: list[dict] = field(default_factory=list)
+    wh_anzahl: int = 0
+    wh_ist: int = 0
+    wh_betrag: str = ""
+    gr_anzahl: int = 0
+    gr_betrag: str = ""
+    gr_fehlt: list[str] = field(default_factory=list)          # Kategorien ohne Satz
+    je_kategorie: dict = field(default_factory=dict)           # {kat: {"anzahl", "betrag"}}
+
+
+def _personen(lage, zid: str) -> list[tuple[date, date]]:
+    return [(b.von, b.bis) for b in lage.belegungen.get(zid, []) if b.art in ("belegt", "geplant")]
+
+
+def berechnen(stand, jahr: int, monat: int, heute: date | None = None, e: dict | None = None,
+              standort: str = "") -> Monat:
+    """Wasserhygiene und Grundreinigung eines Monats für den geladenen Zimmerplan (``zimmerplan.laden()``)."""
+    from belegung import speicher
+    from belegung import zimmerplan as zp
+
+    heute = heute or date.today()
+    wh_e, gr_e, _ab = einstellungen(e)
+    lage = stand.lage
+    m = Monat(standort, f"{jahr}-{monat:02d}", datetime.now().isoformat(timespec="minutes"))
+    for zid, z in sorted(lage.zimmer.items()):
+        if not z.aktiv or (wh_e["flurbad_ausnehmen"] and z.nur_maenner):
+            continue
+        for w in wasserhygiene_zimmer(zid, _personen(lage, zid), jahr, monat, wh_e["schwelle_tage"],
+                                      wh_e["intervall_tage"], heute):
+            m.wh.append({**asdict(w), "leer_seit": w.leer_seit.isoformat(), "leer_bis": w.leer_bis.isoformat(),
+                         "termine": [t.isoformat() for t in w.termine]})
+    m.wh_anzahl = sum(len(w["termine"]) for w in m.wh)
+    m.wh_ist = sum(w["ist"] for w in m.wh)
+    if wh_e["preis"]:
+        m.wh_betrag = str((Decimal(wh_e["preis"]) * m.wh_anzahl).quantize(Decimal("0.01")))
+    m_von, m_bis = monat_grenzen(jahr, monat)
+    zpv = getattr(stand, "zimmer_pivot", None)
+    try:
+        am_anreisetag = bool(speicher.einstellungen().get("reinigung_anreisetag", False))
+    except Exception:                                  # noqa: BLE001
+        am_anreisetag = False
+    rs = zp.reinigungen(lage, m_von, m_bis, zpv.zeitraum[1] if zpv else None, zpv.zeitraum[0] if zpv else None,
+                        am_anreisetag, manuell=[])
+    mieter_haeuser = {h for h, _e in zp.ERLAUBT.get("Mieter", [])}
+    zeilen = grundreinigung_zeilen(rs, jahr, monat, gr_e["saetze"], gr_e["zaehlweise"], heute, mieter_haeuser)
+    m.gr = [{**asdict(g), "tag": g.tag.isoformat()} for g in zeilen]
+    m.gr_anzahl = sum(g.anzahl for g in zeilen)
+    m.gr_fehlt = sorted({g.kategorie for g in zeilen if not g.satz})
+    if zeilen and not m.gr_fehlt:
+        m.gr_betrag = str(sum((Decimal(g.betrag) for g in zeilen), Decimal(0)).quantize(Decimal("0.01")))
+    for k in KATEGORIEN:
+        gs = [g for g in zeilen if g.kategorie == k]
+        if gs:
+            m.je_kategorie[k] = {"anzahl": sum(g.anzahl for g in gs),
+                                 "betrag": str(sum((Decimal(g.betrag) for g in gs), Decimal(0)).quantize(Decimal("0.01")))
+                                 if all(g.betrag for g in gs) else ""}
+    return m
+
+
+# ---- Ablage für alle Standorte (Takt) ---------------------------------------------------------------------------------
+
+def monate_um(heute: date) -> list[tuple[int, int]]:
+    """Vormonat, laufender und nächster Monat."""
+    erg = []
+    for d in (-1, 0, 1):
+        j, mo = heute.year, heute.month + d
+        if mo == 0:
+            j, mo = j - 1, 12
+        elif mo == 13:
+            j, mo = j + 1, 1
+        erg.append((j, mo))
+    return erg
+
+
+def ablegen(heute: date | None = None) -> str:
+    """Monatswerte des aktiven Standorts in den gemeinsamen Ordner legen (Takt). Nie eine Ausnahme nach außen."""
+    import json
+    import os
+    import tempfile
+
+    from belegung import zimmerplan as zp
+
+    from . import netz_kern, standort_kern
+
+    heute = heute or date.today()
+    kurz = standort_kern.aktiv().kurz
+    stand = zp.laden()
+    daten = {"standort": kurz, "stand": datetime.now().isoformat(timespec="minutes"),
+             "monate": {f"{j}-{m:02d}": asdict(berechnen(stand, j, m, heute, standort=kurz)) for j, m in monate_um(heute)}}
+    p = netz_kern.basis() / ABLAGE.format(kurz=kurz)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=p.name, suffix=".tmp", dir=p.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(daten, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+    except BaseException:
+        from pathlib import Path
+
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return f"Internat-Reinigung {kurz} abgelegt"
+
+
+def abgelegt(standorte, monat: str) -> dict[str, dict]:
+    """{Standort: Monatswerte} aus der Ablage – fehlt ein Standort/Monat, fehlt er im Ergebnis."""
+    import json
+
+    from . import netz_kern
+
+    erg = {}
+    for st in standorte:
+        p = netz_kern.basis() / ABLAGE.format(kurz=st)
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if monat in (d.get("monate") or {}):
+            erg[st] = d["monate"][monat] | {"stand": d.get("stand", "")}
+    return erg
+
+
+def summen(standorte, monat: str) -> dict[str, dict]:
+    """Für die Abrechnung: {Standort: {"wasserhygiene": Decimal, "grundreinigung": Decimal, "hinweis": str}}."""
+    erg = {}
+    for st, d in abgelegt(standorte, monat).items():
+        hinweis = []
+        if d.get("wh_anzahl") and not d.get("wh_betrag"):
+            hinweis.append("Preis je Spülung fehlt")
+        if d.get("gr_fehlt"):
+            hinweis.append("Satz fehlt: " + ", ".join(KATEGORIEN.get(k, k) for k in d["gr_fehlt"]))
+        erg[st] = {"wasserhygiene": Decimal(d.get("wh_betrag") or 0), "grundreinigung": Decimal(d.get("gr_betrag") or 0),
+                   "hinweis": "; ".join(hinweis), "stand": d.get("stand", "")}
+    return erg

@@ -1323,6 +1323,12 @@ async def _melde_takt() -> None:
             await run.io_bound(briefing_kern.pruefen)  # Tagesbriefing per Outlook, einmal am Tag ab der Uhrzeit
         except Exception:                      # noqa: BLE001
             log.exception("Tagesbriefing nicht gesendet")
+        try:                                   # 4.16: Wasserhygiene + Grundreinigung des Standorts ablegen
+            from . import internat_reinigung
+
+            await run.io_bound(internat_reinigung.ablegen)
+        except Exception:                      # noqa: BLE001
+            log.exception("Internat-Reinigung")
         try:                                   # 4.14: Archiv aufräumen (Aufbewahrungszeit abgelaufen)
             from . import meldungen_archiv
 

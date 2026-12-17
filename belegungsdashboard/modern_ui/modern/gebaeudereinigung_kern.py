@@ -843,6 +843,14 @@ def abrechnung(jahr: int, monat: int, standorte=None, rb=None, v=None, einst=Non
 
     malus = gr_malus.fuer_abrechnung(v, f"{jahr}-{monat:02d}", sts)
     turnus = {z["standort"]: z["monat"] for z in kosten_uebersicht(sts, rb, einst)["zeilen"]}
+    internat = {}                                    # 4.16: Wasserhygiene + Grundreinigung aus der Belegung
+    if einst.get("internat_abrechnung", True):
+        try:
+            from . import internat_reinigung as ir
+
+            internat = ir.summen(sts, f"{jahr}-{monat:02d}")
+        except Exception:                            # noqa: BLE001 – Zusatz, die Abrechnung bleibt
+            internat = {}
     zeilen = []
     for st in sts:
         z = {"standort": st, "name": STANDORTE.get(st, st), "turnus": turnus.get(st, Decimal(0)),
@@ -850,10 +858,18 @@ def abrechnung(jahr: int, monat: int, standorte=None, rb=None, v=None, einst=Non
              "abzuege": r2(sum((D(r["abzug"]) for r in abzuege if r["standort"] == st), Decimal(0))),
              "malus": r2(sum((D(r["malus_betrag"]) for r in malus if r["standort"] == st), Decimal(0)))}
         z["netto"] = r2(z["turnus"] + z["tickets"] - z["abzuege"] - z["malus"])
+        if internat:
+            i = internat.get(st) or {}
+            z["wasserhygiene"] = r2(i.get("wasserhygiene", Decimal(0)))
+            z["grundreinigung"] = r2(i.get("grundreinigung", Decimal(0)))
+            z["internat_hinweis"] = i.get("hinweis", "") if i else "noch keine Werte von diesem Standort"
+            z["netto"] = r2(z["netto"] + z["wasserhygiene"] + z["grundreinigung"])
         zeilen.append(z)
-    summe = {k: r2(sum((z[k] for z in zeilen), Decimal(0))) for k in ("turnus", "tickets", "abzuege", "malus", "netto")}
+    schluessel = ("turnus", "tickets", "abzuege", "malus", "netto") + (("wasserhygiene", "grundreinigung")
+                                                                       if internat else ())
+    summe = {k: r2(sum((z[k] for z in zeilen), Decimal(0))) for k in schluessel}
     return {"monat": f"{jahr}-{monat:02d}", "zeilen": zeilen, "summe": summe, "tickets": tickets, "abzuege": abzuege,
-            "malus": malus}
+            "malus": malus, "internat": bool(internat)}
 
 
 # ---- Übersicht -------------------------------------------------------------------------------------------------------
@@ -920,6 +936,15 @@ def einstellungen_speichern(werte: dict) -> str:
     for k in ("verwarnstufe", "malus_vier_augen"):
         if k in werte:
             e[k] = bool(werte[k])
+    if "wasserhygiene" in werte or "grundreinigung" in werte or "internat_abrechnung" in werte:   # 4.16
+        from . import internat_reinigung as ir
+
+        if "wasserhygiene" in werte:
+            e["wasserhygiene"] = ir.wh_norm(werte["wasserhygiene"])
+        if "grundreinigung" in werte:
+            e["grundreinigung"] = ir.gr_norm(werte["grundreinigung"])
+        if "internat_abrechnung" in werte:
+            e["internat_abrechnung"] = bool(werte["internat_abrechnung"])
     if "fristen" in werte or "kalender" in werte or "bundesland" in werte:     # 4.8
         from . import feiertage_kern
         from . import gr_fristen as gf
