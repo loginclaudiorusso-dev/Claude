@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 
-from nicegui import ui
+from nicegui import run, ui
 
 from . import gebaeudereinigung_kern as gr
 from . import gr_fristen as gf
@@ -211,6 +211,10 @@ def _ticket_zeile(a, t: dict) -> None:
         with ui.element("div").style("text-align:right"):
             ui.label(gr.TICKET_STATUS[t["status"]]).classes(f"m-pille {T_FARBE.get(t['status'], '')}")
             ui.label(gf.STUFEN[t["dringlichkeit"]]).classes(f"m-pille {D_FARBE.get(t['dringlichkeit'], '')}")
+            if t.get("kategorie"):                                                        # 4.18
+                from . import gr_ki
+
+                ui.label(gr_ki.KATEGORIEN.get(t["kategorie"], t["kategorie"])).classes("m-pille")
     z.on("click", lambda t=t: ticket_detail(a, t["id"]))
 
 
@@ -458,17 +462,41 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
         be = ui.textarea("Beschreibung (Sonderauftrag)").classes("m-feld").props("dense outlined dark autogrow")
         texte = dict(zip(gf.STUFEN, gf.beschreibung(a.daten["e"])))
         vorschlag = gf.stufe_vorschlag(a.daten["raeume"].get(raum), a.daten["rb"]["raumgruppen"])
+        from . import gr_ki                                                               # 4.18: Kategorie + KI
+
         with ui.element("div").classes("m-zweispaltig"):
             dr = ui.select(gf.STUFEN, value=vorschlag, label="Stufe (Frist)").classes("m-feld").props(PROP)
+            ka = ui.select(gr_ki.KATEGORIEN, value=gr_ki.kategorie_regel("", a.daten["raeume"].get(raum),
+                                                                         a.daten["rb"]["raumgruppen"]),
+                           label="Kategorie").classes("m-feld").props(PROP)
             pr = ui.input("Auftragswert € (freiwillig)").classes("m-feld").props("dense outlined dark")
             pr.set_visibility(gz.hat("vorgesetzt"))                                          # 4.10
         info = ui.label(texte[vorschlag]).classes("m-zweite").style("white-space:normal")
+        ki_info = ui.label("").classes("m-zweite").style("white-space:normal")
+
+        async def ki_vorschlag():
+            ki_info.set_text("Die lokale KI ordnet ein …")
+            try:
+                erg = await run.io_bound(gr_ki.klassifizieren, be.value or "", a.daten["raeume"].get(ra.value),
+                                         a.daten["rb"]["raumgruppen"])
+            except ValueError as exc:
+                ki_info.set_text(str(exc))
+                return
+            dr.set_value(erg["stufe"])
+            ka.set_value(erg["kategorie"])
+            ki_info.set_text((f"✨ KI-Vorschlag: {erg['begruendung']} – bitte prüfen, gespeichert wird erst mit "
+                              "„Ticket anlegen“." if erg["quelle"] == "KI" else "")
+                             + (" " if erg["quelle"] == "KI" and erg["hinweis"] else "") + erg["hinweis"])
+        knopf("✨ Vorschlag", ki_vorschlag, "leise", "auto_awesome",
+              "Kategorie und Stufe aus der Beschreibung vorschlagen (lokale KI; ohne KI gilt die Regel)")
         tm = ui.input("Wunschtermin (statt Frist, freiwillig)").classes("m-feld").props("dense outlined dark type=date")
         tm.bind_visibility_from(dr, "value", lambda v: v == "niedrig")
         dr.on_value_change(lambda e: info.set_text(texte.get(e.value, "")))
         # 4.8: Sanitärraum → Hygiene-Notfall vorschlagen
         ra.on_value_change(lambda e: dr.set_value(gf.stufe_vorschlag(a.daten["raeume"].get(e.value),
                                                                     a.daten["rb"]["raumgruppen"])))
+        ra.on_value_change(lambda e: ka.set_value(gr_ki.kategorie_regel(be.value or "", a.daten["raeume"].get(e.value),
+                                                                        a.daten["rb"]["raumgruppen"])))
 
         rm = grm.einstellung(a.daten["e"])                                                # 4.11: Empfänger
         em = ui.select({x["id"]: f"{x['name']} ({grm.ARTEN[x['art']]})" for x in rm["empfaenger"]},
@@ -480,7 +508,7 @@ def ticket_neu(a, standort: str = "", raum: str = "") -> None:
         async def los():
             termin = _datum(tm.value) if dr.value == "niedrig" else None
             if await a.aendern_leicht(gr.ticket_anlegen, st.value, ra.value or "", be.value or "", dr.value,
-                                      pr.value or "", None, termin, list(em.value or [])):
+                                      pr.value or "", None, termin, list(em.value or []), ka.value or ""):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             knopf("Ticket anlegen", los, "primaer", "add_task")
@@ -499,6 +527,13 @@ def _protokoll(a, x: dict) -> None:
                  + (" (per Formular)" if formular else "")).classes(
             "m-zweite" + (" m-leise" if n.get("system") else "") + (" m-name" if formular else "")) \
             .style("white-space:normal")
+        k = n.get("ki") or {}
+        if k.get("status") == "fertig":                                                 # 4.18: Prüfung der Antwort
+            from . import gr_ki
+
+            ui.label(f"✨ KI: {gr_ki.RM_ERGEBNIS.get(k.get('ergebnis'), '')} – {k.get('begruendung', '')}").classes(
+                "m-zweite" + (" m-warn" if k.get("ergebnis") in ("rueckfrage", "widerspruch") else "")).style(
+                "white-space:normal;margin-left:18px")
     tx = ui.input("Nachricht (geht mit dem Verlauf an die Empfänger des Tickets)" if x["id"].startswith("T-")
                   and x.get("empfaenger") else "Eintrag").classes("m-feld").props("dense outlined dark")
 
@@ -518,6 +553,10 @@ def ticket_detail(a, tid: str) -> None:
         with ui.element("div").classes("m-paktionen").style("align-items:center"):
             ui.label(gr.TICKET_STATUS[t["status"]]).classes(f"m-pille {T_FARBE.get(t['status'], '')}")
             ui.label(gf.STUFEN[t["dringlichkeit"]]).classes(f"m-pille {D_FARBE.get(t['dringlichkeit'], '')}")
+            if t.get("kategorie"):                                                        # 4.18
+                from . import gr_ki
+
+                ui.label(gr_ki.KATEGORIEN.get(t["kategorie"], t["kategorie"])).classes("m-pille")
         ui.label(t["beschreibung"]).classes("m-ptext").style("white-space:pre-wrap")
         ui.label(f"{gr.STANDORTE[t['standort']]} · {_raum_text(raum) if raum else 'ohne Raum'}").classes("m-zweite")
         ui.label(f"angelegt {_zeit(t['erstellt'])} von {t['von']}" + (f" · abgeschlossen {_zeit(t['erledigt'])}"
@@ -546,9 +585,41 @@ def ticket_detail(a, tid: str) -> None:
             knopf("Reklamation „nicht erbracht“", lambda: reklamation_neu(a, t["standort"], t["raum"], "ticket", tid),
                   "leise", "report")
         _empfaenger_block(a, t)
+        _zusammenfassung(a, t)                                                            # 4.18
         _protokoll(a, t)
 
     a.panel(f"Ticket {tid}", bauen)
+
+
+def _zusammenfassung(a, t: dict) -> None:
+    """4.18: Verlauf per lokaler KI in 2–3 Sätzen zusammenfassen (auf Klick, nur Anzeige)."""
+    from . import gr_ki
+
+    if len(t.get("nachrichten", [])) < 2:
+        return
+    box = ui.element("div").classes("m-ki-karte")
+    box.set_visibility(False)
+
+    async def los():
+        box.set_visibility(True)
+        box.clear()
+        with box:
+            ui.label("Die lokale KI fasst zusammen …").classes("m-zweite")
+        try:
+            erg = await run.io_bound(gr_ki.zusammenfassen, t["id"])
+        except ValueError as exc:
+            erg = {"ok": False, "grund": str(exc)}
+        box.clear()
+        with box:
+            if not erg["ok"]:
+                ui.label(f"Keine Zusammenfassung: {erg['grund']}").classes("m-zweite")
+                return
+            ui.label("✨ KI-Zusammenfassung").classes("m-ki-marke")
+            ui.label(erg["text"]).classes("m-ki-text")
+            for p_ in erg["punkte"]:
+                ui.label("• Offen: " + p_).classes("m-ki-hinweis")
+            ui.label("Nur zur Übersicht – maßgeblich ist der Verlauf unten.").classes("m-zweite")
+    knopf("✨ Verlauf zusammenfassen", los, "leise", "auto_awesome", "Zusammenfassung der lokalen KI (ohne Namen)")
 
 
 def _fristen_block(a, t: dict) -> None:

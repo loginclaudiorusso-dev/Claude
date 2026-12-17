@@ -126,8 +126,10 @@ def test_kein_freier_chat():
     """Es gibt keine Funktion für freie Fragen – nur die festen Aktionen."""
     for name in ("frage", "fragen", "chat", "antworte", "frei"):
         assert not hasattr(kk, name)
-    alle_aktionen = (ka.BRIEFING, ka.BELEGUNG, ka.POSTFACH, ka.HILFSMITTEL)       # 4.17: + Postfach, Hilfsmittel
-    assert {x.bereich for x in alle_aktionen} == set(kk.BEREICHE)
+    from modern import gr_ki
+
+    alle_aktionen = [x for m in (ka, gr_ki) for x in vars(m).values() if isinstance(x, kk.Aktion)]
+    assert {x.bereich for x in alle_aktionen} == set(kk.BEREICHE)              # jede Aktion hat ihren Schalter
     for akt in alle_aktionen:
         assert akt.system.startswith(kk.RAHMEN) and akt.schema["additionalProperties"] is False
         assert "passt" in akt.schema["required"]

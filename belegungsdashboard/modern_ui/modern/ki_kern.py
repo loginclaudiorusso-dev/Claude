@@ -52,7 +52,9 @@ PC_MODELL = "ki_modell"
 
 # Bereiche des KI-Feeds – 4.13: Tagesbriefing, Belegung & Gebäudeplan; 4.17: Mails & Postfach, Hilfsmittel
 BEREICHE = {"briefing": "Tagesbriefing", "belegung": "Belegung & Gebäudeplan",
-            "postfach": "Mails & Postfach", "hilfsmittel": "Hilfsmittel"}          # 4.17
+            "postfach": "Mails & Postfach", "hilfsmittel": "Hilfsmittel",           # 4.17
+            "reinigung_klassifizieren": "Reinigung: Ticket einordnen",               # 4.18
+            "reinigung_rueckmeldung": "Reinigung: Rückmeldungen prüfen und Verlauf zusammenfassen"}
 
 
 class KIFehler(RuntimeError):

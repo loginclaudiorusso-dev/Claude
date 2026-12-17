@@ -337,6 +337,13 @@ def takt(stand=None, heute: date | None = None, jetzt: datetime | None = None, k
             fertig = anreichern(anbieter, jetzt)
         except Exception:                             # noqa: BLE001
             log.exception("KI-Feed: KI")
+        if kk.pc()["rechnet"]:                        # 4.18: Rückmeldungen der Reinigung prüfen
+            try:
+                from . import gr_ki
+
+                gr_ki.rueckmeldungen_pruefen(jetzt, anbieter)
+            except Exception:                         # noqa: BLE001
+                log.exception("KI-Feed: Reinigung")
         if kk.pc()["rechnet"]:                        # 4.17: Postfach nur auf dem Rechen-PC (Outlook + Ollama)
             try:
                 from . import ki_postfach

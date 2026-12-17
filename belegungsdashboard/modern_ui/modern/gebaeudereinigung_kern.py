@@ -488,7 +488,8 @@ def _fristen_setzen(t: dict, einst: dict, start: datetime, termin: date | None =
 @gz.braucht("nutzer", "Tickets anlegen")
 @_gesperrt
 def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: str = "mittel", preis="",
-                   jetzt: datetime | None = None, termin: date | None = None, empfaenger: list[str] | None = None) -> str:
+                   jetzt: datetime | None = None, termin: date | None = None, empfaenger: list[str] | None = None,
+                   kategorie: str = "") -> str:
     jetzt = (jetzt or datetime.now()).replace(microsecond=0)
     if standort not in STANDORTE:
         raise ValueError("Bitte einen Standort wählen.")
@@ -497,6 +498,10 @@ def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: s
         raise ValueError("Bitte eine Beschreibung angeben.")
     if dringlichkeit not in DRINGLICHKEIT:
         raise ValueError("Unbekannte Dringlichkeit.")
+    from . import gr_ki                                 # 4.18: Kategorie (leer = nicht eingeordnet)
+
+    if kategorie and kategorie not in gr_ki.KATEGORIEN:
+        raise ValueError("Unbekannte Kategorie.")
     if _preis(preis) and not gz.hat("vorgesetzt"):            # 4.10: Auftragswerte setzen Vorgesetzte
         raise ValueError("Gebäudereinigung: Auftragswerte dürfen nur Vorgesetzte/r und höher eintragen.")
     if termin is not None and termin < jetzt.date():
@@ -505,7 +510,7 @@ def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: s
     nr = _neue_nr(v, "T")
     t = {"id": nr, "standort": standort, "raum": raum or "", "beschreibung": beschreibung.strip(),
          "dringlichkeit": dringlichkeit, "status": "offen", "preis": _preis(preis), "erstellt": _iso(jetzt),
-         "von": _wer(), "erledigt": "", "archiviert": "", "nachrichten": [], **TICKET_NEU}
+         "von": _wer(), "erledigt": "", "archiviert": "", "nachrichten": [], **TICKET_NEU, "kategorie": kategorie}
     einst = einstellungen()
     _fristen_setzen(t, einst, jetzt, termin)
     from . import gr_rueckmeldung as grm                # 4.11: wer per Mail/Formular informiert wird
@@ -520,7 +525,8 @@ def ticket_anlegen(standort: str, raum: str, beschreibung: str, dringlichkeit: s
 # 4.8: Felder, die Tickets seit 4.8 haben (ältere bekommen sie beim ersten Fristen-Lauf)
 TICKET_NEU = {"reaktion_bis": "", "frist_bis": "", "termin": "", "angenommen": "", "abnahme": "", "abnahme_von": "",
               "abnahme_am": "", "abnahme_grund": "", "reklamationen": [], "frist_ab_einfuehrung": False,
-              "empfaenger": [], "mail_offen": False, "mails": []}                   # 4.11
+              "empfaenger": [], "mail_offen": False, "mails": [],                    # 4.11
+              "kategorie": ""}                                                         # 4.18
 ABNAHME = {"": "offen", "ok": "in Ordnung", "nachbesserung": "Nachbesserung"}
 
 

@@ -228,3 +228,14 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 | `grundreinigung.saetze.{einzel,doppel,gaeste,mieter}` | leer | € je Grundreinigung (leer = „Satz fehlt“) |
 | `grundreinigung.zaehlweise` | `zimmer_tag` | oder `person` |
 | `internat_abrechnung` | an | beides als Zeilen der Monatsabrechnung |
+
+## Reinigung mit lokaler KI (ab 4.18, `modern/gr_ki.py`)
+
+- Bereiche in `ki_kern.BEREICHE`: `reinigung_klassifizieren`, `reinigung_rueckmeldung` (Prüfung + Zusammenfassung).
+- `klassifizieren` (Knopf im Ticket-Dialog, dieser PC braucht Ollama): Regel `kategorie_regel` + `stufe_vorschlag`
+  zuerst; KI-Ergebnis nur bei Sicherheit ≥ 0,5; Regel „kritisch“ (Sanitär) bleibt. Ticket-Feld `kategorie`
+  (`KATEGORIEN`, leer erlaubt).
+- `rueckmeldungen_pruefen` (Rechen-PC, `ki_feed.takt`): Formular-Antworten „angenommen/erledigt“ mit Freitext der
+  letzten 7 Tage, höchstens 5 je Lauf, reserviert unter der Sperre (`nachricht["ki"]`). Rückfrage/Widerspruch zu
+  „erledigt“ → `rm_pruefen` (`quelle="ki"`); der Ticket-Status wird nie geändert.
+- `zusammenfassen` (Knopf im Ticket): Verlauf mit Rollen statt Namen (`verlauf_daten`), Zwischenspeicher je Stand.
