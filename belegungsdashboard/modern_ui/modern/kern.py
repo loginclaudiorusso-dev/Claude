@@ -49,8 +49,33 @@ class Anreise:
 
 def anreisen(stand: zp.Planstand, heute: date, vergangene: bool = False) -> list[Anreise]:
     ab = heute - timedelta(days=365 if vergangene else 3)
-    return [Anreise(k, tag, titel, len(bs), sum(1 for b in bs if stand.zugewiesen(b.schluessel)))
-            for k, tag, titel, bs in stand.anreisen(ab)]
+    erg = [Anreise(k, tag, titel, len(bs), sum(1 for b in bs if stand.zugewiesen(b.schluessel)))
+           for k, tag, titel, bs in stand.anreisen(ab)]
+    return gruppen_anreisen(erg, ab)
+
+
+def gruppen_anreisen(erg: list[Anreise], ab: date, gs=None) -> list[Anreise]:
+    """4.22: Gästegruppen stehen an ihrem Anreisetag in den Anreisen – auch ohne Namen. Plätze ohne Namen zählen als
+    zugeteilt (ihre Zimmer hält das Kontingent der Gruppe)."""
+    try:
+        from . import gruppen_kern as gg
+
+        tage = gg.anreisetage(ab, gs)
+    except Exception:                          # noqa: BLE001 – Zusatz, die Anreisen bleiben
+        return erg
+    je = {a.tag: a for a in erg}
+    for tag, gruppen in tage.items():
+        offen = sum(len(gg.offene_plaetze(g)) for g in gruppen)
+        namen = ", ".join(f"Gästegruppe {g.name}" for g in gruppen)
+        if tag in je:
+            a = je[tag]
+            a.personen += offen
+            a.zugeteilt += offen
+            if namen not in a.titel:
+                a.titel = f"{a.titel}, {namen}" if a.titel else namen
+        elif offen:
+            je[tag] = Anreise(tag.isoformat(), tag, namen, offen, offen)
+    return sorted(je.values(), key=lambda a: a.tag)
 
 
 def erste_offene(liste: list[Anreise]) -> str | None:

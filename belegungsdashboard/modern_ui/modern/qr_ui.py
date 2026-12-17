@@ -823,6 +823,12 @@ async def takt() -> None:
                     log.info("Gebäudereinigung: %s Mail(s) gesendet %s", n_m, f_m)
             except Exception:                             # noqa: BLE001
                 log.exception("Gebäudereinigung: Rückmeldungen/Mails")
+            try:                                          # 4.22: Rückmeldung an das Internat (Reinigungskosten)
+                from . import gr_austausch
+
+                await run.io_bound(gr_austausch.rueckmeldung_ablegen)
+            except Exception:                             # noqa: BLE001
+                log.exception("Gebäudereinigung: Rückmeldung an das Internat")
             from . import notfall_ablage
 
             if nf := await run.io_bound(notfall_ablage.pruefen):   # 4.5: Notfallliste nach Zeitplan in Ordner

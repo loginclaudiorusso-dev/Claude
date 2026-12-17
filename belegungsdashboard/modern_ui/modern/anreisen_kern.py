@@ -121,9 +121,21 @@ def _zuteilungen(stand: zp.Planstand, kennung: str) -> list[zp.Zuteilung]:
     return [zt for zt in zp.vorschlagen(stand.lage, bedarf, fest) if zt.bedarf.schluessel in fest] if bedarf else []
 
 
-def anreise_druck(stand: zp.Planstand, kennung: str, art: str, titel: str) -> str:
-    """art: anreise | schluessel | schilder – nur gespeicherte Zimmer."""
+def _mit_gruppen(stand: zp.Planstand, kennung: str) -> list[zp.Zuteilung]:
+    """4.22: gespeicherte Zimmer der Anreise plus die Plätze der Gästegruppen ohne Namen (Zimmer reserviert)."""
     zts = _zuteilungen(stand, kennung)
+    try:
+        from . import gruppen_kern as gg
+
+        zts += [z for z in gg.platzhalter_zuteilungen(kennung, stand.lage) if z.zimmer is not None]
+    except Exception:                          # noqa: BLE001 – Zusatz
+        pass
+    return zts
+
+
+def anreise_druck(stand: zp.Planstand, kennung: str, art: str, titel: str) -> str:
+    """art: anreise | schluessel | schilder – nur gespeicherte Zimmer (4.22: dazu Gästegruppen ohne Namen)."""
+    zts = _mit_gruppen(stand, kennung)
     if not zts:
         raise ValueError("Für diese Anreise ist noch kein Zimmer gespeichert.")
     tag = date.fromisoformat(kennung)
@@ -357,7 +369,7 @@ def anreise_excel(stand: zp.Planstand, kennung: str, titel: str = ""):
 
     from belegung import zimmerexport
 
-    zts = _zuteilungen(stand, kennung)
+    zts = _mit_gruppen(stand, kennung)
     if not zts:
         raise ValueError("Für diese Anreise ist noch nichts geplant.")
     tag = zts[0].bedarf.von

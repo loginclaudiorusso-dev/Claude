@@ -71,10 +71,10 @@ def gr_norm(g: dict | None) -> dict:
 
 def einstellungen(e: dict | None = None) -> tuple[dict, dict, bool]:
     """(Wasserhygiene, Grundreinigung, in Abrechnung) – kaputte Werte fallen auf den Standard zurück."""
-    if e is None:
-        from . import gebaeudereinigung_kern as gr
+    if e is None:                                      # 4.22: Sätze stehen unter Reinigung → Reinigungskosten
+        from . import reinigungskosten_kern as rk
 
-        e = gr.einstellungen()
+        e = rk.roh_lesen()
     try:
         wh = wh_norm(e.get("wasserhygiene"))
     except ValueError:
@@ -290,6 +290,12 @@ def ablegen(heute: date | None = None) -> str:
     stand = zp.laden()
     daten = {"standort": kurz, "stand": datetime.now().isoformat(timespec="minutes"),
              "monate": {f"{j}-{m:02d}": asdict(berechnen(stand, j, m, heute, standort=kurz)) for j, m in monate_um(heute)}}
+    try:                                               # 4.22: Planleistungen für die Gebäudereinigung
+        plan_ablegen(daten["monate"], kurz, heute)
+    except Exception:                                  # noqa: BLE001 – der alte Weg bleibt
+        import logging
+
+        logging.getLogger(__name__).exception("Planleistungen nicht abgelegt")
     p = netz_kern.basis() / ABLAGE.format(kurz=kurz)
     p.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=p.name, suffix=".tmp", dir=p.parent)
@@ -303,6 +309,44 @@ def ablegen(heute: date | None = None) -> str:
         Path(tmp).unlink(missing_ok=True)
         raise
     return f"Internat-Reinigung {kurz} abgelegt"
+
+
+def plan_posten(m: dict, standort: str, heute: date) -> list[dict]:
+    """4.22: Planleistungen eines Monats (aus :func:`berechnen` als dict) für die Gebäudereinigung – je Spülung und je
+    Grundreinigung eine Zeile mit fester Kennung, ohne Namen und ohne Preise. Rein."""
+    from . import reinigung_austausch as ra
+    from .kern import kurz
+
+    erg = []
+    for w in m.get("wh", []):
+        for t in w["termine"]:
+            erg.append({"id": ra.posten_id("wasserhygiene", standort, w["zimmer"], t), "art": "wasserhygiene",
+                        "standort": standort, "zimmer": w["zimmer"], "zimmer_kurz": kurz(w["zimmer"]), "datum": t,
+                        "menge": 1, "leer_seit": w["leer_seit"], "prognose": t > heute.isoformat()})
+    for g in m.get("gr", []):
+        erg.append({"id": ra.posten_id("grundreinigung", standort, g["zimmer"], g["tag"]), "art": "grundreinigung",
+                    "standort": standort, "zimmer": g["zimmer"], "zimmer_kurz": kurz(g["zimmer"]), "datum": g["tag"],
+                    "menge": int(g["anzahl"]), "kategorie": g["kategorie"],
+                    "kategorie_text": KATEGORIEN.get(g["kategorie"], g["kategorie"]),
+                    "prognose": g["tag"] > heute.isoformat()})
+    return erg
+
+
+def plan_ablegen(monate: dict[str, dict], standort: str, heute: date, jetzt: datetime | None = None) -> int:
+    """4.22: ``plan_<Standort>.json`` schreiben – die gerechneten Monate neu, ältere Monate bleiben (bis 13 Monate
+    zurück), damit auch vergangene Monate abrechenbar bleiben. Rückgabe: Anzahl Planleistungen."""
+    from . import reinigung_austausch as ra
+
+    name = ra.PLAN.format(st=standort)
+    alt = ra.lesen(name, ra.pruefen_plan).daten or {}
+    behalten = set(ra.monate_zurueck(heute)) - set(monate)
+    posten = [p for p in alt.get("posten", []) if p["datum"][:7] in behalten]
+    for mon in sorted(monate):
+        posten += plan_posten(monate[mon], standort, heute)
+    ra.schreiben(name, {"schema": ra.PLAN_SCHEMA, "quelle": "Internat", "standort": standort,
+                        "erzeugt": ra.jetzt_iso(jetzt), "monate": sorted(set(monate) | behalten),
+                        "posten": sorted(posten, key=lambda p: (p["datum"], p["id"]))})
+    return len(posten)
 
 
 def abgelegt(standorte, monat: str) -> dict[str, dict]:

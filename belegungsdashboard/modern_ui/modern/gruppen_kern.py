@@ -114,6 +114,35 @@ def gruppe(gid: str) -> Gruppe:
     return g
 
 
+# ---- 4.22: Gruppen in der Anreiseliste ---------------------------------------------------------------------------------
+
+def anreisetage(ab: date, gs: list[Gruppe] | None = None) -> dict[date, list[Gruppe]]:
+    """Gruppen je Anreisetag ab ``ab`` – auch solche ohne Namen. Rein bis auf Lesen."""
+    erg: dict[date, list[Gruppe]] = {}
+    for g in (laden() if gs is None else gs):
+        if g.von >= ab and g.personen:
+            erg.setdefault(g.von, []).append(g)
+    return erg
+
+
+def offene_plaetze(g: Gruppe) -> list[Platz]:
+    """Plätze ohne Namen (die Zimmer sind über das Kontingent schon reserviert). Rein."""
+    return [p for p in g.plaetze if not p.schluessel]
+
+
+def platzhalter_zuteilungen(kennung: str, lage, gs: list[Gruppe] | None = None) -> list:
+    """Für die Anreiseliste: je Platz ohne Namen eine Zeile „Gruppe – Platz n (Name folgt)“ mit ihrem Zimmer. Die
+    Gäste mit Namen stehen schon als Personen in der Anreise. Rein bis auf Lesen."""
+    tag = date.fromisoformat(kennung)
+    erg = []
+    for g in anreisetage(tag, gs).get(tag, []):
+        for p in offene_plaetze(g):
+            b = zp.Bedarf(f"gruppe:{g.id}:{p.platz}", f"{g.name} – Platz {p.platz} (Name folgt)",
+                          f"Gästegruppe {g.name}", "Gast", g.von, g.bis, anreise_kennung=f"{g.von.isoformat()}|Gast")
+            erg.append(zp.Zuteilung(b, lage.zimmer.get(p.zimmer), "Gästegruppe"))
+    return erg
+
+
 # ---- Verteilung (rein) ------------------------------------------------------------------------------------------------
 
 @dataclass

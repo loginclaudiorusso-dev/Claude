@@ -294,7 +294,8 @@ def fuer_abrechnung(v: dict, monat: str, standorte) -> list[dict]:
     sts = set(standorte)
     erg = [{"id": m["id"], "standort": m["standort"], "raum": m.get("raum", ""), "malus_betrag": m["betrag"],
             "malus_am": m["geprueft_am"], "beschreibung": f"{m['text']} – {m['begruendung']}",
-            "reklamation": m.get("reklamation", ""), "kategorie": m.get("kategorie", "")}
+            "reklamation": m.get("reklamation", ""), "kategorie": m.get("kategorie", ""),
+            "ticket": m.get("ticket", "")}
            for m in v.get("malus", []) if m["status"] == "freigegeben" and m["standort"] in sts
            and m.get("abrechnungsmonat") == monat]
     bekannt = {m.get("reklamation") for m in v.get("malus", []) if m.get("reklamation")}

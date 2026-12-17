@@ -101,6 +101,9 @@ class AnreisenMixin:
                           self._alle_vorschlaege, "primaer", "done_all",
                           "Übernimmt die passenden freien Zimmer. Einzeln: ✓ in der Zimmerspalte.")
             self._absage_knoepfe()
+            from . import gruppen_ui                                 # 4.22: Gästegruppen des Tages
+
+            gruppen_ui.anreise_hinweis(self, self.kennung)
             from . import anreise_checkliste_ui                      # 2.9: offene Checkliste heute/morgen sichtbar
 
             anreise_checkliste_ui.hinweis_zeile(self, list((getattr(self, "cl_je", None) or {}).values()),
@@ -136,6 +139,9 @@ class AnreisenMixin:
                 leer("Keine Anreisen ab heute in den Listen.")
                 return
             self._absage_knoepfe()
+            from . import gruppen_ui                                 # 4.22: Gästegruppen des Tages
+
+            gruppen_ui.anreise_hinweis(self, self.kennung)
             with ui.element("div").classes("m-raster m-zuteil m-tkopf"):
                 for t in ("", "Name", "Gruppe", "Zeitraum", "Zimmer", "Hinweis"):
                     ui.label(t)

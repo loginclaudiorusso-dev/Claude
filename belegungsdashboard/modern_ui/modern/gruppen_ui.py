@@ -235,3 +235,34 @@ def namen_panel(a, gid: str) -> None:
             knopf("Namen speichern", speichern, "primaer", "check")
 
     a.panel(f"Namen – {g.name}", bauen)
+
+
+def anreise_hinweis(a, kennung: str) -> None:
+    """4.22: In der Anreise: Gästegruppen dieses Tages – Plätze mit/ohne Namen, Zimmer reserviert, Namen nachtragen."""
+    from datetime import date
+
+    from . import gruppen_kern as gg
+
+    try:
+        tag = date.fromisoformat(kennung)
+        gruppen = gg.anreisetage(tag).get(tag, [])
+    except Exception:                                  # noqa: BLE001 – Zusatz
+        return
+    for g in gruppen:
+        offen = len(gg.offene_plaetze(g))
+        with ui.element("div").classes("m-merk-zeile m-paktionen").style(
+                "align-items:center;margin:0 0 6px;padding:8px 12px;border:1px solid var(--rand);border-radius:8px"):
+            ui.icon("groups")
+            with ui.element("div").style("flex:1;min-width:0"):
+                ui.label(f"Gästegruppe {g.name} · {g.personen} Personen · {g.von:%d.%m.} – {g.bis:%d.%m.%Y}").classes(
+                    "m-name")
+                ui.label(f"{g.benannt} mit Namen (stehen unten in der Liste)"
+                         + (f" · {offen} Plätze ohne Namen – Zimmer reserviert, stehen als „Name folgt“ auf der "
+                            "Anreiseliste" if offen else "") + f" · {g.stufen_text()}").classes("m-zweite").style(
+                    "white-space:normal")
+            if offen:
+                knopf("Namen eintragen", lambda g=g: namen_panel(a, g.id), "leise", "person_add",
+                      "Namen der Gäste einfügen oder als Datei einlesen")
+            knopf("Gruppe", lambda: a.oeffnen("mieter", ansicht="gruppen"), "leise", "open_in_new",
+                  "Zur Übersicht der Gästegruppen")
+

@@ -74,6 +74,16 @@ def daten(a) -> None:
     # 4.10: nur, was die Rolle sehen darf (Standorte, Beträge)
     rb, v, e = gz.raumbuch_sicht(gr.raumbuch()), gz.sicht(gr.vorgaenge()), gz.einstellungen_sicht(gr.einstellungen())
     a.daten = {"rb": rb, "v": v, "e": e, "raeume": {r["id"]: r for r in rb["raeume"]}}
+    if a.ansicht_von("gebaeudereinigung", "start") == "abrechnung" and gz.hat("vorgesetzt"):   # 4.22
+        from . import gr_austausch
+        from . import reinigungskosten_kern as rk
+
+        try:
+            gr_austausch.rueckmeldung_ablegen()                    # frisch – dieselbe Rechnung wie im Internat
+        except Exception:                                          # noqa: BLE001 – dann der letzte Stand
+            pass
+        m = getattr(a, "gr_monat", None) or f"{a.heute:%Y-%m}"
+        a.daten["auf"] = rk.aufstellung(m, _sts(a), a.heute)
 
 
 def zeichnen(a) -> None:
@@ -102,6 +112,11 @@ def zeichnen(a) -> None:
             st.on_value_change(stw)
         if ansicht in ("tickets", "start"):
             knopf("Neues Ticket", lambda: ticket_neu(a), "primaer", "add")
+        if ansicht == "tickets":                                                                 # 4.22
+            from . import gr_austausch_ui
+
+            knopf("Planleistungen Internat", lambda: gr_austausch_ui.panel(a, _sts(a)), "", "fact_check",
+                  "Grundreinigungen und Spülungen aus der Belegung des Internats bestätigen")
         if ansicht in ("reklamationen", "start"):
             knopf("Neue Reklamation", lambda: reklamation_neu(a), "primaer" if ansicht != "start" else "", "report")
         if ansicht == "malus":                                                                   # 4.9
@@ -890,6 +905,19 @@ def _abrechnung(a) -> None:
         knopf("", lambda: wechseln(-1), "leise", "chevron_left", "Vormonat")
         ui.label(f"{['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][mo - 1]} {j}").classes("m-titel")
         knopf("", lambda: wechseln(1), "leise", "chevron_right", "Folgemonat")
+    if a.daten.get("auf") is not None:                  # 4.22: dieselbe Aufstellung wie im Internat
+        from . import reinigungskosten_ui as rku
+
+        auf = a.daten["auf"]
+        ui.label("Dieselbe Aufstellung wie im INNternat unter Reinigung → Reinigungskosten (Kostensätze, Excel und "
+                 "Monatsabschluss dort).").classes("m-zweite")
+        if auf.abgeschlossen:
+            ui.label(f"Abgeschlossen am {_tag(auf.abgeschlossen.get('am', ''))}").classes("m-kstufe ok")
+        for h in auf.hinweise:
+            ui.label(h).classes("m-warn-text").style("white-space:normal")
+        rku._uebersicht(auf)
+        rku._positionen(auf)
+        return
     ab = gr.abrechnung(j, mo, _sts(a), a.daten["rb"], a.daten["v"], a.daten["e"])
     mit_int = ab.get("internat", False)                 # 4.16: Wasserhygiene + Grundreinigung (Internat)
     ui.label("Turnus-Pauschale (aus Fläche, LKZ, Stundensatz, Reinigungstagen) + erledigte Tickets mit Preis − Abzüge "
@@ -960,9 +988,16 @@ def _einstellungen(a) -> None:
     _fristen_einstellungen(a, darf_aendern)
     _malus_einstellungen(a, darf_aendern)
     _rueckmeldung_einstellungen(a, darf_aendern)
-    from . import internat_reinigung_ui                 # 4.16
+    ui.label("Internat: Wasserhygiene, Grundreinigung, Sonderreinigung").classes("m-abschnitt")     # 4.22
+    ui.label("Die Kostensätze stehen jetzt an einer Stelle: im INNternat unter Reinigung → Reinigungskosten → "
+             "Kostensätze (die bisherigen Werte wurden übernommen).").classes("m-zweite").style("white-space:normal")
 
-    internat_reinigung_ui.einstellungen_block(a, darf_aendern)
+    def saetze():
+        from . import reinigungskosten_kern as rk
+        from . import reinigungskosten_ui
+
+        reinigungskosten_ui.saetze_panel(a, rk.saetze())
+    knopf("Kostensätze öffnen", saetze, "leise", "tune")
     ui.label("Gebäude → Standort (Präfix des Gebäudenamens in der Kalkulationsmappe)").classes("m-abschnitt")
     for p, s in sorted(a.daten["rb"]["praefixe"].items()):
         ui.label(f"„{p}“ → {gr.STANDORTE.get(s, s)}").classes("m-zweite")

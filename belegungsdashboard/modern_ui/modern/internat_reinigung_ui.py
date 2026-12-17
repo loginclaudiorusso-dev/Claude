@@ -33,7 +33,7 @@ def block(a, standorte: list[str]) -> None:
 
     m = getattr(a, "gr_monat", None) or f"{a.heute:%Y-%m}"
     j, mo = int(m[:4]), int(m[5:7])
-    wh_e, gr_e, in_abr = ir.einstellungen(a.daten.get("e"))
+    wh_e, gr_e, in_abr = ir.einstellungen()             # 4.22: Sätze aus Reinigung → Reinigungskosten
     ui.label("Internat: Wasserhygiene und Grundreinigung").classes("m-abschnitt")
     with ui.element("div").classes("m-paktionen").style("align-items:center"):
         def wechseln(d: int):

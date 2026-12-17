@@ -176,6 +176,7 @@ def vorgaenge() -> dict:
             "malus": d.get("malus") or [],                                    # 4.9
             "rueckmeldungen": d.get("rueckmeldungen") or [],                  # 4.11: verbuchte Formular-Antworten
             "rm_pruefen": d.get("rm_pruefen") or [],                          # 4.11: zu prüfen
+            "planleistungen": d.get("planleistungen") or {},                  # 4.22: bestätigte Planleistungen
             "zaehler": {"T": 0, "R": 0, "M": 0, **(d.get("zaehler") or {})}}
 
 

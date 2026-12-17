@@ -289,3 +289,46 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   ≤ 3 Tagen = `bald`/dringend); Detail `tierzimmer_ui.cockpit` in `seite_heute.detail_fuellen`. Box in der Akte über
   `mieter_akte_ui.akte_panel(oben=…)`.
 
+## Reinigungskosten und Schnittstelle Internat ↔ Gebäudereinigung (ab 4.22)
+
+- **Schnittstelle** `modern/reinigung_austausch.py`: Ordner `<gemeinsamer Datenordner>/austausch_reinigung/`, jede
+  Seite schreibt nur ihre Dateien, atomar (`_atomar`), mit Kopie unter `<lokaler Ordner>/austausch_reinigung/`.
+  `lesen(name, pruefer)` → `Gelesen(daten, erzeugt, quelle "aktuell"|"kopie"|"", fehler)`, nie eine Ausnahme;
+  `alter_text`, `veraltet` (> `VERALTET_STUNDEN` = 24).
+  - `plan_<ST>.json` (Internat → GR, `PLAN_SCHEMA` „innternat.reinigung.plan/1“): `posten` [{id, art
+    grundreinigung|wasserhygiene, standort, zimmer, zimmer_kurz, datum, menge, kategorie, leer_seit, prognose}],
+    Kennung `posten_id` = `GR|GS|<Zimmer>|<Datum>` bzw. `WH|…` – ohne Namen, ohne Preise.
+    `internat_reinigung.plan_ablegen` im 15-Minuten-Takt (`ablegen`); Monate außerhalb des Fensters bleiben bis
+    13 Monate zurück (`monate_zurueck`).
+  - `rueckmeldung.json` (GR → Internat, `RUECK_SCHEMA` „innternat.reinigung.rueckmeldung/1“):
+    `gr_austausch.rueckmeldung_bauen` – erledigt [{posten_id, status erledigt|entfallen, am, rolle}],
+    turnus {Monat: {ST: {betrag, raeume, gebaeude[]}}}, sonder (erledigte Tickets: erledigt, abnahme, preis,
+    kategorie), abzuege (wie `gr.abrechnung`), malus (über `gr_malus.fuer_abrechnung`, nur freigegeben).
+    `pruefen_rueck` lehnt jede Datei mit nicht freigegebenem Malus ab. Geschrieben im 5-Minuten-Takt (`qr_ui`) und
+    nach `planleistung_setzen`.
+  - `abschluss/<JJJJ-MM>.json`: eingefrorene Aufstellung (`abschliessen`, Vorgesetzte; `abschluss_aufheben`, Admin
+    → `.bak`).
+- **Bestätigen** (GR): `vorgaenge.planleistungen` {Kennung: {status, am, wer, rolle}}, `gr_austausch.planleistung_setzen`
+  (Nutzer), Oberfläche `gr_austausch_ui.panel` (Tickets → „Planleistungen Internat“).
+- **Rechnung** `modern/reinigungskosten_kern.py` (rein: `rechnen`): Gesamt = Turnus + Grundreinigung + Wasserhygiene
+  + Sonder − Abzüge − Malus. Planleistung: bestätigt erledigt → zählt (ohne Satz „satz_fehlt“), entfallen → 0,
+  vergangen unbestätigt → „offen“, künftig → „prognose“ (`nur_bestaetigt` aus: vergangene zählen). Sonder: im Monat
+  von `erledigt`, Preis am Ticket sonst Pauschalsatz je Kategorie/Standard, ohne Abnahme „ok“ → „abnahme“
+  (`sonder_nach_abnahme`). Malus nur `status == "freigegeben"` und `abrechnungsmonat == Monat`. Decimal, je Zeile
+  auf Cent. Nachträge: im laufenden Monat, was zu abgeschlossenen Monaten erst später zählbar wurde.
+  `aufstellung(monat, standorte)` liest Abschluss oder die Austauschdateien; `excel`.
+- **Kostensätze** `importe/modern_reinigungskosten.json` im gemeinsamen Ordner (`saetze`, `saetze_setzen` nur Admin):
+  {wasserhygiene {schwelle_tage, intervall_tage, preis, flurbad_ausnehmen}, grundreinigung {saetze je Kategorie,
+  zaehlweise}, sonder {standard, je_kategorie}, nur_bestaetigt, sonder_nach_abnahme}. Ohne Datei: Werte aus
+  `gr_einstellungen.json` (4.16). `internat_reinigung.einstellungen()` ohne Argument liest dieselben Sätze.
+- **Oberfläche**: `reinigungskosten_ui` als Ansicht `("reinigung", "kosten")` (Menü Reinigung → Kosten); die GR-Abrechnung
+  zeigt dieselbe Aufstellung (`gebaeudereinigung_ui.daten` legt `a.daten["auf"]` an).
+
+## Gästegruppen in der Anreise (ab 4.22)
+
+- `kern.anreisen` → `gruppen_anreisen`: je Gruppe (`gruppen_kern.anreisetage`) am Anreisetag; Plätze ohne Namen
+  zählen als Personen und als zugeteilt (Kontingent hält die Zimmer). Gäste mit Namen stehen als Personen drin.
+- `anreisen_kern._mit_gruppen`: Anreiseliste, Schlüsselliste, Zimmerschilder und Excel bekommen
+  `gruppen_kern.platzhalter_zuteilungen` („<Gruppe> – Platz n (Name folgt)“ mit Zimmer). `gruppen_ui.anreise_hinweis`
+  über der Liste der Anreise.
+

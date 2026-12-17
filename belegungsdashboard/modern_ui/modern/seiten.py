@@ -485,6 +485,11 @@ def rg_daten(a) -> None:
     if a.ansicht_von("reinigung", "liste") == "last":
         a.daten = sk.reinigung_last(a.stand, a.heute)
         return
+    if a.ansicht_von("reinigung", "liste") == "kosten":                   # 4.22: Reinigungskosten
+        from . import reinigungskosten_ui
+
+        a.daten = reinigungskosten_ui.daten(a)
+        return
     von, bis = sk.zeitraum(a.rg_zeitraum, a.heute)
     a.daten = sk.reinigung(a.stand, von, bis, a.heute)
     a.rg_von, a.rg_bis = von, bis
@@ -562,10 +567,14 @@ def _facility(a) -> None:
 def rg_zeichnen(a) -> None:
     ansicht = a.ansicht_von("reinigung", "liste")
     with a.werkzeuge:
-        segmente({"liste": "Reinigungsliste", "last": "Vorschau 6 Wochen", "facility": "Facility-Checks"}, ansicht,
-                 lambda v: a.oeffnen("reinigung", ansicht=v), ansicht=True)
+        segmente({"liste": "Reinigungsliste", "last": "Vorschau 6 Wochen", "facility": "Facility-Checks",
+                  "kosten": "Reinigungskosten"}, ansicht, lambda v: a.oeffnen("reinigung", ansicht=v), ansicht=True)
     if ansicht == "facility":
         return _facility(a)
+    if ansicht == "kosten":                                                   # 4.22
+        from . import reinigungskosten_ui
+
+        return reinigungskosten_ui.zeichnen(a)
     if ansicht == "last":
         return _rg_last(a)
     with a.werkzeuge:

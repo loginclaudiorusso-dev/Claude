@@ -1,0 +1,237 @@
+"""4.22: Reinigung → Reinigungskosten – die zusammengeführte Monatsaufstellung (Internat + Gebäudereinigung),
+Kostensätze, Excel, Monat abschließen. Rechnung in ``reinigungskosten_kern``."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from nicegui import run, ui
+
+from .ui_bausteine import knopf, leer
+
+MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
+          "Dezember"]
+FARBE = {"gezaehlt": "ok", "nachtrag": "ok", "offen": "warn", "abnahme": "warn", "prognose": "", "entfallen": "",
+         "satz_fehlt": "krit"}
+PROP = 'dense outlined dark options-dense popup-content-class="m-popup"'
+
+
+def _eur(x) -> str:
+    from . import gebaeudereinigung_kern as gr
+
+    return gr.eur(x) if x not in ("", None) else "–"
+
+
+def _d(s: str) -> str:
+    try:
+        return f"{date.fromisoformat(s[:10]):%d.%m.%Y}"
+    except (TypeError, ValueError):
+        return s or ""
+
+
+def _standorte(a) -> list[str]:
+    from . import standort_kern
+
+    akt = standort_kern.aktiv().kurz
+    if getattr(a, "rk_alle", False):
+        try:
+            return list(standort_kern.STANDORTE) or [akt]
+        except Exception:                              # noqa: BLE001
+            return [akt]
+    return [akt]
+
+
+def daten(a):
+    """Im Hintergrund: eigene Planleistungen auffrischen, wenn sie älter als eine Stunde sind; dann rechnen."""
+    from . import gr_zugriff as gz
+    from . import internat_reinigung as ir
+    from . import reinigung_austausch as ra
+    from . import reinigungskosten_kern as rk
+    from . import standort_kern
+
+    if not gz.hat("vorgesetzt"):
+        return None
+    monat = getattr(a, "rk_monat", None) or f"{a.heute:%Y-%m}"
+    akt = standort_kern.aktiv().kurz
+    g = ra.lesen(ra.PLAN.format(st=akt), ra.pruefen_plan)
+    if g.quelle != "aktuell" or (g.alter_stunden() or 99) > 1:
+        try:
+            ir.ablegen()
+        except Exception:                              # noqa: BLE001 – dann bleibt der letzte Stand
+            pass
+    return {"monat": monat, "auf": rk.aufstellung(monat, _standorte(a), a.heute), "saetze": rk.saetze()}
+
+
+def zeichnen(a) -> None:
+    from . import gr_zugriff as gz
+    from . import reinigungskosten_kern as rk
+
+    d = a.daten
+    with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
+        if d is None:
+            leer("Die Reinigungskosten sind nur mit dem Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“ "
+                 "(Vorgesetzte/r) sichtbar.")
+            return
+        auf = d["auf"]
+        j, mo = int(d["monat"][:4]), int(d["monat"][5:7])
+        with ui.element("div").classes("m-paktionen").style("align-items:center;flex-wrap:wrap"):
+            def wechseln(x: int):
+                jj, mm = j + (mo + x - 1) // 12, (mo + x - 1) % 12 + 1
+                a.rk_monat = f"{jj}-{mm:02d}"
+                return a.laden(voll=False)
+            knopf("", lambda: wechseln(-1), "leise", "chevron_left", "Vormonat")
+            ui.label(f"{MONATE[mo - 1]} {j}").classes("m-titel")
+            knopf("", lambda: wechseln(1), "leise", "chevron_right", "Folgemonat")
+            alle = bool(getattr(a, "rk_alle", False))
+
+            def umschalten():
+                a.rk_alle = not alle
+                return a.laden(voll=False)
+            knopf("Alle Standorte" if not alle else "Nur dieser Standort", umschalten, "leise", "location_on",
+                  "Zwischen dem aktiven Standort und allen Standorten wechseln")
+            knopf("Excel", lambda: _excel(a, d["monat"], auf.standorte), "leise", "download",
+                  "Übersicht und alle Positionen als Excel")
+            knopf("Kostensätze", lambda: saetze_panel(a, d["saetze"]), "leise", "tune",
+                  "Sätze für Grundreinigung, Wasserhygiene, Sonderreinigung")
+            if auf.abgeschlossen:
+                ui.label(f"Abgeschlossen am {_d(auf.abgeschlossen.get('am', ''))} von "
+                         f"{auf.abgeschlossen.get('von', '')}").classes("m-kstufe ok")
+                if gz.hat("admin"):
+                    knopf("Abschluss aufheben", lambda: a.aendern_leicht(rk.abschluss_aufheben, d["monat"]), "leise",
+                          "lock_open", "Nur bei Fehlern – danach wird der Monat neu gerechnet")
+            elif d["monat"] < f"{a.heute:%Y-%m}":
+                knopf("Monat abschließen", lambda: a.aendern_leicht(rk.abschliessen, d["monat"], auf.standorte),
+                      "primaer", "lock", "Aufstellung einfrieren – später Bestätigtes kommt als Nachtrag in den "
+                                         "laufenden Monat")
+        ui.label("Gebäudereinigung: " + auf.stand_reinigung).classes(
+            "m-zweite" + (" m-warn-text" if not auf.reinigung_da or "älter" in auf.stand_reinigung
+                          or "Kopie" in auf.stand_reinigung else ""))
+        for st, s in auf.stand_internat.items():
+            ui.label(f"Internat {st}: {s}").classes("m-zweite" + (" m-warn-text" if "noch keine" in s or "älter" in s
+                                                                    else ""))
+        for h in auf.hinweise:
+            ui.label(h).classes("m-warn-text").style("white-space:normal")
+        _uebersicht(auf)
+        _positionen(auf)
+
+
+def _uebersicht(auf) -> None:
+    from . import reinigungskosten_kern as rk
+
+    sp = "minmax(220px,1.6fr) 130px 130px 130px 90px"
+    with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp};margin-top:10px"):
+        for t in ("", "abgerechnet", "offen", "Prognose", "ohne Satz"):
+            ui.label(t)
+    for b, titel in rk.BLOECKE.items():
+        minus = b in rk.MINUS
+        with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+            ui.label(("− " if minus else "+ ") + titel).classes("m-name")
+            ui.label(("− " if minus and rk.D(auf.summen.get(b)) else "") + _eur(auf.summen.get(b))).classes("m-mono")
+            ui.label(_eur(auf.offen.get(b)) if rk.D(auf.offen.get(b)) else "").classes("m-mono m-zweite")
+            ui.label(_eur(auf.prognose.get(b)) if rk.D(auf.prognose.get(b)) else "").classes("m-mono m-zweite")
+            ui.label(str(auf.fehlt.get(b) or "")).classes("m-mono" + (" m-warn-text" if auf.fehlt.get(b) else ""))
+    with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp};font-weight:700"):
+        ui.label("= Gesamt")
+        ui.label(_eur(auf.gesamt)).classes("m-mono")
+    ui.label("Abgerechnet wird nur, was die Gebäudereinigung bestätigt hat (Planleistungen) bzw. was abgenommen ist "
+             "(Sonderreinigung). „offen“ = noch nicht bestätigt/abgenommen, „Prognose“ = laut Planung. Malus nur, "
+             "wenn von Vorgesetzten freigegeben.").classes("m-zweite").style("white-space:normal;margin-top:4px")
+
+
+def _positionen(auf) -> None:
+    from . import reinigungskosten_kern as rk
+
+    sp = "104px 70px minmax(80px,.7fr) minmax(150px,1fr) minmax(160px,2fr) 56px 90px 100px 160px"
+    for b, titel in rk.BLOECKE.items():
+        zs = [z for z in auf.zeilen if z.block == b]
+        if not zs:
+            continue
+        with ui.expansion(f"{titel} · {len(zs)} Positionen", icon="receipt_long").classes("m-exp").style(
+                "margin-top:6px"):
+            with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
+                for t in ("Datum", "Standort", "Zimmer / Raum", "Kennung", "Leistung", "Menge", "Satz", "Betrag",
+                          "Status"):
+                    ui.label(t)
+            for z in zs:
+                with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
+                    ui.label(_d(z.datum)).classes("m-mono")
+                    ui.label(z.standort).classes("m-mono")
+                    ui.label(z.ort).classes("m-mono").style("white-space:normal")
+                    ui.label(z.kennung.replace("|", " · ")).classes("m-mono m-zweite").style(
+                        "white-space:normal;word-break:break-word")
+                    ui.label(z.text).classes("m-zweite").style("white-space:normal")
+                    ui.label(str(z.menge)).classes("m-mono")
+                    ui.label(_eur(z.satz) if z.satz else "").classes("m-mono m-zweite")
+                    ui.label(_eur(z.betrag) if z.betrag else "Satz fehlt").classes(
+                        "m-mono" + ("" if z.betrag else " m-warn-text"))
+                    ui.label(rk.STATUS.get(z.status, z.status)).classes(f"m-kstufe {FARBE.get(z.status, '')}")
+
+
+async def _excel(a, monat: str, standorte: list[str]) -> None:
+    from . import reinigungskosten_kern as rk
+    from . import seiten
+
+    try:
+        text, pfad = await run.io_bound(rk.excel_speichern, monat, standorte)
+    except (PermissionError, ValueError, OSError) as exc:
+        a.toast(f"Nicht gespeichert: {exc}", fehler=True)
+        return
+    a.toast(text if seiten._datei_oeffnen(str(pfad)) else f"{text} – {pfad}", rueck=False)
+
+
+# ---- Kostensätze -----------------------------------------------------------------------------------------------------
+
+def saetze_panel(a, s: dict) -> None:
+    from . import gr_zugriff as gz
+    from . import internat_reinigung as ir
+    from . import reinigungskosten_kern as rk
+
+    def k(w: str) -> str:
+        return (w or "").replace(".", ",")
+
+    def bauen():
+        darf = gz.hat("admin")
+        ui.label("Gelten für alle Standorte. Leer = Satz fehlt (die Leistung wird gezählt, aber nicht berechnet). "
+                 "Ändern dürfen Admins.").classes("m-ptext")
+        ui.label("Grundreinigung nach Auszügen").classes("m-abschnitt")
+        with ui.element("div").style("display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:8px"):
+            gr_f = {kat: ui.input(f"{t} €", value=k(s["grundreinigung"]["saetze"].get(kat, ""))).classes(
+                "m-feld").props("dense outlined dark") for kat, t in ir.KATEGORIEN.items()}
+            zw = ui.select(ir.ZAEHLWEISE, value=s["grundreinigung"]["zaehlweise"], label="Zählweise").classes(
+                "m-feld").props(PROP)
+        ui.label("Wasserhygiene (Spülung bei Leerstand)").classes("m-abschnitt")
+        w = s["wasserhygiene"]
+        with ui.element("div").style("display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:8px"):
+            sw = ui.number("leer ab (Tage)", value=w["schwelle_tage"], min=1, max=365, step=1, format="%d").classes(
+                "m-feld").props("dense outlined dark")
+            iv = ui.number("danach alle (Tage)", value=w["intervall_tage"], min=1, max=90, step=1, format="%d").classes(
+                "m-feld").props("dense outlined dark")
+            pr = ui.input("€ je Spülung", value=k(w["preis"])).classes("m-feld").props("dense outlined dark")
+        fb = ui.switch("Zimmer mit Bad über den Flur nicht zählen", value=w["flurbad_ausnehmen"]).props("dense")
+        ui.label("Sonderreinigung (Tickets ohne eigenen Preis)").classes("m-abschnitt")
+        with ui.element("div").style("display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:8px"):
+            so_std = ui.input("Standard € je Ticket", value=k(s["sonder"]["standard"])).classes("m-feld").props(
+                "dense outlined dark")
+            so = {kat: ui.input(f"{t} €", value=k(s["sonder"]["je_kategorie"].get(kat, ""))).classes(
+                "m-feld").props("dense outlined dark") for kat, t in rk.SONDER_KATEGORIEN.items()}
+        ui.label("Regeln").classes("m-abschnitt")
+        nb = ui.switch("Planleistungen nur abrechnen, wenn die Gebäudereinigung sie bestätigt hat",
+                       value=s["nur_bestaetigt"]).props("dense")
+        na = ui.switch("Sonderreinigung erst nach Abnahme „in Ordnung“ abrechnen",
+                       value=s["sonder_nach_abnahme"]).props("dense")
+
+        async def speichern():
+            if await a.aendern_leicht(rk.saetze_setzen, {
+                    "grundreinigung": {"saetze": {kat: f.value or "" for kat, f in gr_f.items()},
+                                       "zaehlweise": zw.value},
+                    "wasserhygiene": {"schwelle_tage": int(sw.value or 0), "intervall_tage": int(iv.value or 0),
+                                      "preis": pr.value or "", "flurbad_ausnehmen": bool(fb.value)},
+                    "sonder": {"standard": so_std.value or "", "je_kategorie": {kat: f.value or ""
+                                                                                for kat, f in so.items()}},
+                    "nur_bestaetigt": bool(nb.value), "sonder_nach_abnahme": bool(na.value)}):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            if darf:
+                knopf("Speichern", speichern, "primaer", "save")
+            knopf("Schließen", a.panel_zu, "leise")
+    a.panel("Kostensätze der Reinigung", bauen)

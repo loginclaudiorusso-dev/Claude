@@ -107,6 +107,7 @@ SYMBOLE: dict[tuple, tuple] = {   # (Seite, Ansicht) → (Fluent-Symbol, Bedeutu
     ("reinigung", "liste"): ("broom", BLAU),
     ("reinigung", "last"): ("calendar_arrow_right", BASIS),   # 1.13: Vorschau statt Woche
     ("reinigung", "facility"): ("clipboard_checkmark", TEAL),
+    ("reinigung", "kosten"): ("money", TEAL),                         # 4.22
     ("auswertung", "lage"): ("apps", BLAU),
     ("auswertung", "belegung"): ("building_people", GRUEN),
     ("auswertung", "prognose"): ("arrow_trending_lines", BLAU),
@@ -166,7 +167,7 @@ ICONS = {   # Symbole der Unteransichten – leicht erkennbar, wie in Office
     "anreisen": {"zuteilen": "meeting_room", "personen": "groups", "abreisen": "luggage", "eintragen": "domain"},
     "zimmer": {"uebersicht": "grid_view", "karten": "map", "zeitstrahl": "align_horizontal_left", "liste": "table_chart",
                "maengel": "build", "qr": "qr_code_2", "aenderungen": "history"},
-    "reinigung": {"liste": "checklist", "last": "date_range", "facility": "fact_check"},
+    "reinigung": {"liste": "checklist", "last": "date_range", "facility": "fact_check", "kosten": "euro"},
     "termine": {"liste": "view_list", "monat": "calendar_month"},
     "assistenz": {"auftraege": "assignment", "mails": "mail", "fragen": "help_center"},
     "auswertung": {"lage": "dashboard", "belegung": "stacked_line_chart", "prognose": "trending_up",
@@ -380,6 +381,8 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Reinigung", [p("Reinigung", "reinigung", S("reinigung", "liste"), "Reinigungsliste"),
                                  p("Reinigungs­vorschau", "reinigungsvorschau", S("reinigung", "last"),
                                    "Wie viel in den nächsten 6 Wochen zu reinigen ist")]),
+            Gruppe("Kosten", [p("Reinigungs­kosten", "reinigungskosten", S("reinigung", "kosten"),                  # 4.22
+                                "Monatliche Reinigungskosten: Internat und Gebäudereinigung zusammen")]),
         ], symbol="p:reiter_reinigung", bereich="operativ"),          # 1.93: Internats-Reinigung bleibt im INNternat
         Reiter("hilfsmittel", "Hilfsmittel", [                                                 # 1.92: eigenes Programm
             Gruppe("Hilfsmittel", [p("Start", "hilfsmittel", S("hilfsmittel", "uebersicht"),
