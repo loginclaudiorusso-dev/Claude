@@ -162,6 +162,17 @@ Zweckgebundene KI fürs Hauptprogramm. **Nur lokal** (Ollama), **kein freier Cha
 Fallback: Ist die KI aus, nicht eingerichtet oder nicht erreichbar, bleibt alles bedienbar; Meldungen stehen mit
 dem Regel-Text da („nur Regel“). Nach einem Fehler pausiert die KI auf diesem PC `PAUSE_MIN` (10) Minuten.
 
+Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_aktionen`):
+- **Postfach** nur auf dem Rechen-PC (`postfach_lauf` im Takt): Outlook-Ordner (`outlook_kern.ordner`) lesen,
+  höchstens 5 neue Mails je Lauf (≤ 3 Tage alt; reserviert in `importe/modern_ki_postfach_gesehen.json`), schon im
+  Posteingang → übersprungen. Regel `mails.erkennen` + KI, zusammengeführt mit `ki_erkennung.zusammenfuehren`;
+  Fachprüfung: Name/TN-Nr. müssen in der Mail stehen, Daten JJJJ-MM-TT. Meldung nur für anmeldung/gast/storno/abbruch,
+  Recht `anreisen`, Ziel `mail:<EntryID>` (→ `outlook_kern.mail_panel`). Kein Mailtext im Feed.
+- **Hilfsmittel:** Regel-Hinweise (`hilfsmittel_ende.hinweise`, jeder PC, `ki="ohne"`, Schlüssel `hilfsmittel:`,
+  erledigt sobald weg) und Mail-Bezug (`hilfsmittel_mail:`; KI nennt betroffene Ausgaben – nur IDs aus der Eingabe –
+  und das Datum). Die Rückgabe setzt nie die KI.
+- `ki_feed.eintragen(..., erledigt_bereiche={Schlüssel-Anfang: Tag | None})`.
+
 ## Archiv für Meldungen (ab 4.14, `modern/meldungen_archiv.py`, `meldungen_archiv_ui.py`)
 
 - Quellen: Nachrichten (`nachrichten_kern`), Neuigkeiten (Hauptprogramm `belegung/neuigkeiten.py` – Datei bleibt

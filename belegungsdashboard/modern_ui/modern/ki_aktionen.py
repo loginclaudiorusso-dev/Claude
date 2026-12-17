@@ -253,3 +253,138 @@ def belegung_daten(eintraege: list[dict]) -> tuple[dict, dict]:
 
 def prioritaet_regel(stufe: str) -> str:
     return "hoch" if stufe == "dringend" else "mittel"
+
+
+# ---- 4.17: Mails & Postfach -------------------------------------------------------------------------------------------
+
+POSTFACH_ARTEN = ("anmeldung", "gast", "storno", "abbruch", "hinweis", "unklar")
+RELEVANT = {"anmeldung", "gast", "storno", "abbruch"}
+_ISO = r"^$|^\d{4}-\d{2}-\d{2}$"
+
+POSTFACH = kk.Aktion(
+    name="postfach", bereich="postfach",
+    aufgabe=("DATEN enthält eine Mail an den Internatsdienst (betreff, text), das heutige Datum, bekannte Maßnahmen und "
+             "das Ergebnis der Regel-Erkennung. Bestimme: art (anmeldung = Zimmer für Teilnehmende/Umschüler, gast = "
+             "Gästehaus/Hospitation/Besuch, storno = Absage vor der Anreise, abbruch = Ende während des Aufenthalts, "
+             "hinweis = sonstige Info zu einer Person, unklar), die betroffene Person (nie der Absender, nie die "
+             "Grußformel), TN-Nummer, Zeitraum als JJJJ-MM-TT, Maßnahme. In \"zusammenfassung\" höchstens 2 Sätze, "
+             "was zu tun ist; in \"unsicher\" was fehlt. Übernimm nur, was in der Mail steht – nichts erfinden."),
+    schema={"type": "object", "additionalProperties": False,
+            "required": ["passt", "art", "nachname", "vorname", "geschlecht", "tn_id", "von", "bis", "massnahme",
+                         "zusammenfassung", "unsicher"],
+            "properties": {
+                "passt": {"type": "boolean"},
+                "art": {"type": "string", "enum": list(POSTFACH_ARTEN)},
+                "nachname": kk.text_feld(40), "vorname": kk.text_feld(40),
+                "geschlecht": {"type": "string", "enum": ["m", "w", ""]},
+                "tn_id": kk.text_feld(20), "von": {"type": "string", "maxLength": 10},
+                "bis": {"type": "string", "maxLength": 10}, "massnahme": kk.text_feld(80),
+                "zusammenfassung": kk.text_feld(220, 2),
+                "unsicher": {"type": "array", "maxItems": 4, "items": kk.text_feld(160)}}},
+)
+
+
+def _postfach_fachlich(antwort: dict, daten: dict) -> list[str]:
+    import re as _re
+
+    quelle = f"{daten.get('betreff', '')}\n{daten.get('text', '')}".lower()
+    fehler = []
+    for k in ("nachname", "vorname", "tn_id"):
+        w = str(antwort.get(k) or "").strip().lower()
+        if w and w not in quelle:
+            fehler.append(f"{k} „{antwort.get(k)}“ steht nicht in der Mail")
+    for k in ("von", "bis"):
+        w = str(antwort.get(k) or "")
+        if not _re.match(_ISO, w):
+            fehler.append(f"{k} ist kein Datum JJJJ-MM-TT")
+        elif w:
+            try:
+                date.fromisoformat(w)
+            except ValueError:
+                fehler.append(f"{k} ist kein gültiges Datum")
+    return fehler
+
+
+POSTFACH.fachlich = _postfach_fachlich
+
+
+def postfach_daten(betreff: str, text: str, heute: date, massnahmen: list[str], regel) -> dict:
+    """Eingabe für die KI – Text gekürzt, ohne Mailadressen/Telefonnummern (die Namen bleiben: um sie geht es)."""
+    return {"heute": heute.isoformat(), "betreff": kk.sauber(betreff, 300), "text": kk.sauber(text, 4000),
+            "massnahmen": [kk.sauber(m, 80) for m in massnahmen[:80]],
+            "regel": {"art": regel.art, "name": regel.name, "tn_id": regel.tn_id,
+                      "von": regel.von.isoformat() if regel.von else "", "bis": regel.bis.isoformat() if regel.bis else ""}}
+
+
+def postfach_text(e) -> str:
+    """Kurzbeschreibung eines Erkannt (mails.Erkannt) – für Titel und Regel-Text. Rein."""
+    from belegung import mails
+
+    teile = [f"{mails.ARTEN.get(e.art, e.art)}: {e.name or e.tn_id or 'Person unklar'}"]
+    if e.von or e.bis:
+        teile.append(f"{e.von:%d.%m.%Y}" if e.von else "?")
+        teile[-1] += f" – {e.bis:%d.%m.%Y}" if e.bis else ""
+    if e.massnahme:
+        teile.append(e.massnahme)
+    return " · ".join(teile)
+
+
+# ---- 4.17: Hilfsmittel ------------------------------------------------------------------------------------------------
+
+HM_ARTEN = ("abbruch", "verlaengerung", "rueckgabe", "sonstiges")
+HM_WORTE = ("hilfsmittel", "rollator", "rollstuhl", "duschhocker", "toilettensitz", "gehhilfe", "pflegebett",
+            "rückgabe", "zurückgeben", "zurueckgeben", "abholen")
+
+HILFSMITTEL = kk.Aktion(
+    name="hilfsmittel", bereich="hilfsmittel",
+    aufgabe=("DATEN enthält eine Mail und die offenen Hilfsmittel-Ausgaben der betroffenen Person (je Eintrag: id, art, "
+             "seit, bis). Ordne die Mail ein: art (abbruch = Maßnahme endet vorzeitig, verlaengerung = länger da, "
+             "rueckgabe = Hilfsmittel wird zurückgegeben/abgeholt, sonstiges). In \"bezug\" die ids der Ausgaben, die "
+             "betroffen sind (nur ids aus DATEN). In \"datum\" den genannten letzten Tag bzw. das neue Ende als "
+             "JJJJ-MM-TT oder leer. In \"begruendung\" höchstens 2 Sätze. Nichts erfinden."),
+    schema={"type": "object", "additionalProperties": False, "required": ["passt", "art", "bezug", "datum", "begruendung"],
+            "properties": {"passt": {"type": "boolean"}, "art": {"type": "string", "enum": list(HM_ARTEN)},
+                           "bezug": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 8}},
+                           "datum": {"type": "string", "maxLength": 10},
+                           "begruendung": kk.text_feld(220, 2)}},
+)
+
+
+def _hm_fachlich(antwort: dict, daten: dict) -> list[str]:
+    ids = {x["id"] for x in daten.get("ausgaben", [])}
+    fehler = [f"Ausgabe {b} nicht in den Daten" for b in antwort.get("bezug", []) if b not in ids]
+    d = str(antwort.get("datum") or "")
+    if d:
+        try:
+            t = date.fromisoformat(d)
+            heute = date.fromisoformat(daten.get("heute", d))
+            if not heute - timedelta(days=180) <= t <= heute + timedelta(days=730):
+                fehler.append("Datum unplausibel")
+        except ValueError:
+            fehler.append("datum ist kein Datum JJJJ-MM-TT")
+    return fehler
+
+
+HILFSMITTEL.fachlich = _hm_fachlich
+
+
+def hm_betrifft(e, text: str) -> bool:
+    """Lohnt ein Blick auf Hilfsmittel? Abbruch/Storno immer, sonst nur bei passenden Wörtern in der Mail. Rein."""
+    t = (text or "").lower()
+    return e.art in ("abbruch", "storno") or any(w in t for w in HM_WORTE)
+
+
+def hm_daten(betreff: str, text: str, heute: date, ausgaben: list) -> tuple[dict, dict]:
+    """Eingabe für die KI: kurze ids a1, a2 … → Ausgabe-ID. Rein."""
+    zu, xs = {}, []
+    for i, a in enumerate(ausgaben[:10], 1):
+        zu[f"a{i}"] = a.id
+        xs.append({"id": f"a{i}", "art": kk.sauber(a.art, 60), "seit": a.aus or "", "bis": a.bis or ""})
+    return {"heute": heute.isoformat(), "betreff": kk.sauber(betreff, 300), "text": kk.sauber(text, 3000),
+            "ausgaben": xs}, zu
+
+
+def hm_regeltext(e, ausgaben: list) -> str:
+    teile = ", ".join(f"{a.art}" + (f" (Rückgabe {a.bis[8:10]}.{a.bis[5:7]}.)" if a.bis else "") for a in ausgaben[:6])
+    return (f"Laut Mail ({e.art}): {e.name or e.tn_id} hat {len(ausgaben)} offene Hilfsmittel – {teile}. "
+            "Rückgabe prüfen (Programme → Hilfsmittel).")

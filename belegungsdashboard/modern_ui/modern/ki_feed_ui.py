@@ -68,6 +68,21 @@ def zeigen(a, t, fuellen, waehlen) -> None:
         ui.timer(1.5, merken, once=True)
 
 
+def mail_oeffnen(a, e: dict) -> None:
+    """4.17: Die Mail aus Outlook öffnen – mit Erkennen & Übernehmen (wie im Postfach)."""
+    from datetime import datetime
+
+    from . import outlook_kern
+
+    x = e.get("eingabe") or {}
+    try:
+        zeit = datetime.fromisoformat(x.get("zeit", ""))
+    except ValueError:
+        zeit = datetime.now()
+    outlook_kern.mail_panel(a, outlook_kern.Mail(zeit, x.get("betreff", ""), x.get("absender", ""), False,
+                                                 x.get("eintrag", ""), x.get("ablage", "")))
+
+
 def _karte(a, e: dict, waehlen, ueberblick: str) -> None:
     from . import ki_feed, ki_kern
 
@@ -113,6 +128,12 @@ def _karte(a, e: dict, waehlen, ueberblick: str) -> None:
                     knopf("Öffnen", lambda kid=kid: waehlen(kid), "primaer", "open_in_new", "Zur Aufgabe springen")
             elif ziel == "heute":
                 knopf("Überblick", lambda: waehlen(ueberblick), "", "insights")
+            elif ziel.startswith("mail:"):                        # 4.17: Mail mit „Erkennen & übernehmen“
+                knopf("Mail öffnen & übernehmen", lambda e=e: mail_oeffnen(a, e), "primaer", "mail",
+                      "Mail lesen, Vorschlag prüfen und mit „Umsetzen“ übernehmen (auf einem PC mit Outlook)")
+            elif ziel == "seite:hilfsmittel":
+                knopf("Hilfsmittel öffnen", lambda: a.oeffnen("hilfsmittel"), "primaer", "medical_services",
+                      "Ausgaben prüfen und Rückgabe eintragen")
             knopf("Archivieren", lambda e=e: a.aendern_leicht(ki_feed.erledigt, e["id"]), "", "inventory_2",
                   "Aus dem Feed nehmen – steht dann im Archiv")
             knopf("Verwerfen", lambda e=e: a.aendern_leicht(ki_feed.verwerfen, e["id"]), "leise", "close",

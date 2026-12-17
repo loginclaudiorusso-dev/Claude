@@ -75,11 +75,11 @@ def _ich() -> str:
 
 
 def neu_eintrag(schluessel: str, bereich: str, titel: str, text: str, *, jetzt: datetime, prioritaet: str = "mittel",
-                recht: str = "operativ", ziel: str = "", eingabe: dict | None = None) -> dict:
+                recht: str = "operativ", ziel: str = "", eingabe: dict | None = None, ki: str = "offen") -> dict:
     return {"id": "ki" + uuid.uuid4().hex[:10], "schluessel": schluessel, "bereich": bereich,
             "zeit": jetzt.isoformat(timespec="seconds"), "tag": jetzt.date().isoformat(), "titel": titel[:200],
             "text": text[:1500], "prioritaet": prioritaet, "recht": recht, "ziel": ziel, "status": "neu",
-            "ki": "offen", "ki_text": "", "ki_schritt": "", "ki_hinweise": [], "ki_grund": "", "ki_von": "",
+            "ki": ki, "ki_text": "", "ki_schritt": "", "ki_hinweise": [], "ki_grund": "", "ki_von": "",
             "ki_seit": "", "eingabe": eingabe or {}, "gelesen": []}
 
 
@@ -106,16 +106,17 @@ def eintragen(kandidaten: list[dict], jetzt: datetime | None = None, erledigt_be
                 continue
             if alt["titel"] != k["titel"] or alt.get("eingabe") != k.get("eingabe"):
                 geaendert = True
-                alt.update(titel=k["titel"], text=k["text"], eingabe=k.get("eingabe", {}), ki="offen", ki_text="",
-                           ki_schritt="", ki_hinweise=[], ki_grund="", gelesen=[],
+                alt.update(titel=k["titel"], text=k["text"], eingabe=k.get("eingabe", {}), ki=k.get("ki", "offen"),
+                           ki_text=k.get("ki_text", ""), ki_schritt=k.get("ki_schritt", ""),
+                           ki_hinweise=k.get("ki_hinweise", []), ki_grund=k.get("ki_grund", ""), gelesen=[],
                            prioritaet=k.get("prioritaet", alt.get("prioritaet", "mittel")))
                 if alt["status"] == "erledigt":
                     alt["status"] = "neu"
         schl = {k["schluessel"] for k in kandidaten}
-        for bereich, tag in (erledigt_bereiche or {}).items():
+        for praefix, tag in (erledigt_bereiche or {}).items():     # 4.17: Schlüssel-Anfang; tag None = jeder Tag
             for e in liste:
-                if e["bereich"] == bereich and e.get("tag") == tag and e["schluessel"] not in schl \
-                        and e["status"] == "neu":
+                if e["schluessel"].startswith(praefix) and (tag is None or e.get("tag") == tag) \
+                        and e["schluessel"] not in schl and e["status"] == "neu":
                     e["status"] = "erledigt"
                     e["ki_grund"] = "Aufgabe ist nicht mehr offen"
                     geaendert = True
@@ -220,6 +221,14 @@ def kandidaten(stand, heute: date, karten: list, jetzt: datetime) -> tuple[list[
                                    prioritaet="mittel", ziel="heute", eingabe=d) | {"fest": True})
         except Exception:                             # noqa: BLE001 – Briefing ist Zusatz
             log.exception("KI-Briefing: Daten")
+    if kk.bereich_an("hilfsmittel"):                  # 4.17: Maßnahmeende-Hinweise (Regel, ohne KI)
+        try:
+            from . import ki_postfach
+
+            erg += ki_postfach.hm_kandidaten(heute, jetzt)
+            erledigt_b["hilfsmittel:"] = None
+        except Exception:                             # noqa: BLE001
+            log.exception("KI-Feed: Hilfsmittel")
     if kk.bereich_an("belegung"):
         erledigt_b["belegung"] = heute.isoformat()
         for k in ka.belegung_befunde(karten):
@@ -328,4 +337,11 @@ def takt(stand=None, heute: date | None = None, jetzt: datetime | None = None, k
             fertig = anreichern(anbieter, jetzt)
         except Exception:                             # noqa: BLE001
             log.exception("KI-Feed: KI")
+        if kk.pc()["rechnet"]:                        # 4.17: Postfach nur auf dem Rechen-PC (Outlook + Ollama)
+            try:
+                from . import ki_postfach
+
+                neu += ki_postfach.postfach_lauf(heute, jetzt, anbieter=anbieter)
+            except Exception:                         # noqa: BLE001
+                log.exception("KI-Feed: Postfach")
     return f"KI-Feed: {neu} neu, {fertig} mit KI ergänzt"

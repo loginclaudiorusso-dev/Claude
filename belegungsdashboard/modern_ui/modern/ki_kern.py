@@ -50,8 +50,9 @@ PC_RECHNET = "ki_rechnet"               # je PC (persoenlich, nicht je Standort)
 PC_URL = "ki_url"
 PC_MODELL = "ki_modell"
 
-# Bereiche des KI-Feeds – 4.13: Tagesbriefing, Belegung & Gebäudeplan (weitere folgen in 4.14 ff.)
-BEREICHE = {"briefing": "Tagesbriefing", "belegung": "Belegung & Gebäudeplan"}
+# Bereiche des KI-Feeds – 4.13: Tagesbriefing, Belegung & Gebäudeplan; 4.17: Mails & Postfach, Hilfsmittel
+BEREICHE = {"briefing": "Tagesbriefing", "belegung": "Belegung & Gebäudeplan",
+            "postfach": "Mails & Postfach", "hilfsmittel": "Hilfsmittel"}          # 4.17
 
 
 class KIFehler(RuntimeError):
@@ -140,13 +141,13 @@ class OllamaAnbieter:
 # ---- Schema-Prüfung (eigener kleiner Prüfer – keine zusätzliche Abhängigkeit im Paket) ---------------------------------
 
 _URL = re.compile(r"(https?://|www\.)\S+", re.I)
-_SATZ = re.compile(r"[.!?]+(?:\s|$)")
+_SATZ = re.compile(r"(?<!\d)[.!?]+(?:\s|$)")          # Punkt nach einer Zahl (Datum „05.01.“) ist kein Satzende
 _TYPEN = {"object": dict, "array": list, "string": str, "boolean": bool}
 
 
 def saetze(text: str) -> int:
     t = (text or "").strip()
-    return len(_SATZ.findall(t)) + (0 if not t or t[-1] in ".!?" else 1)
+    return len(_SATZ.findall(t)) + (0 if not t or (t[-1] in ".!?" and not t[-2:-1].isdigit()) else 1)
 
 
 def schema_fehler(wert, schema: dict, pfad: str = "$") -> list[str]:
@@ -208,7 +209,8 @@ def text_feld(max_len: int, saetze_: int | None = None, min_len: int = 0) -> dic
 # ---- Datensparsamkeit -------------------------------------------------------------------------------------------------
 
 _MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_TEL = re.compile(r"(?<![\w/.-])(?:\+\d{1,3}[\s/-]?)?(?:\(?0\d{2,5}\)?[\s/-]?)\d{3,}(?:[\s-]?\d{2,})*(?![\w/.-])")
+_TEL = re.compile(r"(?<![\w/.-])(?:\+\d{1,3}[\s/-]?(?:\(0\))?\s?\d{2,5}|\(?0\d{2,5}\)?)[\s/-]?\d{2,}"
+                  r"(?:[\s-]?\d{2,})*(?![\w/-])(?!\.\d)")
 _STEUER = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
