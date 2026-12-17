@@ -1452,6 +1452,13 @@ def neuigkeiten(anzahl: int = 40) -> tuple[list[Neu], int]:
     from belegung import neuigkeiten as nk
 
     alle = nk.laden()
+    try:                                       # 4.14: archivierte (von Hand oder automatisch) nicht in der Glocke
+        from . import meldungen_archiv as ma
+
+        heute, einst, d = date.today(), ma.einstellungen(), ma._lesen()
+        alle = [n for n in alle if not ma.neuigkeit_eintrag(n, heute, einst, d).archiviert]
+    except Exception:                          # noqa: BLE001 – Archiv ist Zusatz
+        logging.getLogger(__name__).debug("Archiv", exc_info=True)
     erg = [Neu(n.id, f"{n.zeit:%d.%m. %H:%M}", n.text, n.art, n.gelesen, *neu_ziel(n.ziel)) for n in alle[:anzahl]]
     return erg, sum(1 for n in alle if not n.gelesen)
 

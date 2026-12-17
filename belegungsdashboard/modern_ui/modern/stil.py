@@ -605,6 +605,14 @@ html, body, .q-layout, .q-page-container { background:
 .m-ki-hinweis { font-size: 12.5px; padding-left: 4px; }
 .m-ki-vor { white-space: pre-line; font-size: 12.5px; color: var(--text2); }
 .m-ki-regel { font-size: 12px; }
+/* 4.14: Archiv */
+.m-arch-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+.m-arch-filter > .m-feld { flex: 1 1 180px; max-width: 260px; width: auto; }
+.m-arch-zeile { border: 1px solid var(--rand); border-radius: 10px; padding: 8px 12px; margin: 6px 0; background: var(--fl);
+  display: flex; flex-direction: column; gap: 3px; }
+.m-neu-reihe { display: flex; align-items: stretch; gap: 4px; }
+.m-neu-reihe .m-neu { flex: 1; }
+.m-neu-archiv { align-self: center; }
 .m-karte.dringend .m-ksymbol { box-shadow: 0 0 14px rgba(239,68,68,.35); animation: m-puls 2.4s ease-in-out infinite; }
 @keyframes m-puls { 50% { box-shadow: 0 0 22px rgba(239,68,68,.55); } }
 @media (prefers-reduced-motion: reduce) { .m-karte.dringend .m-ksymbol { animation: none; } }

@@ -47,7 +47,13 @@ def laden() -> list[dict]:
 
 
 def _schreiben(liste: list[dict], jetzt: datetime) -> None:
-    grenze = (jetzt - timedelta(days=BEHALTEN_TAGE)).isoformat()
+    try:                                       # 4.14: so lange wie das Archiv aufbewahrt
+        from . import meldungen_archiv as ma
+
+        tage = max(BEHALTEN_TAGE, ma.einstellungen()["aufheben_tage"])
+    except Exception:                          # noqa: BLE001
+        tage = BEHALTEN_TAGE
+    grenze = (jetzt - timedelta(days=tage)).isoformat()
     liste = [e for e in liste if e.get("zeit", "") >= grenze]
     liste.sort(key=lambda e: e.get("zeit", ""), reverse=True)
     speicher.schreiben(DATEI, liste[:MAX_EINTRAEGE])
@@ -126,11 +132,20 @@ def _darf(e: dict, konto=None) -> bool:
     return rechte_kern.darf(e.get("recht") or None, konto)
 
 
-def sichtbar(konto=None, alle: bool = False, liste: list[dict] | None = None) -> list[dict]:
-    """Meldungen, die das Konto sehen darf – neueste zuerst, „hoch“ vor dem Rest; ``alle`` zeigt auch Erledigtes."""
+def sichtbar(konto=None, alle: bool = False, liste: list[dict] | None = None, archiv: bool = True) -> list[dict]:
+    """Meldungen, die das Konto sehen darf – neueste zuerst, „hoch“ vor dem Rest; ``alle`` zeigt auch Erledigtes.
+    4.14: ``archiv`` – ohne ``alle`` auch automatisch archivierte (``meldungen_archiv``) ausblenden."""
     rang = {"hoch": 0, "mittel": 1, "niedrig": 2}
     es = [e for e in (laden() if liste is None else liste) if _darf(e, konto)
           and (alle or e.get("status") == "neu")]
+    if archiv and not alle:
+        from . import meldungen_archiv as ma
+
+        try:
+            heute, einst, d = date.today(), ma.einstellungen(), ma._lesen()
+            es = [e for e in es if not ma.ki_eintrag(e, heute, einst, d).archiviert]
+        except Exception:                             # noqa: BLE001 – Archiv ist Zusatz
+            log.debug("Archiv", exc_info=True)
     es.sort(key=lambda e: (e.get("tag", ""), e["bereich"] == "briefing", -rang.get(e.get("prioritaet"), 1),
                            e.get("zeit", "")), reverse=True)
     return es
@@ -172,12 +187,12 @@ def gelesen(ids: list[str] | None = None) -> int:
 
 
 def erledigt(mid: str) -> str:
-    e = _aendern(mid, lambda e: e.update(status="erledigt"))
+    e = _aendern(mid, lambda e: e.update(status="erledigt", archiv_am=date.today().isoformat()))
     return f"KI-Meldung „{e['titel'][:60]}“ erledigt"
 
 
 def verwerfen(mid: str) -> str:
-    e = _aendern(mid, lambda e: e.update(status="verworfen"))
+    e = _aendern(mid, lambda e: e.update(status="verworfen", archiv_am=date.today().isoformat()))
     return f"KI-Meldung „{e['titel'][:60]}“ verworfen – kommt heute nicht wieder"
 
 

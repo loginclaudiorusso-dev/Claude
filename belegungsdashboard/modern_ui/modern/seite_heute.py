@@ -53,8 +53,14 @@ def tag_daten(stand, heute: date) -> Tag:
         t.mit_maengeln = 0
     t.woche = _woche(stand, heute)
     grenze = datetime.now() - timedelta(hours=48)
+    from . import meldungen_archiv as ma                # 4.14: archivierte nicht mehr als Warnung
+
+    try:
+        arch, einst = ma._lesen(), ma.einstellungen()
+    except Exception:                          # noqa: BLE001
+        arch, einst = {}, dict(ma.STANDARD)
     for n in neuigkeiten.laden()[:30]:
-        if n.zeit >= grenze:
+        if n.zeit >= grenze and not ma.neuigkeit_eintrag(n, heute, einst, arch).archiviert:
             t.neuigkeiten.append((f"{n.zeit:%d.%m. %H:%M}", n.text, n.art))
     t.neuigkeiten = t.neuigkeiten[:8]
     return t
@@ -260,6 +266,7 @@ UEBERBLICK = "ueberblick"
 POSTFACH = "postfach_outlook"                               # 1.40: Outlook-Postfach als Eintrag links
 AENDERUNGEN = "aenderungen_heute"                           # 1.42: wer hat heute was geändert
 KI_FEED = "ki_feed"                                         # 4.13: KI-Meldungen (lokale KI, nur Vorschläge)
+ARCHIV = "archiv"                                           # 4.14: archivierte Meldungen
 NACHRICHTEN = "nachrichten"                               # 1.39: Sprung aus dem Menüband (= menueband.NACHRICHTEN)
 STUFEN_PF = (("dringend", "Dringend"), ("bald", "Als Nächstes"), ("info", "Zur Info"))
 LISTE_JE_STUFE = 15                    # 2.9: so viele Meldungen je Stufe sofort (Dringend immer alle)
@@ -314,7 +321,7 @@ def auswahl(a) -> str:
     if alt == NACHRICHTEN:                            # 1.39: Menüband „Nachrichten“ → erste (neueste) Nachricht
         ns = getattr(getattr(a, "daten", None), "nachrichten", None) or []
         return f"nachricht:{ns[0].id}" if ns else UEBERBLICK
-    if alt in ids or alt in (UEBERBLICK, POSTFACH, AENDERUNGEN, KI_FEED):
+    if alt in ids or alt in (UEBERBLICK, POSTFACH, AENDERUNGEN, KI_FEED, ARCHIV):
         return alt
     nachr = [f"nachricht:{n.id}" for n in getattr(getattr(a, "daten", None), "nachrichten", []) or []]
     if alt in nachr:
@@ -412,6 +419,11 @@ def _postfach(a, t: Tag) -> None:
                 return
             if a.pf_auswahl == KI_FEED:
                 ki_feed_zeigen(a, t, fuellen, zeigen)
+                return
+            if a.pf_auswahl == ARCHIV:
+                from . import meldungen_archiv_ui
+
+                meldungen_archiv_ui.zeigen(a, fuellen)
                 return
             if a.pf_auswahl == POSTFACH:          # 1.40: Outlook-Postfach (z. B. Internatsdienst) auf Klick
                 from . import outlook_kern
@@ -525,6 +537,14 @@ def _liste_kopf(a, t: Tag, zeigen) -> None:
                 letzte = n.antworten[-1] if n.antworten else n
                 ui.label(f"{letzte.von} · {_zeit_kurz(letzte.zeit)} · {letzte.text[:70]}").classes("m-pf-unter")
         z.on("click", lambda kid=kid: zeigen(kid))
+    z = ui.element("button").classes("m-pf-zeile info m-arch-eintrag" + (" an" if a.pf_auswahl == ARCHIV else ""))
+    attr(z, title="Archivierte Nachrichten, Neuigkeiten und KI-Meldungen – wiederherstellen möglich")
+    with z:
+        ui.icon("inventory_2").classes("m-pf-symbol info")
+        with ui.element("div").classes("m-pf-text"):
+            ui.label("Archiv").classes("m-pf-titel")
+            ui.label("Archivierte Meldungen ansehen").classes("m-pf-unter")
+    z.on("click", lambda: zeigen(ARCHIV))
 
 
 def ki_feed_zeigen(a, t: Tag, fuellen, zeigen) -> None:
@@ -581,6 +601,9 @@ def _nachricht_lesen(a, t: Tag, nid: str, fuellen) -> None:
     if n.ungelesen_fuer(getattr(t, "ich", "")):
         ui.timer(0.5, lambda: run.io_bound(nk.gelesen, nid), once=True)
     ui.label(n.betreff).classes("m-pf-dtitel")
+    if getattr(n, "gueltig_bis", ""):
+        ui.label(f"gültig bis {n.gueltig_bis[8:10]}.{n.gueltig_bis[5:7]}.{n.gueltig_bis[:4]} – danach im Archiv").classes(
+            "m-zweite")
     with ui.element("div").classes("m-pf-verlauf"):
         for x in [n] + n.antworten:
             with ui.element("div").classes("m-pf-msg"):
@@ -597,7 +620,8 @@ def _nachricht_lesen(a, t: Tag, nid: str, fuellen) -> None:
             a.pf_auswahl = UEBERBLICK
     with ui.element("div").classes("m-paktionen"):
         knopf("Antworten", antworten, "primaer", "send")
-        knopf("Erledigt", erledigt, "", "done", "Aus der Liste nehmen (bleibt 90 Tage im Archiv)")
+        knopf("Archivieren", erledigt, "", "inventory_2", "Aus dem Cockpit nehmen – bleibt im Archiv und lässt sich "
+              "wiederherstellen")
 
 
 def nachricht_neu(a) -> None:
@@ -608,9 +632,18 @@ def nachricht_neu(a) -> None:
             .classes("m-ptext")
         betreff = ui.input("Betreff").classes("m-feld w-full").props("dense outlined dark")
         text = ui.textarea("Nachricht").classes("m-feld w-full").props("dense outlined dark autogrow")
+        bis = ui.input("Gültig bis (optional, danach automatisch im Archiv)").classes("m-feld").props(
+            "dense outlined dark type=date stack-label")
 
         async def los():
-            if await a.aendern(nk.schreiben, betreff.value or "", text.value or ""):
+            from datetime import date as _d
+
+            try:
+                gb = _d.fromisoformat(bis.value) if bis.value else None
+            except ValueError:
+                a.toast("„Gültig bis“ ist kein Datum.", fehler=True)
+                return
+            if await a.aendern(nk.schreiben, betreff.value or "", text.value or "", gb):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             knopf("Senden", los, "primaer", "send")

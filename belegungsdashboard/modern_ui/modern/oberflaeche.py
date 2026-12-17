@@ -753,6 +753,24 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             await run.io_bound(kern.neu_gelesen, None)
             await self._neu_aktualisieren()
 
+        async def archivieren(n: kern.Neu):              # 4.14
+            from . import meldungen_archiv as ma
+
+            try:
+                text = await run.io_bound(ma.archivieren, "neuigkeit", n.id)
+            except ValueError as exc:
+                self.toast(str(exc), fehler=True)
+                return
+            self.toast(text, rueck=False)
+            await self._neu_aktualisieren()
+
+        async def archiv_oeffnen():
+            from . import seite_heute
+
+            self.panel_zu()
+            self.pf_auswahl = seite_heute.ARCHIV
+            await self.oeffnen("heute")
+
         def bauen():
             if not self.neu_liste:
                 leer("Keine Neuigkeiten.")
@@ -760,13 +778,16 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             with ui.element("div").classes("m-paktionen"):
                 if self.ungelesen:
                     knopf(f"Alle als gelesen markieren ({self.ungelesen})", alle_gelesen, "", "done_all")
+                knopf("Archiv", archiv_oeffnen, "leise", "inventory_2", "Archivierte Meldungen ansehen")
             for n in self.neu_liste:
-                with ui.element("button").classes("m-neu" + ("" if n.gelesen else " ungelesen") + f" {n.art}") as b:
-                    ui.element("span").classes("m-neu-punkt")
-                    with ui.element("div").classes("m-neu-text"):
-                        ui.label(n.text)
-                        ui.label(n.zeit + (" · öffnen" if n.seite else "")).classes("m-zweite")
-                b.on("click", lambda n=n: oeffnen(n))
+                with ui.element("div").classes("m-neu-reihe"):
+                    with ui.element("button").classes("m-neu" + ("" if n.gelesen else " ungelesen") + f" {n.art}") as b:
+                        ui.element("span").classes("m-neu-punkt")
+                        with ui.element("div").classes("m-neu-text"):
+                            ui.label(n.text)
+                            ui.label(n.zeit + (" · öffnen" if n.seite else "")).classes("m-zweite")
+                    b.on("click", lambda n=n: oeffnen(n))
+                    knopf("", lambda n=n: archivieren(n), "leise m-neu-archiv", "inventory_2", "Archivieren")
 
         self.panel("Neuigkeiten", bauen)
 
@@ -1302,6 +1323,12 @@ async def _melde_takt() -> None:
             await run.io_bound(briefing_kern.pruefen)  # Tagesbriefing per Outlook, einmal am Tag ab der Uhrzeit
         except Exception:                      # noqa: BLE001
             log.exception("Tagesbriefing nicht gesendet")
+        try:                                   # 4.14: Archiv aufräumen (Aufbewahrungszeit abgelaufen)
+            from . import meldungen_archiv
+
+            await run.io_bound(meldungen_archiv.aufraeumen)
+        except Exception:                      # noqa: BLE001
+            log.exception("Archiv aufräumen")
         try:                                   # 4.13: KI-Meldungen – Regeln eintragen, auf dem Rechen-PC mit KI ergänzen
             from . import ki_feed
 

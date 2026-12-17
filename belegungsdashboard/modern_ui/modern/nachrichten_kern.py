@@ -4,6 +4,8 @@
   Konto (sonst Windows-Name und PC).
 * Eine Nachricht hat Antworten (Verlauf wie bei einer Mail), „gelesen“ je Person und „erledigt“ (verschwindet aus der
   Liste, bleibt 90 Tage im Archiv).
+* 4.14: „Erledigt“ heißt jetzt „Archivieren“; dazu optional „gültig bis“ und die automatische Archivierung
+  (``meldungen_archiv``). Aufbewahrt wird so lange, wie unter Einstellungen → „Meldungen archivieren“ steht.
 * Rein, ohne NiceGUI. Geschrieben wird unter der Schreibsperre; danach wird notiert, damit andere PCs neu laden.
 """
 
@@ -11,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 
 DATEI = "importe/modern_nachrichten.json"
 MAX_TEXT = 2000
@@ -34,8 +36,9 @@ class Nachricht:
     text: str
     antworten: list[Antwort] = field(default_factory=list)
     gelesen: list[str] = field(default_factory=list)
-    erledigt: str = ""                  # ISO-Zeit, "" = offen
+    erledigt: str = ""                  # ISO-Zeit, "" = offen (4.14: = von Hand archiviert)
     erledigt_von: str = ""
+    gueltig_bis: str = ""               # 4.14: ISO-Datum – danach automatisch im Archiv ("" = ohne)
 
     @property
     def letzte(self) -> str:
@@ -65,7 +68,8 @@ def _lesen() -> list[Nachricht]:
             erg.append(Nachricht(**{**{k: x.get(k) for k in ("id", "zeit", "von", "betreff", "text")},
                                     "antworten": [Antwort(**a) for a in x.get("antworten", [])],
                                     "gelesen": list(x.get("gelesen", [])), "erledigt": x.get("erledigt", ""),
-                                    "erledigt_von": x.get("erledigt_von", "")}))
+                                    "erledigt_von": x.get("erledigt_von", ""),
+                                    "gueltig_bis": x.get("gueltig_bis", "") or ""}))
         except TypeError:
             continue
     return erg
@@ -78,8 +82,7 @@ def _schreiben(ns: list[Nachricht], titel: str) -> None:
 
     from . import netz_kern
 
-    grenze = (datetime.now() - timedelta(days=AUFHEBEN_TAGE)).isoformat(timespec="minutes")
-    ns = [n for n in ns if not n.erledigt or n.erledigt >= grenze]
+    ns = _aufheben(ns)
     speicher.schreiben(DATEI, {"nachrichten": [asdict(n) for n in ns]})
     netz_kern.notieren(titel)
 
@@ -94,9 +97,40 @@ def _aendern(fn, titel: str):
     return erg
 
 
+def _aufheben(ns: list[Nachricht], heute=None) -> list[Nachricht]:
+    """4.14: Was länger als „aufbewahren“ im Archiv liegt (von Hand oder automatisch), fällt weg."""
+    from datetime import date
+
+    from . import meldungen_archiv as ma
+
+    heute = heute or date.today()
+    try:
+        einst, d = ma.einstellungen(), ma._lesen()
+    except Exception:                                   # noqa: BLE001
+        einst, d = dict(ma.STANDARD), {}
+    tage = einst.get("aufheben_tage", AUFHEBEN_TAGE)
+    erg = []
+    for n in ns:
+        e = ma.nachricht_eintrag(n, heute, einst, d)
+        if e.archiviert and e.am is not None and (heute - e.am).days > tage:
+            continue
+        erg.append(n)
+    return erg
+
+
+def alle() -> list[Nachricht]:
+    """4.14: Alle Nachrichten (auch archivierte), neueste Aktivität zuerst."""
+    return sorted(_lesen(), key=lambda n: n.letzte, reverse=True)
+
+
 def offene() -> list[Nachricht]:
-    """Offene Nachrichten, neueste Aktivität zuerst."""
-    return sorted((n for n in _lesen() if not n.erledigt), key=lambda n: n.letzte, reverse=True)
+    """Aktive Nachrichten (nicht archiviert – weder von Hand noch automatisch), neueste Aktivität zuerst."""
+    from datetime import date
+
+    from . import meldungen_archiv as ma
+
+    heute, einst, d = date.today(), ma.einstellungen(), ma._lesen()
+    return [n for n in alle() if not ma.nachricht_eintrag(n, heute, einst, d).archiviert]
 
 
 def ungelesen(wer: str | None = None) -> int:
@@ -115,10 +149,14 @@ def _text(t: str) -> str:
     return t[:MAX_TEXT]
 
 
-def schreiben(betreff: str, text: str) -> str:
+def schreiben(betreff: str, text: str, gueltig_bis=None) -> str:
+    from datetime import date
+
     von = ich()
+    if gueltig_bis is not None and gueltig_bis < date.today():
+        raise ValueError("„Gültig bis“ liegt in der Vergangenheit.")
     n = Nachricht(uuid.uuid4().hex[:10], _jetzt(), von, (betreff or "").strip()[:120] or _text(text)[:60],
-                  _text(text), gelesen=[von])
+                  _text(text), gelesen=[von], gueltig_bis=gueltig_bis.isoformat() if gueltig_bis else "")
     _aendern(lambda ns: ns.append(n), f"Nachricht: {n.betreff}")
     return "Nachricht gespeichert – alle am Standort sehen sie auf der Startseite"
 
@@ -159,8 +197,8 @@ def erledigen(nid: str, an: bool = True) -> str:
     def f(ns):
         n = _finden(ns, nid)
         n.erledigt, n.erledigt_von = (_jetzt(), w) if an else ("", "")
-    _aendern(f, "Nachricht erledigt" if an else "Nachricht wieder offen")
-    return "Erledigt – die Nachricht ist aus der Liste" if an else "Wieder offen"
+    _aendern(f, "Nachricht archiviert" if an else "Nachricht wieder offen")
+    return "Archiviert – die Nachricht steht unter „Archiv“" if an else "Wieder offen"
 
 
 for _f in (schreiben, antworten, erledigen):        # kein „Rückgängig“ (das nähme sonst den letzten Planungsschritt zurück)

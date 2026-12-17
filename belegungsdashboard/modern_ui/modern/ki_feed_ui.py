@@ -113,7 +113,7 @@ def _karte(a, e: dict, waehlen, ueberblick: str) -> None:
                     knopf("Öffnen", lambda kid=kid: waehlen(kid), "primaer", "open_in_new", "Zur Aufgabe springen")
             elif ziel == "heute":
                 knopf("Überblick", lambda: waehlen(ueberblick), "", "insights")
-            knopf("Erledigt", lambda e=e: a.aendern_leicht(ki_feed.erledigt, e["id"]), "", "done",
-                  "Aus dem Feed nehmen")
+            knopf("Archivieren", lambda e=e: a.aendern_leicht(ki_feed.erledigt, e["id"]), "", "inventory_2",
+                  "Aus dem Feed nehmen – steht dann im Archiv")
             knopf("Verwerfen", lambda e=e: a.aendern_leicht(ki_feed.verwerfen, e["id"]), "leise", "close",
                   "Meldung passt nicht – heute nicht wieder zeigen")

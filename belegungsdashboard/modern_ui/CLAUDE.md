@@ -161,3 +161,17 @@ Zweckgebundene KI fürs Hauptprogramm. **Nur lokal** (Ollama), **kein freier Cha
 
 Fallback: Ist die KI aus, nicht eingerichtet oder nicht erreichbar, bleibt alles bedienbar; Meldungen stehen mit
 dem Regel-Text da („nur Regel“). Nach einem Fehler pausiert die KI auf diesem PC `PAUSE_MIN` (10) Minuten.
+
+## Archiv für Meldungen (ab 4.14, `modern/meldungen_archiv.py`, `meldungen_archiv_ui.py`)
+
+- Quellen: Nachrichten (`nachrichten_kern`), Neuigkeiten (Hauptprogramm `belegung/neuigkeiten.py` – Datei bleibt
+  unverändert), KI-Meldungen (`ki_feed`). Einheitliche Sicht `Eintrag` (archiviert, seit, Grund).
+- Von Hand: Nachricht `erledigt` bzw. KI `status` erledigt/verworfen; Neuigkeiten in der Zusatzdatei
+  `importe/modern_meldungen_archiv.json` (`{"<quelle>:<id>": {am, von} | {zurueck: true, …}}`, je Standort).
+- Automatisch (`auto_seit`, rein, beim Lesen): „gültig bis“ vor heute oder letzte Aktivität ≥ `auto_tage` Tage her;
+  Nachrichten, die außer dem Absender niemand gelesen hat, nie. `zurueck` (Wiederherstellen) hält eine Meldung trotz
+  Auto-Regel aktiv. Gemeinsam für den Standort, nicht je Person.
+- Einstellungen `modern_archiv` {`auto_tage` (Standard 14, 0 = aus), `aufheben_tage` (Standard 90)} – nur Admin.
+  Aufräumen: Nachrichten beim Schreiben, Neuigkeiten und Zusatzdatei im 15-Minuten-Takt (`aufraeumen`),
+  KI-Meldungen bleiben so lange wie das Archiv.
+- Gefiltert wird in `nachrichten_kern.offene`, `kern.neuigkeiten` (Glocke), `ki_feed.sichtbar`.

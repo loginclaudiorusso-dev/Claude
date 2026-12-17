@@ -400,6 +400,9 @@ def _allgemein(a) -> None:
                         return
                     await a.aendern(ki_erkennung.setzen, bool(ev.value))
                 sw_mail.on_value_change(mail_ki)
+            from . import meldungen_archiv_ui           # 4.14: Meldungen archivieren (Zeiträume)
+
+            meldungen_archiv_ui.einstellungen_block(a)
             from . import ki_einstellungen_ui           # 4.13: KI-Meldungen (lokale KI, nur Vorschläge)
 
             ki_einstellungen_ui.block(a, d.get("ki_meldungen"))
