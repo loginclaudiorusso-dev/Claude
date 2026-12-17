@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.23)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.24)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -373,3 +373,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Reinigungskosten unter Reinigung: Gesamtaufstellung je Monat aus Turnus, Grundreinigung, Wasserhygiene, Sonderreinigung, Abzügen und nur freigegebenem Malus, mit Positionen, Kostensätzen, Excel und Monatsabschluss; Schnittstelle Internat ↔ Gebäudereinigung über einen JSON-Austauschordner mit Planleistungen zum Bestätigen; Gästegruppen in Anreise und Anreiseliste (4.22)
 - Auswertung → Belegung: Vergleichszahl „Heute laut Gebäudeplan (wie RIOS)“ – Zimmer mit mindestens einer Person (4.22.1)
 - KI-Assistent als ganze Seite: Seitenleiste mit angepinnten Gesprächen, Verlauf, Suche und Schnellzugriff je Thema und Standort; Antwortkarten mit Hauptzahl, Tabelle, Herkunft und Folgefragen; Verläufe nur auf dem PC (4.23)
+- Reinigungskosten: Standort-Auswahl, Grundreinigung zählt beim Abhaken in der Reinigungsliste (auch von Hand eingetragene und Vorbereiten), Wasserhygiene laut Plan mit eigenem Gästezimmer-Preis (4.24)

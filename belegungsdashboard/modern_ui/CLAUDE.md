@@ -349,3 +349,13 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - CSS-Präfix `m-ka-` (`assistent_ui.CSS`, in `oberflaeche` geladen). Der Team-Chat nutzt `section.m-chat` – nie
   wieder eine bloße Klasse `.m-chat` fest positionieren.
 
+## Reinigungskosten – Regeln ab 4.24
+
+- Grundreinigung-Planleistungen tragen `grund` (Auszug | Vorbereiten | Grund von Hand) und `internat_erledigt`
+  (`internat_reinigung._internat_erledigt`: Schlüssel `Zimmer|Tag` aus `belegung.reinigungsliste.erledigt()`; vor
+  „seit“ gilt erledigt, außer „!Schlüssel“). Zählt bei GR-„erledigt“ oder `internat_erledigt`; GR-„entfallen“ geht vor.
+  `berechnen` nimmt die von Hand eingetragenen Reinigungen mit (`zp.reinigungen` ohne `manuell=[]`).
+- Wasserhygiene: `wh_laut_plan` (Standard an) – vergangene Termine zählen; Posten tragen `kategorie` „gaeste“,
+  Satz `wasserhygiene.preis_gaeste` (leer = `preis`).
+- Seite: `a.rk_standort` (Kurzname oder „alle“), Auswahlfeld statt Umschalter.
+

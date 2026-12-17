@@ -30,7 +30,7 @@ from decimal import Decimal
 from . import reinigung_austausch as ra
 
 SAETZE_DATEI = "importe/modern_reinigungskosten.json"
-BLOECKE = {"turnus": "Reguläre Reinigung (Turnus)", "grundreinigung": "Grundreinigung nach Auszügen",
+BLOECKE = {"turnus": "Reguläre Reinigung (Turnus)", "grundreinigung": "Grundreinigung laut Reinigungsliste",
            "wasserhygiene": "Wasserhygiene (Leerstand)", "sonder": "Sonderreinigung / Zusatzleistungen",
            "abzuege": "Abzüge: nicht erbrachte Leistungen", "malus": "Malus (freigegeben)"}
 MINUS = ("abzuege", "malus")
@@ -94,6 +94,7 @@ def saetze() -> dict:
         sonder = json.loads(json.dumps(STANDARD["sonder"]))
     return {"wasserhygiene": wh, "grundreinigung": gg, "sonder": sonder,
             "nur_bestaetigt": bool(roh.get("nur_bestaetigt", True)),
+            "wh_laut_plan": bool(roh.get("wh_laut_plan", True)),
             "sonder_nach_abnahme": bool(roh.get("sonder_nach_abnahme", True))}
 
 
@@ -114,7 +115,7 @@ def saetze_setzen(werte: dict) -> str:
         s["sonder"] = {"standard": ir._betrag(w.get("standard", "")),
                        "je_kategorie": {k: ir._betrag((w.get("je_kategorie") or {}).get(k, ""))
                                         for k in SONDER_KATEGORIEN}}
-    for k in ("nur_bestaetigt", "sonder_nach_abnahme"):
+    for k in ("nur_bestaetigt", "sonder_nach_abnahme", "wh_laut_plan"):
         if k in werte:
             s[k] = bool(werte[k])
     s["geaendert"] = ra.jetzt_iso()
@@ -184,18 +185,27 @@ def _plan_zeilen(plan: dict, bestaetigt: dict, monat: str, st: str, sz: dict, he
         if _monat_von(p["datum"]) != monat:
             continue
         b = bestaetigt.get(p["id"]) or {}
+        vergangen = p["datum"] <= heute.isoformat()
         if p["art"] == "grundreinigung":
             satz = sz["grundreinigung"]["saetze"].get(p.get("kategorie", ""), "")
-            text = f"Grundreinigung {p.get('kategorie_text') or p.get('kategorie', '')}".strip()
+            grund = p.get("grund") or "Auszug"
+            text = (f"Grundreinigung {p.get('kategorie_text') or p.get('kategorie', '')}".strip()
+                    + ("" if grund == "Auszug" else f" · {grund}"))
+            erledigt = b.get("status") == "erledigt" or bool(p.get("internat_erledigt")) or (not nur_bestaetigt
+                                                                                            and vergangen)
+            if p.get("internat_erledigt") and b.get("status") != "erledigt":
+                text += " · in der Reinigungsliste abgehakt"
         else:
-            satz = sz["wasserhygiene"]["preis"]
-            text = "Spülung (Leerstand" + (f" seit {p['leer_seit'][8:10]}.{p['leer_seit'][5:7]}." if p.get("leer_seit")
-                                          else "") + ")"
+            wh = sz["wasserhygiene"]
+            satz = (wh.get("preis_gaeste") or wh["preis"]) if p.get("kategorie") == "gaeste" else wh["preis"]
+            text = ("Spülung Gästezimmer" if p.get("kategorie") == "gaeste" else "Spülung") + " (Leerstand" + (
+                f" seit {p['leer_seit'][8:10]}.{p['leer_seit'][5:7]}." if p.get("leer_seit") else "") + ")"
+            erledigt = b.get("status") == "erledigt" or (sz.get("wh_laut_plan", True) and vergangen)
         menge = int(p.get("menge", 1))
         betrag = str(r2(D(satz) * menge)) if satz else ""
         if b.get("status") == "entfallen":
             status = "entfallen"
-        elif b.get("status") == "erledigt" or (not nur_bestaetigt and p["datum"] <= heute.isoformat()):
+        elif erledigt:
             status = "gezaehlt" if satz else "satz_fehlt"
         elif p["datum"] > heute.isoformat():
             status = "prognose"
@@ -231,7 +241,7 @@ def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rue
     a.stand_reinigung = ra.alter_text(rueck, jetzt)
     if not a.reinigung_da:
         a.hinweise.append("Noch keine Daten aus der Gebäudereinigung – gezeigt werden nur die internen Kosten "
-                          "(Grundreinigung, Wasserhygiene) laut Plan.")
+                          "(Grundreinigung laut Reinigungsliste, Wasserhygiene laut Plan).")
     elif rueck.veraltet(jetzt):
         a.hinweise.append(f"Die Daten der Gebäudereinigung sind älter als {ra.VERALTET_STUNDEN} Stunden "
                           f"({a.stand_reinigung}).")

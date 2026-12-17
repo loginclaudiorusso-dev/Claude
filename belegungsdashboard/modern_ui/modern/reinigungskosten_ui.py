@@ -30,15 +30,11 @@ def _d(s: str) -> str:
 
 
 def _standorte(a) -> list[str]:
+    """4.24: Standort aus der Auswahl (Standard: der aktive Standort); „alle“ = alle drei."""
     from . import standort_kern
 
-    akt = standort_kern.aktiv().kurz
-    if getattr(a, "rk_alle", False):
-        try:
-            return list(standort_kern.STANDORTE) or [akt]
-        except Exception:                              # noqa: BLE001
-            return [akt]
-    return [akt]
+    w = getattr(a, "rk_standort", "") or standort_kern.aktiv().kurz
+    return list(standort_kern.STANDORTE) if w == "alle" else [w]
 
 
 def daten(a):
@@ -82,13 +78,16 @@ def zeichnen(a) -> None:
             knopf("", lambda: wechseln(-1), "leise", "chevron_left", "Vormonat")
             ui.label(f"{MONATE[mo - 1]} {j}").classes("m-titel")
             knopf("", lambda: wechseln(1), "leise", "chevron_right", "Folgemonat")
-            alle = bool(getattr(a, "rk_alle", False))
+            from . import standort_kern
 
-            def umschalten():
-                a.rk_alle = not alle
+            wahl = {k: s.name for k, s in standort_kern.STANDORTE.items()} | {"alle": "Alle Standorte"}
+            aktuell = getattr(a, "rk_standort", "") or standort_kern.aktiv().kurz
+
+            def umschalten(e):
+                a.rk_standort = e.value or ""
                 return a.laden(voll=False)
-            knopf("Alle Standorte" if not alle else "Nur dieser Standort", umschalten, "leise", "location_on",
-                  "Zwischen dem aktiven Standort und allen Standorten wechseln")
+            ui.select(wahl, value=aktuell, label="Standort", on_change=umschalten).classes("m-feld").props(
+                PROP).style("width:210px;flex:none")
             knopf("Excel", lambda: _excel(a, d["monat"], auf.standorte), "leise", "download",
                   "Übersicht und alle Positionen als Excel")
             knopf("Kostensätze", lambda: saetze_panel(a, d["saetze"]), "leise", "tune",
@@ -133,9 +132,10 @@ def _uebersicht(auf) -> None:
     with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp};font-weight:700"):
         ui.label("= Gesamt")
         ui.label(_eur(auf.gesamt)).classes("m-mono")
-    ui.label("Abgerechnet wird nur, was die Gebäudereinigung bestätigt hat (Planleistungen) bzw. was abgenommen ist "
-             "(Sonderreinigung). „offen“ = noch nicht bestätigt/abgenommen, „Prognose“ = laut Planung. Malus nur, "
-             "wenn von Vorgesetzten freigegeben.").classes("m-zweite").style("white-space:normal;margin-top:4px")
+    ui.label("Grundreinigung zählt, sobald sie in der Reinigungsliste abgehakt oder von der Gebäudereinigung "
+             "bestätigt ist; Wasserhygiene laut Plan (vergangene Spültermine); Sonderreinigung nach Abnahme. "
+             "„offen“ = noch nicht erledigt/abgenommen, „Prognose“ = laut Planung, „ohne Satz“ = Kostensatz fehlt. "
+             "Malus nur, wenn von Vorgesetzten freigegeben.").classes("m-zweite").style("white-space:normal;margin-top:4px")
 
 
 def _positionen(auf) -> None:
@@ -207,6 +207,8 @@ def saetze_panel(a, s: dict) -> None:
             iv = ui.number("danach alle (Tage)", value=w["intervall_tage"], min=1, max=90, step=1, format="%d").classes(
                 "m-feld").props("dense outlined dark")
             pr = ui.input("€ je Spülung", value=k(w["preis"])).classes("m-feld").props("dense outlined dark")
+            prg = ui.input("€ je Spülung Gästezimmer (leer = wie oben)", value=k(w.get("preis_gaeste", ""))).classes(
+                "m-feld").props("dense outlined dark")
         fb = ui.switch("Zimmer mit Bad über den Flur nicht zählen", value=w["flurbad_ausnehmen"]).props("dense")
         ui.label("Sonderreinigung (Tickets ohne eigenen Preis)").classes("m-abschnitt")
         with ui.element("div").style("display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:8px"):
@@ -215,7 +217,10 @@ def saetze_panel(a, s: dict) -> None:
             so = {kat: ui.input(f"{t} €", value=k(s["sonder"]["je_kategorie"].get(kat, ""))).classes(
                 "m-feld").props("dense outlined dark") for kat, t in rk.SONDER_KATEGORIEN.items()}
         ui.label("Regeln").classes("m-abschnitt")
-        nb = ui.switch("Planleistungen nur abrechnen, wenn die Gebäudereinigung sie bestätigt hat",
+        wp = ui.switch("Wasserhygiene laut Plan abrechnen (vergangene Spültermine zählen ohne Bestätigung; "
+                       "„entfallen“ in der Gebäudereinigung zählt nicht)", value=s.get("wh_laut_plan", True)).props("dense")
+        nb = ui.switch("Grundreinigung nur abrechnen, wenn erledigt – in der Reinigungsliste des Internats abgehakt "
+                       "oder von der Gebäudereinigung bestätigt",
                        value=s["nur_bestaetigt"]).props("dense")
         na = ui.switch("Sonderreinigung erst nach Abnahme „in Ordnung“ abrechnen",
                        value=s["sonder_nach_abnahme"]).props("dense")
@@ -225,10 +230,12 @@ def saetze_panel(a, s: dict) -> None:
                     "grundreinigung": {"saetze": {kat: f.value or "" for kat, f in gr_f.items()},
                                        "zaehlweise": zw.value},
                     "wasserhygiene": {"schwelle_tage": int(sw.value or 0), "intervall_tage": int(iv.value or 0),
-                                      "preis": pr.value or "", "flurbad_ausnehmen": bool(fb.value)},
+                                      "preis": pr.value or "", "flurbad_ausnehmen": bool(fb.value),
+                                      "preis_gaeste": prg.value or ""},
                     "sonder": {"standard": so_std.value or "", "je_kategorie": {kat: f.value or ""
                                                                                 for kat, f in so.items()}},
-                    "nur_bestaetigt": bool(nb.value), "sonder_nach_abnahme": bool(na.value)}):
+                    "nur_bestaetigt": bool(nb.value), "sonder_nach_abnahme": bool(na.value),
+                    "wh_laut_plan": bool(wp.value)}):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             if darf:

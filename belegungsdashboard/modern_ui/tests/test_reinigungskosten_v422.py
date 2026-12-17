@@ -233,7 +233,7 @@ def test_regeln_abschaltbar():
 
 
 def test_unbestaetigt_ist_offen_nicht_gezaehlt():
-    a = rk.rechnen("2027-03", ["GS"], {"GS": _plan()}, _rueck(), _sz(), HEUTE, jetzt=JETZT)
+    a = rk.rechnen("2027-03", ["GS"], {"GS": _plan()}, _rueck(), _sz(wh_laut_plan=False), HEUTE, jetzt=JETZT)
     assert Decimal(a.summen["grundreinigung"]) == 0 and Decimal(a.offen["grundreinigung"]) == Decimal("95.00")
     assert Decimal(a.offen["wasserhygiene"]) == Decimal("4.50") and Decimal(a.gesamt) == 0
 
