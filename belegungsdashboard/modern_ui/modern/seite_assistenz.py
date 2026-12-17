@@ -458,62 +458,7 @@ def _antwort(frage: str, verlauf: list) -> tuple[str, str, list, list]:
         return f"Die KI ist gerade nicht erreichbar: {exc}", "hinweis", [], []
 
 
-def _md(text: str) -> str:
-    import html
-    import re
-
-    t = html.escape(text)
-    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
-    return t.replace("\n", "<br>")
-
-
 def _fragen(a) -> None:
-    with a.inhalt:
-        with ui.element("div").classes("m-chat"):
-            verlauf_box = ui.element("div").classes("m-chat-verlauf")
+    from . import assistent_ui                         # 4.23: Vollflächen-Oberfläche mit Verläufen
 
-            def zeichnen_verlauf():
-                verlauf_box.clear()
-                with verlauf_box:
-                    if not a.as_chat:
-                        ui.label("Fragen Sie nach Belegung, freien Plätzen, Auslastung, Prognose, Anreisen oder Mietern – "
-                                 "die Zahlen kommen direkt aus den Daten.").classes("m-ptext")
-                    for rolle, text, quelle, tab in a.as_chat:
-                        with ui.element("div").classes(f"m-blase {rolle}"):
-                            ui.html(_md(text), sanitize=False)
-                            if tab:
-                                import html as h_
-
-                                kopf, *zeilen = tab
-                                ui.html("<table class='m-chat-tab'><tr>" + "".join(f"<th>{h_.escape(str(k))}</th>" for k in kopf)
-                                        + "</tr>" + "".join("<tr>" + "".join(f"<td>{h_.escape(str(c))}</td>" for c in z)
-                                                            + "</tr>" for z in zeilen) + "</table>", sanitize=False)
-                            if quelle:
-                                ui.label(quelle).classes("m-zweite")
-
-            zeichnen_verlauf()
-            with ui.element("div").classes("m-paktionen"):
-                for b in a.daten["beispiele"]:
-                    knopf(b, lambda b=b: senden(b), "leise")
-            with ui.element("div").classes("m-chat-ein"):
-                feld = ui.input(placeholder="Frage stellen … z. B. „Wie viele Plätze sind im November in Goslar frei?“").classes(
-                    "m-feld").props("dense outlined dark")
-
-                async def senden(frage: str | None = None):
-                    frage = (frage or feld.value or "").strip()
-                    if not frage:
-                        return
-                    feld.value = ""
-                    a.as_chat.append(("nutzer", frage, "", []))
-                    zeichnen_verlauf()
-                    verlauf = [("user" if r == "nutzer" else "assistant", t) for r, t, _q, _t in a.as_chat[:-1]]
-                    text, quelle, tab, _v = await run.io_bound(_antwort, frage, verlauf)
-                    a.as_chat.append(("assistent", text, quelle, tab))
-                    zeichnen_verlauf()
-
-                feld.on("keydown.enter", lambda: senden())
-                if (neu := getattr(a, "as_frage_neu", "")):        # 0.71: Frage aus der Befehlssuche (Strg+K)
-                    a.as_frage_neu = ""
-                    ui.timer(0.05, lambda: senden(neu), once=True)
-                knopf("Senden", lambda: senden(), "primaer", "send")
-                knopf("Neues Gespräch", lambda: (a.as_chat.clear(), zeichnen_verlauf()), "leise")
+    assistent_ui.zeichnen(a)

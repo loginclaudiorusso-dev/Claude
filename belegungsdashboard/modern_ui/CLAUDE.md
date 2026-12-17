@@ -339,3 +339,13 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Vergleichszahl `gebaeudeplan_pruefung.rios_zahl(schluessel, tag)` (liest den Gebäudeplan im Ordner jedes Standorts,
   `standort_kern._lokal.ordner` kurz umgesetzt), Karte `seite_auswertung._gebaeudeplan_kpi`.
 
+## KI-Assistent – Schnellauskunft (ab 4.23, `modern/assistent_ui.py`, `assistent_verlauf.py`)
+
+- `seite_assistenz._fragen` → `assistent_ui.zeichnen`; Antworten weiter über `seite_assistenz._antwort` (erst
+  `belegung.assistent.Assistent` aus den Daten, sonst das eingestellte KI-Backend) – Folgefragen (`vorschlaege`) werden
+  gespeichert und als Chips gezeigt. Schnellzugriff (`schnellzugriff`) nur mit Fragen, die der Assistent versteht.
+- Verläufe: `<lokaler Ordner>/assistent_verlauf.json` {„konto:<kennung>“ | „pc“: [Gespräch]} – nie im gemeinsamen
+  Ordner; `MAX_GESPRAECHE` 50 (Angeheftete zuletzt verdrängt), `MAX_NACHRICHTEN` 40.
+- CSS-Präfix `m-ka-` (`assistent_ui.CSS`, in `oberflaeche` geladen). Der Team-Chat nutzt `section.m-chat` – nie
+  wieder eine bloße Klasse `.m-chat` fest positionieren.
+

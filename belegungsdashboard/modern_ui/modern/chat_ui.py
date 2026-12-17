@@ -303,7 +303,7 @@ async def zaehlen(a, melden: bool = True) -> None:
 
 
 CSS = r"""
-.m-chat { position: fixed; right: 16px; bottom: 34px; width: 380px; max-width: calc(100vw - 32px); height: 520px;
+section.m-chat { position: fixed; right: 16px; bottom: 34px; width: 380px; max-width: calc(100vw - 32px); height: 520px;
   max-height: calc(100vh - 120px); z-index: 60; display: flex; flex-direction: column; background: var(--fls, var(--fl));
   border: 1px solid var(--rand); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.22); overflow: hidden; }
 .m-chat-kopf { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--rand);

@@ -630,6 +630,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         from . import chat_ui                  # 1.43: Chat-Fenster unten rechts (bleibt beim Arbeiten offen)
 
         ui.add_css(chat_ui.CSS)
+        from . import assistent_ui                     # 4.23
+
+        ui.add_css(assistent_ui.CSS)
         chat_ui.einrichten(self)
         ui.keyboard(self._taste, ignore=["input", "select", "textarea"])   # Esc auch, wenn ein Knopf den Fokus hat
         ui.timer(PRUEF_S, self.pruefen)
