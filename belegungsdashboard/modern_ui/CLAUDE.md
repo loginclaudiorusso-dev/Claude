@@ -364,7 +364,8 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Zimmer: `internat_reinigung.unterhalt_wochen` (rein) – je Kalenderwoche, deren Montag im Monat liegt, wenn eine
   Belegung (belegt/geplant, auch Kontingent) die Woche berührt; keine Woche mit Grundreinigungs-Tag. `Monat.uh`,
   Planleistung `art="unterhalt"`, Kennung `UH|ST|Zimmer|Montag`; zählt laut Plan (vergangen), GR-„entfallen“ → 0.
-  Satz `unterhalt.satz` (ein Satz). GR-Panel „Planleistungen“ zeigt sie nicht.
+  Satz `unterhalt.satz` (ein Satz). GR-Panel „Planleistungen“ zeigt sie nicht. Ab 4.25.1 ohne Mieter: Zimmer der
+  Kategorie „mieter“ und Belegungen mit `zp.belegung_gruppe == "Mieter"` (`_ohne_mieter`) zählen nicht.
 - Liegenschaft: `gr_austausch.rueckmeldung_bauen(zimmer_rg=…)` lässt Räume der Zimmer-Raumgruppen aus dem Turnus;
   `reinigungskosten_kern.zimmer_raumgruppen` (eingestellt `zimmer_raumgruppen` oder Bezeichnung zimmer/wohn/apartment).
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,

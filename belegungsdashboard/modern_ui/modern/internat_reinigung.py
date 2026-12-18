@@ -234,6 +234,22 @@ def unterhalt_wochen(belegt: list[tuple[date, date]], jahr: int, monat: int, gru
     return erg
 
 
+def _ist_mieter(b) -> bool:
+    """4.25.1: Mieter (Gruppe aus der Maßnahme, z. B. „Miete Goslar“) – sie reinigen selbst. Rein."""
+    from belegung import zimmerplan as zp
+
+    try:
+        return zp.belegung_gruppe(b) == "Mieter"
+    except Exception:                                  # noqa: BLE001
+        return "miet" in f"{getattr(b, 'massnahme', '')}".lower()
+
+
+def _ohne_mieter(lage, zid: str) -> list[tuple[date, date]]:
+    """Bewohnt-Zeiträume eines Zimmers ohne Mieter (für die Unterhaltsreinigung)."""
+    return [(b.von, b.bis) for b in lage.belegungen.get(zid, []) if b.art in ("belegt", "geplant")
+            and not _ist_mieter(b)]
+
+
 def _personen(lage, zid: str) -> list[tuple[date, date]]:
     return [(b.von, b.bis) for b in lage.belegungen.get(zid, []) if b.art in ("belegt", "geplant")]
 
@@ -285,9 +301,9 @@ def berechnen(stand, jahr: int, monat: int, heute: date | None = None, e: dict |
     for g in zeilen:
         je_grund.setdefault(g.zimmer, set()).add(g.tag)
     for zid, z in sorted(lage.zimmer.items()):
-        if not z.aktiv:
+        if not z.aktiv or kategorie(z, mieter_haeuser) == "mieter":   # 4.25.1: Mieter reinigen selbst
             continue
-        for mo, ist in unterhalt_wochen(_personen(lage, zid), jahr, monat, je_grund.get(zid, set()), heute):
+        for mo, ist in unterhalt_wochen(_ohne_mieter(lage, zid), jahr, monat, je_grund.get(zid, set()), heute):
             m.uh.append({"zimmer": zid, "woche_ab": mo.isoformat(), "ist": ist,
                          "kategorie": kategorie(z, mieter_haeuser)})
     m.uh_anzahl = len(m.uh)

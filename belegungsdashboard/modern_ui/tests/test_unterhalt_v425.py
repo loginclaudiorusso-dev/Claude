@@ -118,3 +118,20 @@ def test_saetze_unterhalt(monkeypatch, tmp_path):
     rk.saetze_setzen({"unterhalt": {"satz": "17,50"}, "zimmer_raumgruppen": ["TZ", "TZ"]})
     s = rk.saetze()
     assert s["unterhalt"]["satz"] == "17.50" and s["zimmer_raumgruppen"] == ["TZ"]
+
+
+# ---- 4.25.1: Mieter reinigen selbst ------------------------------------------------------------------------------------
+
+def test_mieter_zaehlen_nicht():
+    from types import SimpleNamespace
+
+    def bel(massnahme, von, bis, art="belegt"):
+        return SimpleNamespace(art=art, von=von, bis=bis, massnahme=massnahme, name="X", person="", grund="")
+    lage = SimpleNamespace(belegungen={
+        "Z1": [bel("Miete Goslar", date(2027, 3, 1), date(2027, 3, 31))],                 # nur Mieter
+        "Z2": [bel("Miete Goslar", date(2027, 3, 1), date(2027, 3, 31)),
+               bel("GS UWT CUA26", date(2027, 3, 8), date(2027, 3, 12))]})               # Mieter + Teilnehmer
+    assert ir._ohne_mieter(lage, "Z1") == []
+    assert ir._ohne_mieter(lage, "Z2") == [(date(2027, 3, 8), date(2027, 3, 12))]
+    assert [m for m, _i in ir.unterhalt_wochen(ir._ohne_mieter(lage, "Z2"), 2027, 3, set(), HEUTE)] == [
+        date(2027, 3, 8)]
