@@ -51,7 +51,7 @@ def D(x) -> Decimal:
 
 
 def r2(x: Decimal) -> Decimal:
-    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)       # 4.26: kaufmännisch (23,625 → 23,63)
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)       # 4.26: kaufmännisch (17,375 → 17,38)
 
 
 # ---- Kostensätze -----------------------------------------------------------------------------------------------------

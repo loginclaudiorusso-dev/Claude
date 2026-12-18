@@ -64,7 +64,7 @@ Klick daneben oder Esc schließt · **A** öffnet die Aufgaben.
     Standorts (Standard Goslar) aus Fläche ÷ Leistung × Stundensatz; Zimmer mit „keine Reinigung“ zählen nicht.
 - Gezählt wird weiter nur, was in INNternat steht: belegte Zimmer → Unterhaltsreinigung je Woche, leere Zimmer →
   Wasserhygiene. Die Zimmer der Mappe liefern nur den Preis.
-- Sätze mit bis zu 4 Nachkommastellen (z. B. 23,625 €); Beträge kaufmännisch auf den Cent gerundet.
+- Sätze mit bis zu 4 Nachkommastellen (z. B. 17,375 €); Beträge kaufmännisch auf den Cent gerundet.
 - Wasserhygiene in den Kostensätzen auch von Hand: „€ je Stunde“ und „Minuten je Zimmer und Spülung“.
 - Die Mappe bleibt bei euch – Preise stehen nicht im Programm, nur in den Kostensätzen im gemeinsamen Datenordner.
 

@@ -80,10 +80,10 @@ def test_saetze_werte_und_speichern(tmp_path, monkeypatch):
 
 
 def test_betrag_und_rundung():
-    assert ir._betrag("23,625") == "23.625" and ir._betrag("12,5") == "12.50" and ir._betrag("5,2511") == "5.2511"
+    assert ir._betrag("17,375") == "17.375" and ir._betrag("12,5") == "12.50" and ir._betrag("6,1234") == "6.1234"
     assert ir._betrag("1,123456") == "1.1235"
-    assert rk.r2(Decimal("23.625")) == Decimal("23.63")                 # kaufmännisch, nicht 23,62
-    w = ir.wh_norm({"stundensatz": "33,75", "minuten": 5})
-    assert w["preis"] == "2.8125"
+    assert rk.r2(Decimal("17.375")) == Decimal("17.38")                 # kaufmännisch, nicht 17,37
+    w = ir.wh_norm({"stundensatz": "40,50", "minuten": 5})
+    assert w["preis"] == "3.375"
     with pytest.raises(ValueError):
         ir.wh_norm({"minuten": 500})

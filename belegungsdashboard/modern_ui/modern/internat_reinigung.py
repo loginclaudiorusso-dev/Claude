@@ -50,7 +50,7 @@ def _betrag(w) -> str:
 
 
 def betrag_text(d: Decimal) -> str:
-    """4.26: Satz mit bis zu 4 Nachkommastellen (Verträge nennen z. B. 23,625 €), mindestens 2. Rein."""
+    """4.26: Satz mit bis zu 4 Nachkommastellen (Verträge nennen z. B. 17,375 €), mindestens 2. Rein."""
     d = Decimal(d).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
     if d == d.quantize(Decimal("0.01")):
         return str(d.quantize(Decimal("0.01")))
