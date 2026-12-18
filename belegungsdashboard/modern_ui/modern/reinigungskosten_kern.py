@@ -26,7 +26,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from . import reinigung_austausch as ra
 
@@ -51,7 +51,7 @@ def D(x) -> Decimal:
 
 
 def r2(x: Decimal) -> Decimal:
-    return x.quantize(Decimal("0.01"))
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)       # 4.26: kaufmännisch (23,625 → 23,63)
 
 
 # ---- Kostensätze -----------------------------------------------------------------------------------------------------

@@ -371,3 +371,14 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Kalkulationsmappe → Kostensätze (ab 4.26, `modern/kalkulation_import.py`)
+
+- `lesen(pfad, standort)`: Blätter „Sonderleistungen Los …“ (Spalte B Leistung, D Preis; Blatt mit dem
+  Standortnamen in den ersten 6 Zeilen zuerst): `grund` (Auszug/vor Einzug), `betten`, `service`, `wh_stunde`
+  (Wasserhygiene €/h). Unterhalt: Blätter „<Standortname> … R“, Raumgruppe beginnt mit „B1“, ohne Status:
+  Ø (Fläche ÷ LKZ × SVS) je Zimmer, Spalten über `gebaeudereinigung_kern.COL`.
+- `saetze_werte`: einzel/doppel = grund, gaeste = grund + betten + service, mieter unverändert; Wasserhygiene
+  `stundensatz` + `minuten` → `preis` (`internat_reinigung.wh_norm`); `unterhalt.satz` = Ø.
+- `internat_reinigung.betrag_text`: bis 4 Nachkommastellen, mindestens 2; `reinigungskosten_kern.r2` ROUND_HALF_UP.
+- Echte Mappe nie ins Repo; Tests bauen eine erfundene Mappe.
+

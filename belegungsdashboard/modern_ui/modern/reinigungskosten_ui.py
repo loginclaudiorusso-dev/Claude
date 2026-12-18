@@ -225,7 +225,12 @@ def saetze_panel(a, s: dict) -> None:
                 "m-feld").props("dense outlined dark")
             iv = ui.number("danach alle (Tage)", value=w["intervall_tage"], min=1, max=90, step=1, format="%d").classes(
                 "m-feld").props("dense outlined dark")
-            pr = ui.input("€ je Spülung", value=k(w["preis"])).classes("m-feld").props("dense outlined dark")
+            ws_ = ui.input("€ je Stunde (Vertrag)", value=k(w.get("stundensatz", ""))).classes("m-feld").props(
+                "dense outlined dark")
+            wm = ui.number("Minuten je Zimmer und Spülung", value=w.get("minuten") or 0, min=0, max=240, step=1,
+                           format="%d").classes("m-feld").props("dense outlined dark")
+            pr = ui.input("€ je Spülung (oder aus Stunde × Minuten)", value=k(w["preis"])).classes("m-feld").props(
+                "dense outlined dark")
             prg = ui.input("€ je Spülung Gästezimmer (leer = wie oben)", value=k(w.get("preis_gaeste", ""))).classes(
                 "m-feld").props("dense outlined dark")
         fb = ui.switch("Zimmer mit Bad über den Flur nicht zählen", value=w["flurbad_ausnehmen"]).props("dense")
@@ -252,7 +257,8 @@ def saetze_panel(a, s: dict) -> None:
                                        "zaehlweise": zw.value},
                     "wasserhygiene": {"schwelle_tage": int(sw.value or 0), "intervall_tage": int(iv.value or 0),
                                       "preis": pr.value or "", "flurbad_ausnehmen": bool(fb.value),
-                                      "preis_gaeste": prg.value or ""},
+                                      "preis_gaeste": prg.value or "", "stundensatz": ws_.value or "",
+                                      "minuten": int(wm.value or 0)},
                     "sonder": {"standard": so_std.value or "", "je_kategorie": {kat: f.value or ""
                                                                                 for kat, f in so.items()}},
                     "nur_bestaetigt": bool(nb.value), "sonder_nach_abnahme": bool(na.value),
@@ -262,4 +268,85 @@ def saetze_panel(a, s: dict) -> None:
             if darf:
                 knopf("Speichern", speichern, "primaer", "save")
             knopf("Schließen", a.panel_zu, "leise")
-    a.panel("Kostensätze der Reinigung", bauen)
+
+    def oben():
+        if not gz.hat("admin"):
+            return
+        import tempfile
+        import uuid
+        from pathlib import Path
+
+        ordner = Path(tempfile.gettempdir()) / "belegung_uploads" / uuid.uuid4().hex[:8]
+
+        async def hochgeladen(e):
+            f = e.files[0] if hasattr(e, "files") else e.file
+            ordner.mkdir(parents=True, exist_ok=True)
+            ziel = ordner / "kalkulation.xlsx"
+            await f.save(ziel)
+            up.reset()
+            await kalkulation_vorschau(a, ziel, s)
+        up = ui.upload(auto_upload=True, on_upload=hochgeladen).props('accept=".xlsx,.xlsm"').classes("hidden")
+        knopf("Aus Kalkulationsmappe übernehmen …", lambda: up.run_method("pickFiles"), "", "upload_file",
+              "Preise aus der Kalkulationsmappe des Reinigungsvertrags (Sonderleistungen, Raumlisten) übernehmen")
+
+    def alles():
+        oben()
+        bauen()
+    a.panel("Kostensätze der Reinigung", alles)
+
+
+async def kalkulation_vorschau(a, pfad, s: dict) -> None:
+    """4.26: Werte aus der Kalkulationsmappe zeigen – erst nach „Übernehmen“ wird gespeichert."""
+    from . import kalkulation_import as ki
+    from . import reinigungskosten_kern as rk
+    from . import standort_kern
+
+    st = getattr(a, "rk_kalk_standort", "GS")
+    try:
+        kal = await run.io_bound(ki.lesen, pfad, st)
+    except ValueError as exc:
+        a.toast(str(exc), fehler=True, rueck=False)
+        return
+    zustand = {"minuten": int(s["wasserhygiene"].get("minuten") or 5)}
+
+    def e(x: str) -> str:
+        return _eur(x) + (f" ({x.replace('.', ',')} €)" if x and len(x.split(".")[-1]) > 2 else "") if x else "– nicht gefunden"
+
+    def bauen():
+        ui.label("Gefunden in der Kalkulationsmappe. Gespeichert wird erst mit „Übernehmen“; Mieter-Apartments und "
+                 "die übrigen Einstellungen bleiben, wie sie sind.").classes("m-ptext")
+        name = standort_kern.STANDORTE.get(st).name if st in standort_kern.STANDORTE else st
+
+        async def anderer(ev):
+            a.rk_kalk_standort = ev.value
+            await kalkulation_vorschau(a, pfad, s)
+        ui.select({k: v.name for k, v in standort_kern.STANDORTE.items()}, value=st,
+                  label="Unterhaltsreinigung berechnen aus den Zimmern von", on_change=anderer).classes(
+            "m-feld").props(PROP)
+        for titel, wert in (("Grundreinigung (Auszug / vor Einzug)", e(kal.grund)),
+                            ("  + Betten beziehen", e(kal.betten)), ("  + Service-Zimmer", e(kal.service)),
+                            ("Grundreinigung Gästezimmer", e(kal.gaeste)),
+                            ("Wasserhygiene je Stunde", e(kal.wh_stunde)),
+                            (f"Unterhaltsreinigung je Zimmer und Woche (Ø {name})", e(kal.uhr_satz))):
+            with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:minmax(0,1fr) 220px"):
+                ui.label(titel).classes("m-name" if not titel.startswith("  ") else "m-zweite").style(
+                    "white-space:normal")
+                ui.label(wert).classes("m-mono")
+        if kal.zimmer:
+            ui.label(f"Ø aus {kal.zimmer} Teilnehmerzimmern in der Kalkulation (Ø {kal.flaeche_schnitt.replace('.', ',')} "
+                     f"m², Fläche ÷ Leistung × Stundensatz){f'; {kal.ohne_reinigung} mit „keine Reinigung“ nicht gezählt' if kal.ohne_reinigung else ''}. "
+                     "Abgerechnet werden nur die belegten Zimmer aus INNternat – je Woche ein Satz.").classes(
+                "m-zweite").style("white-space:normal")
+        mi = ui.number("Minuten Wasserhygiene je Zimmer und Spülung", value=zustand["minuten"], min=1, max=240,
+                       step=1, format="%d").classes("m-feld").props("dense outlined dark")
+        if kal.fehlt:
+            ui.label("Nicht gefunden: " + ", ".join(kal.fehlt)).classes("m-warn-text")
+
+        async def uebernehmen():
+            werte = ki.saetze_werte(kal, rk.saetze(), int(mi.value or 0))
+            if await a.aendern_leicht(rk.saetze_setzen, werte):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Übernehmen", uebernehmen, "primaer", "check")
+            knopf("Abbrechen", a.panel_zu, "leise")
+    a.panel("Kostensätze aus der Kalkulationsmappe", bauen)

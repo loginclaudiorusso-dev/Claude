@@ -19,12 +19,12 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 KATEGORIEN = {"einzel": "Einzelzimmer", "doppel": "Doppelzimmer", "gaeste": "Gästezimmer", "mieter": "Mieter-Apartment"}
 ZAEHLWEISE = {"zimmer_tag": "je Zimmer und Auszugstag", "person": "je ausziehender Person"}
 STANDARD_WH = {"schwelle_tage": 7, "intervall_tage": 7, "preis": "", "flurbad_ausnehmen": True,
-               "preis_gaeste": ""}                 # 4.24: eigener Preis je Spülung für Gästezimmer (leer = wie alle)
+               "preis_gaeste": "", "stundensatz": "", "minuten": 0}   # 4.26: Preis = Stundensatz × Minuten ÷ 60                 # 4.24: eigener Preis je Spülung für Gästezimmer (leer = wie alle)
 STANDARD_GR = {"saetze": {k: "" for k in KATEGORIEN}, "zaehlweise": "zimmer_tag"}
 RUECKBLICK_TAGE = 400                  # so weit zurück wird ein laufender Leerstand gesucht
 ABLAGE = "importe/gr_internat_{kurz}.json"
@@ -46,7 +46,15 @@ def _betrag(w) -> str:
         raise ValueError(f"„{w}“ ist kein Betrag.") from exc
     if d < 0 or d > 100000:
         raise ValueError(f"Betrag {w} liegt außerhalb 0–100.000 €.")
-    return str(d.quantize(Decimal("0.01")))
+    return betrag_text(d)
+
+
+def betrag_text(d: Decimal) -> str:
+    """4.26: Satz mit bis zu 4 Nachkommastellen (Verträge nennen z. B. 23,625 €), mindestens 2. Rein."""
+    d = Decimal(d).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    if d == d.quantize(Decimal("0.01")):
+        return str(d.quantize(Decimal("0.01")))
+    return f"{d:f}".rstrip("0")
 
 
 def wh_norm(w: dict | None) -> dict:
@@ -57,8 +65,19 @@ def wh_norm(w: dict | None) -> dict:
         raise ValueError("Wasserhygiene: bitte ganze Tage angeben.") from exc
     if not 1 <= s <= 365 or not 1 <= i <= 90:
         raise ValueError("Wasserhygiene: Schwelle 1–365 Tage, Intervall 1–90 Tage.")
-    return {"schwelle_tage": s, "intervall_tage": i, "preis": _betrag(w["preis"]),
-            "flurbad_ausnehmen": bool(w["flurbad_ausnehmen"]), "preis_gaeste": _betrag(w.get("preis_gaeste", ""))}
+    try:
+        minuten = int(w.get("minuten") or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Wasserhygiene: Minuten je Spülung als ganze Zahl angeben.") from exc
+    if not 0 <= minuten <= 240:
+        raise ValueError("Wasserhygiene: 0–240 Minuten je Spülung.")
+    stunde = _betrag(w.get("stundensatz", ""))
+    preis = _betrag(w["preis"])
+    if stunde and minuten:                             # 4.26: Abrechnung nach Stunden laut Vertrag
+        preis = betrag_text(Decimal(stunde) * minuten / 60)
+    return {"schwelle_tage": s, "intervall_tage": i, "preis": preis,
+            "flurbad_ausnehmen": bool(w["flurbad_ausnehmen"]), "preis_gaeste": _betrag(w.get("preis_gaeste", "")),
+            "stundensatz": stunde, "minuten": minuten}
 
 
 def gr_norm(g: dict | None) -> dict:
@@ -192,7 +211,7 @@ def grundreinigung_zeilen(reinigungen: list, jahr: int, monat: int, saetze: dict
         k = kategorie(r.zimmer, mieter_haeuser)
         n = 1 if zaehlweise == "zimmer_tag" or not aus else len(aus)
         satz = saetze.get(k, "")
-        betrag = str((Decimal(satz) * n).quantize(Decimal("0.01"))) if satz else ""
+        betrag = str((Decimal(satz) * n).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if satz else ""
         grund = "Auszug" if aus else (von_hand or "Vorbereiten")
         erg.append(GrZeile(r.tag, r.zimmer.id, k, n, satz, betrag, r.tag <= heute, grund))
     return erg
