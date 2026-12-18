@@ -23,6 +23,7 @@ Gebäudereinigung übernommen). Rein bis auf Lesen/Schreiben.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -30,7 +31,9 @@ from decimal import Decimal
 from . import reinigung_austausch as ra
 
 SAETZE_DATEI = "importe/modern_reinigungskosten.json"
-BLOECKE = {"turnus": "Reguläre Reinigung (Turnus)", "grundreinigung": "Grundreinigung laut Reinigungsliste",
+BLOECKE = {"turnus": "Unterhaltsreinigung Liegenschaft (Raumbuch, ohne Zimmer)",
+           "unterhalt": "Unterhaltsreinigung Zimmer (1× pro Woche, bewohnt)",
+           "grundreinigung": "Grundreinigung laut Reinigungsliste",
            "wasserhygiene": "Wasserhygiene (Leerstand)", "sonder": "Sonderreinigung / Zusatzleistungen",
            "abzuege": "Abzüge: nicht erbrachte Leistungen", "malus": "Malus (freigegeben)"}
 MINUS = ("abzuege", "malus")
@@ -92,10 +95,28 @@ def saetze() -> dict:
                   "je_kategorie": {k: ir._betrag((s.get("je_kategorie") or {}).get(k, "")) for k in SONDER_KATEGORIEN}}
     except ValueError:
         sonder = json.loads(json.dumps(STANDARD["sonder"]))
-    return {"wasserhygiene": wh, "grundreinigung": gg, "sonder": sonder,
+    try:
+        uh_satz = ir._betrag((roh.get("unterhalt") or {}).get("satz", ""))
+    except ValueError:
+        uh_satz = ""
+    zrg = roh.get("zimmer_raumgruppen")
+    return {"wasserhygiene": wh, "grundreinigung": gg, "sonder": sonder, "unterhalt": {"satz": uh_satz},
+            "zimmer_raumgruppen": [str(x) for x in zrg] if isinstance(zrg, list) else None,
             "nur_bestaetigt": bool(roh.get("nur_bestaetigt", True)),
             "wh_laut_plan": bool(roh.get("wh_laut_plan", True)),
             "sonder_nach_abnahme": bool(roh.get("sonder_nach_abnahme", True))}
+
+
+_ZIMMER_RG = re.compile(r"zimmer|wohn|apartment|appartement|schlaf", re.I)
+
+
+def zimmer_raumgruppen(raumgruppen: dict, sz: dict | None = None) -> set[str]:
+    """4.25: Raumgruppen des Raumbuchs, die Zimmer sind (ihre Unterhaltsreinigung rechnet das Internat je bewohnter
+    Woche) – eingestellt oder erkannt an der Bezeichnung („Teilnehmerzimmer“, „Wohnraum“ …). Rein."""
+    gew = (sz or {}).get("zimmer_raumgruppen")
+    if gew is not None:
+        return set(gew)
+    return {k for k, v in (raumgruppen or {}).items() if _ZIMMER_RG.search(f"{v.get('bezeichnung', '')} {k}")}
 
 
 def saetze_setzen(werte: dict) -> str:
@@ -115,6 +136,11 @@ def saetze_setzen(werte: dict) -> str:
         s["sonder"] = {"standard": ir._betrag(w.get("standard", "")),
                        "je_kategorie": {k: ir._betrag((w.get("je_kategorie") or {}).get(k, ""))
                                         for k in SONDER_KATEGORIEN}}
+    if "unterhalt" in werte:
+        s["unterhalt"] = {"satz": ir._betrag((werte["unterhalt"] or {}).get("satz", ""))}
+    if "zimmer_raumgruppen" in werte:
+        w = werte["zimmer_raumgruppen"]
+        s["zimmer_raumgruppen"] = None if w is None else sorted({str(x) for x in w})
     for k in ("nur_bestaetigt", "sonder_nach_abnahme", "wh_laut_plan"):
         if k in werte:
             s[k] = bool(werte[k])
@@ -186,7 +212,11 @@ def _plan_zeilen(plan: dict, bestaetigt: dict, monat: str, st: str, sz: dict, he
             continue
         b = bestaetigt.get(p["id"]) or {}
         vergangen = p["datum"] <= heute.isoformat()
-        if p["art"] == "grundreinigung":
+        if p["art"] == "unterhalt":                    # 4.25: bewohntes Zimmer, 1× pro Woche – laut Plan
+            satz = (sz.get("unterhalt") or {}).get("satz", "")
+            text = f"Woche ab {p['datum'][8:10]}.{p['datum'][5:7]}. – bewohnt"
+            erledigt = b.get("status") == "erledigt" or vergangen
+        elif p["art"] == "grundreinigung":
             satz = sz["grundreinigung"]["saetze"].get(p.get("kategorie", ""), "")
             grund = p.get("grund") or "Auszug"
             text = (f"Grundreinigung {p.get('kategorie_text') or p.get('kategorie', '')}".strip()
@@ -258,7 +288,9 @@ def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rue
             for gb in t.get("gebaeude") or [{"name": "alle Gebäude", "raeume": t.get("raeume", 0),
                                               "betrag": t.get("betrag", "0")}]:
                 a.zeilen.append(Zeile("turnus", f"{monat}-01", st, gb["name"], f"Turnus {monat}",
-                                      f"{gb.get('raeume', 0)} Räume laut Raumbuch", 1, "", str(r2(D(gb["betrag"]))),
+                                      f"{gb.get('raeume', 0)} Räume laut Raumbuch"
+                                      + (f" (ohne {gb['ohne_zimmer']} Zimmer)" if gb.get("ohne_zimmer") else ""),
+                                      1, "", str(r2(D(gb["betrag"]))),
                                       "gezaehlt", "Gebäudereinigung (Raumbuch)"))
     sts = set(standorte)
     for t in r.get("sonder", []):

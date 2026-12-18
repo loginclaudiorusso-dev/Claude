@@ -66,7 +66,8 @@ def planleistung_setzen(ids: list[str], status: str, jetzt: datetime | None = No
 
 # ---- Rückmeldung -----------------------------------------------------------------------------------------------------
 
-def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datetime | None = None) -> dict:
+def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datetime | None = None,
+                       zimmer_rg: set[str] | None = None) -> dict:
     """Die Rückmeldung an das Internat (Schema :data:`reinigung_austausch.RUECK_SCHEMA`). Rein."""
     from . import gr_malus
 
@@ -78,13 +79,19 @@ def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datet
     for mon in monate:
         je: dict = {}
         for st in gr.STANDORTE:
-            rs = [r for r in rb["raeume"] if r["standort"] == st and r.get("status", "aktiv") == "aktiv"]
-            if not rs:
+            alle = [r for r in rb["raeume"] if r["standort"] == st and r.get("status", "aktiv") == "aktiv"]
+            rs = [r for r in alle if r.get("raumgruppe") not in (zimmer_rg or set())]   # 4.25: ohne Zimmer
+            if not alle:
                 continue
+            ohne: dict[str, int] = {}
+            for r in alle:
+                if r.get("raumgruppe") in (zimmer_rg or set()):
+                    ohne[r.get("gebaeude") or "–"] = ohne.get(r.get("gebaeude") or "–", 0) + 1
             geb = gr.kostenermittlung(rs, einst, "gebaeude")
             je[st] = {"betrag": str(gr.r2(sum((g["kosten"] for g in geb), gr.D(0)))), "raeume": len(rs),
-                      "gebaeude": [{"name": g["name"], "raeume": g["raeume"], "betrag": str(gr.r2(g["kosten"]))}
-                                   for g in geb]}
+                      "ohne_zimmer": len(alle) - len(rs),
+                      "gebaeude": [{"name": g["name"], "raeume": g["raeume"], "betrag": str(gr.r2(g["kosten"])),
+                                    "ohne_zimmer": ohne.get(g["name"], 0)} for g in geb]}
         if je:
             turnus[mon] = je
     erster = monate[0]
@@ -117,7 +124,11 @@ def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datet
 def rueckmeldung_ablegen(jetzt: datetime | None = None) -> str:
     """Takt (5 Minuten) und nach jeder Bestätigung: Rückmeldung in den Austauschordner. Prüft vor dem Schreiben."""
     jetzt = jetzt or datetime.now()
-    d = rueckmeldung_bauen(gr.vorgaenge(), gr.raumbuch(), gr.einstellungen(), jetzt.date(), jetzt)
+    from . import reinigungskosten_kern as rk
+
+    rb = gr.raumbuch()
+    d = rueckmeldung_bauen(gr.vorgaenge(), rb, gr.einstellungen(), jetzt.date(), jetzt,
+                           rk.zimmer_raumgruppen(rb["raumgruppen"], rk.saetze()))
     fehler = ra.pruefen_rueck(d)
     if fehler:
         raise ValueError(f"Rückmeldung nicht geschrieben: {fehler}")

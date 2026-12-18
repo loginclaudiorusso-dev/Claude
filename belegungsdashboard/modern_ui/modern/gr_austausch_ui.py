@@ -25,6 +25,7 @@ async def panel(a, standorte: list[str]) -> None:
 
     try:
         posten, gelesen = await run.io_bound(ga.planleistungen, standorte)
+        posten = [p for p in posten if p["art"] in ART]      # 4.25: Unterhaltsreinigung zählt laut Plan
     except Exception as exc:                           # noqa: BLE001
         a.toast(f"Planleistungen nicht lesbar: {exc}", fehler=True, rueck=False)
         return

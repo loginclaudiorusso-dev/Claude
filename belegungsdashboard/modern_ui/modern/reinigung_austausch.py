@@ -34,7 +34,7 @@ PLAN = "plan_{st}.json"
 RUECK = "rueckmeldung.json"
 ABSCHLUSS = "abschluss/{monat}.json"
 VERALTET_STUNDEN = 24
-PLAN_ARTEN = ("grundreinigung", "wasserhygiene")
+PLAN_ARTEN = ("grundreinigung", "wasserhygiene", "unterhalt")      # 4.25: Unterhaltsreinigung je Zimmer/Woche
 PLAN_STATUS = {"erledigt": "erledigt", "entfallen": "entfallen"}
 
 
@@ -188,7 +188,8 @@ def pruefen_rueck(d) -> str:
 
 def posten_id(art: str, standort: str, zimmer: str, tag: str) -> str:
     """Feste Kennung einer Planleistung – gleich bei jedem Neurechnen. Rein."""
-    return f"{'GR' if art == 'grundreinigung' else 'WH'}|{standort}|{zimmer}|{tag}"
+    kz = {"grundreinigung": "GR", "wasserhygiene": "WH", "unterhalt": "UH"}.get(art, "WH")
+    return f"{kz}|{standort}|{zimmer}|{tag}"
 
 
 def alter_text(g: Gelesen, jetzt: datetime | None = None) -> str:

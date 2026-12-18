@@ -214,6 +214,24 @@ class Monat:
     gr_betrag: str = ""
     gr_fehlt: list[str] = field(default_factory=list)          # Kategorien ohne Satz
     je_kategorie: dict = field(default_factory=dict)           # {kat: {"anzahl", "betrag"}}
+    uh: list[dict] = field(default_factory=list)               # 4.25: Unterhaltsreinigung je Zimmer und Woche
+    uh_anzahl: int = 0
+
+
+def unterhalt_wochen(belegt: list[tuple[date, date]], jahr: int, monat: int, grund_tage: set[date],
+                     heute: date) -> list[tuple[date, bool]]:
+    """4.25: Wochen (Montag liegt im Monat), in denen das Zimmer an mindestens einem Tag bewohnt ist – je Woche eine
+    Unterhaltsreinigung. Eine Woche mit Grundreinigung zählt nicht (die Grundreinigung ersetzt sie). Rückgabe:
+    [(Montag, Ist?)]; Ist = der Montag ist schon erreicht. Rein."""
+    m_von, m_bis = monat_grenzen(jahr, monat)
+    mo = m_von + timedelta(days=(7 - m_von.weekday()) % 7)
+    erg = []
+    while mo <= m_bis:
+        so = mo + timedelta(days=6)
+        if any(a <= so and b >= mo for a, b in belegt) and not any(mo <= t <= so for t in grund_tage):
+            erg.append((mo, mo <= heute))
+        mo += timedelta(days=7)
+    return erg
 
 
 def _personen(lage, zid: str) -> list[tuple[date, date]]:
@@ -263,6 +281,16 @@ def berechnen(stand, jahr: int, monat: int, heute: date | None = None, e: dict |
             m.je_kategorie[k] = {"anzahl": sum(g.anzahl for g in gs),
                                  "betrag": str(sum((Decimal(g.betrag) for g in gs), Decimal(0)).quantize(Decimal("0.01")))
                                  if all(g.betrag for g in gs) else ""}
+    je_grund: dict[str, set[date]] = {}                # 4.25: Unterhaltsreinigung der bewohnten Zimmer
+    for g in zeilen:
+        je_grund.setdefault(g.zimmer, set()).add(g.tag)
+    for zid, z in sorted(lage.zimmer.items()):
+        if not z.aktiv:
+            continue
+        for mo, ist in unterhalt_wochen(_personen(lage, zid), jahr, monat, je_grund.get(zid, set()), heute):
+            m.uh.append({"zimmer": zid, "woche_ab": mo.isoformat(), "ist": ist,
+                         "kategorie": kategorie(z, mieter_haeuser)})
+    m.uh_anzahl = len(m.uh)
     return m
 
 
@@ -353,6 +381,11 @@ def plan_posten(m: dict, standort: str, heute: date, erl: dict | None = None, se
                         "standort": standort, "zimmer": w["zimmer"], "zimmer_kurz": kurz(w["zimmer"]), "datum": t,
                         "menge": 1, "leer_seit": w["leer_seit"], "prognose": t > heute.isoformat(),
                         "kategorie": w.get("kategorie", "")})
+    for u in m.get("uh", []):                          # 4.25: Unterhaltsreinigung je Zimmer und Woche
+        erg.append({"id": ra.posten_id("unterhalt", standort, u["zimmer"], u["woche_ab"]), "art": "unterhalt",
+                    "standort": standort, "zimmer": u["zimmer"], "zimmer_kurz": kurz(u["zimmer"]),
+                    "datum": u["woche_ab"], "menge": 1, "kategorie": u.get("kategorie", ""),
+                    "prognose": u["woche_ab"] > heute.isoformat()})
     for g in m.get("gr", []):
         erg.append({"id": ra.posten_id("grundreinigung", standort, g["zimmer"], g["tag"]), "art": "grundreinigung",
                     "standort": standort, "zimmer": g["zimmer"], "zimmer_kurz": kurz(g["zimmer"]), "datum": g["tag"],

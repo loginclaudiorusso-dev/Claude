@@ -132,7 +132,8 @@ def _uebersicht(auf) -> None:
     with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp};font-weight:700"):
         ui.label("= Gesamt")
         ui.label(_eur(auf.gesamt)).classes("m-mono")
-    ui.label("Grundreinigung zählt, sobald sie in der Reinigungsliste abgehakt oder von der Gebäudereinigung "
+    ui.label("Unterhaltsreinigung Zimmer: je bewohnter Woche; Liegenschaft aus dem Raumbuch ohne Zimmer. "
+             "Grundreinigung zählt, sobald sie in der Reinigungsliste abgehakt oder von der Gebäudereinigung "
              "bestätigt ist; Wasserhygiene laut Plan (vergangene Spültermine); Sonderreinigung nach Abnahme. "
              "„offen“ = noch nicht erledigt/abgenommen, „Prognose“ = laut Planung, „ohne Satz“ = Kostensatz fehlt. "
              "Malus nur, wenn von Vorgesetzten freigegeben.").classes("m-zweite").style("white-space:normal;margin-top:4px")
@@ -193,7 +194,25 @@ def saetze_panel(a, s: dict) -> None:
         darf = gz.hat("admin")
         ui.label("Gelten für alle Standorte. Leer = Satz fehlt (die Leistung wird gezählt, aber nicht berechnet). "
                  "Ändern dürfen Admins.").classes("m-ptext")
-        ui.label("Grundreinigung nach Auszügen").classes("m-abschnitt")
+        ui.label("Unterhaltsreinigung").classes("m-abschnitt")                     # 4.25
+        ui.label("Zimmer: 1× pro Woche, wenn das Zimmer in der Woche an mindestens einem Tag bewohnt ist (eine Woche "
+                 "mit Grundreinigung zählt nicht). Liegenschaft: Raumbuch der Gebäudereinigung ohne die Zimmer.").classes(
+            "m-zweite").style("white-space:normal")
+        uh = ui.input("€ je Zimmer und Woche", value=k((s.get("unterhalt") or {}).get("satz", ""))).classes(
+            "m-feld").props("dense outlined dark")
+        try:
+            from . import gebaeudereinigung_kern as gr
+
+            rgs = gr.raumbuch()["raumgruppen"]
+        except Exception:                              # noqa: BLE001
+            rgs = {}
+        zrg = None
+        if rgs:
+            zrg = ui.select({c: f"{c} – {v.get('bezeichnung', c)}" for c, v in sorted(rgs.items())},
+                            value=sorted(rk.zimmer_raumgruppen(rgs, s)), multiple=True,
+                            label="Raumgruppen im Raumbuch, die Zimmer sind").classes("m-feld").props(
+                PROP + " use-chips")
+        ui.label("Grundreinigung (jede beauftragte Reinigung aus der Reinigungsliste)").classes("m-abschnitt")
         with ui.element("div").style("display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:8px"):
             gr_f = {kat: ui.input(f"{t} €", value=k(s["grundreinigung"]["saetze"].get(kat, ""))).classes(
                 "m-feld").props("dense outlined dark") for kat, t in ir.KATEGORIEN.items()}
@@ -227,6 +246,8 @@ def saetze_panel(a, s: dict) -> None:
 
         async def speichern():
             if await a.aendern_leicht(rk.saetze_setzen, {
+                    "unterhalt": {"satz": uh.value or ""},
+                    **({"zimmer_raumgruppen": list(zrg.value or [])} if zrg is not None else {}),
                     "grundreinigung": {"saetze": {kat: f.value or "" for kat, f in gr_f.items()},
                                        "zaehlweise": zw.value},
                     "wasserhygiene": {"schwelle_tage": int(sw.value or 0), "intervall_tage": int(iv.value or 0),
