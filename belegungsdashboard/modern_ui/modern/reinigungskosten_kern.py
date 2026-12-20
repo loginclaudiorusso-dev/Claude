@@ -168,6 +168,7 @@ class Zeile:
     betrag: str = ""               # "" = nicht berechenbar
     status: str = "gezaehlt"
     quelle: str = ""
+    kategorie: str = ""            # 4.26.1: Zimmerart (Grundreinigung/Wasserhygiene) bzw. Sonder-Kategorie
 
 
 @dataclass
@@ -243,7 +244,7 @@ def _plan_zeilen(plan: dict, bestaetigt: dict, monat: str, st: str, sz: dict, he
             status = "offen"
         erg.append(Zeile(p["art"], p["datum"], st, p.get("zimmer_kurz") or p.get("zimmer", ""), p["id"],
                          text + (f" · bestätigt {b['am'][8:10]}.{b['am'][5:7]}." if b.get("am") else ""), menge, satz,
-                         betrag, status, "Internat"))
+                         betrag, status, "Internat", p.get("kategorie", "")))
     return erg
 
 
@@ -258,7 +259,7 @@ def _sonder_zeile(t: dict, sz: dict, nach_abnahme: bool) -> Zeile:
     return Zeile("sonder", t.get("erledigt", "")[:10], t["standort"], t.get("raum_text") or t.get("raum", ""), t["id"],
                  (SONDER_KATEGORIEN.get(t.get("kategorie", ""), "") + " · " if t.get("kategorie") else "")
                  + (t.get("beschreibung") or "")[:90], 1, preis, str(r2(D(preis))) if preis else "", status,
-                 "Gebäudereinigung" + (f" ({quelle})" if quelle else ""))
+                 "Gebäudereinigung" + (f" ({quelle})" if quelle else ""), t.get("kategorie", ""))
 
 
 def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rueck: ra.Gelesen, sz: dict,
@@ -339,6 +340,34 @@ def _nachtraege(a: Aufstellung, plaene: dict, r: dict, sz: dict, heute: date, ab
                 a.zeilen.append(z)
 
 
+def _ohne_satz(z: Zeile) -> bool:
+    return z.block not in MINUS and z.block != "turnus" and (
+        z.status == "satz_fehlt" or (not z.betrag and z.status != "entfallen"))
+
+
+def fehlende_saetze(a: Aufstellung) -> list[tuple[str, int]]:
+    """4.26.1: Welche Kostensätze fehlen – [(Satz, Anzahl Positionen)], in Blockreihenfolge. Rein."""
+    from . import internat_reinigung as ir
+
+    zaehler: dict[str, int] = {}
+    for z in a.zeilen:
+        if not _ohne_satz(z):
+            continue
+        if z.block == "unterhalt":
+            t = "Unterhaltsreinigung Zimmer – € je Zimmer und Woche"
+        elif z.block == "grundreinigung":
+            t = "Grundreinigung " + ir.KATEGORIEN.get(z.kategorie, "(Zimmerart unbekannt)")
+        elif z.block == "wasserhygiene":
+            t = "Wasserhygiene – € je Spülung"
+        elif z.block == "sonder":
+            t = "Sonderreinigung – Pauschalsatz" + (f" {SONDER_KATEGORIEN[z.kategorie]}"
+                                                    if z.kategorie in SONDER_KATEGORIEN else "")
+        else:
+            t = BLOECKE.get(z.block, z.block)
+        zaehler[t] = zaehler.get(t, 0) + z.menge
+    return list(zaehler.items())
+
+
 def _summieren(a: Aufstellung) -> None:
     zaehlt = ("gezaehlt", "nachtrag")
     for b in BLOECKE:
@@ -347,8 +376,7 @@ def _summieren(a: Aufstellung) -> None:
         a.offen[b] = str(r2(sum((D(z.betrag) for z in zs if z.status in ("offen", "abnahme") and z.betrag),
                                 Decimal(0))))
         a.prognose[b] = str(r2(sum((D(z.betrag) for z in zs if z.status == "prognose" and z.betrag), Decimal(0))))
-        a.fehlt[b] = sum(z.menge for z in zs if z.status == "satz_fehlt" or (not z.betrag and z.status != "entfallen"
-                                                                            and b not in MINUS))
+        a.fehlt[b] = sum(z.menge for z in zs if _ohne_satz(z))
     plus = sum((D(a.summen[b]) for b in BLOECKE if b not in MINUS), Decimal(0))
     minus = sum((D(a.summen[b]) for b in MINUS), Decimal(0))
     a.gesamt = str(r2(plus - minus))

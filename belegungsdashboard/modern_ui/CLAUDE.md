@@ -371,6 +371,15 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Fehlende Kostensätze (ab 4.26.1)
+
+- `rk.fehlende_saetze(auf)` → `[(Satz-Text, Anzahl)]` aus den Zeilen ohne Betrag (gleiche Regel wie `auf.fehlt`,
+  `_ohne_satz`); `Zeile.kategorie` (Zimmerart bzw. Sonder-Kategorie) – alte Abschlüsse ohne das Feld bleiben lesbar.
+- UI: `reinigungskosten_ui._fehlende_saetze` ersetzt den allgemeinen Hinweis „Für einige Leistungen fehlt …“ durch
+  eine Liste mit Knopf zu `saetze_panel` (dort oben der Import aus der Kalkulationsmappe, nur Admin).
+- Die echten Vertragspreise gehören nie ins Repo – sie werden beim Nutzer per Import gespeichert
+  (`importe/modern_reinigungskosten.json` im gemeinsamen Ordner).
+
 ## Kalkulationsmappe → Kostensätze (ab 4.26, `modern/kalkulation_import.py`)
 
 - `lesen(pfad, standort)`: Blätter „Sonderleistungen Los …“ (Spalte B Leistung, D Preis; Blatt mit dem

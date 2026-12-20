@@ -108,10 +108,35 @@ def zeichnen(a) -> None:
         for st, s in auf.stand_internat.items():
             ui.label(f"Internat {st}: {s}").classes("m-zweite" + (" m-warn-text" if "noch keine" in s or "älter" in s
                                                                     else ""))
+        fehlen = rk.fehlende_saetze(auf)
         for h in auf.hinweise:
+            if fehlen and h.startswith("Für einige Leistungen fehlt ein Kostensatz"):
+                continue                               # 4.26.1: steht genauer im Kasten darunter
             ui.label(h).classes("m-warn-text").style("white-space:normal")
+        if fehlen:
+            _fehlende_saetze(a, fehlen, d["saetze"])
         _uebersicht(auf)
         _positionen(auf)
+
+
+def _fehlende_saetze(a, fehlen: list[tuple[str, int]], s: dict) -> None:
+    """4.26.1: Welche Kostensätze fehlen – mit Weg zum Eintragen bzw. zur Kalkulationsmappe."""
+    from . import gr_zugriff as gz
+
+    with ui.element("div").classes("m-hinweisbox m-rk-fehlt").style("margin:10px 0 0"):
+        ui.label("Diese Kostensätze fehlen noch – die Positionen zählen deshalb nicht im Gesamtbetrag:").style(
+            "font-weight:600;white-space:normal")
+        with ui.element("ul").style("margin:6px 0 8px 18px;padding:0"):
+            for text, n in fehlen:
+                with ui.element("li"):
+                    ui.label(f"{text} ({n} {'Position' if n == 1 else 'Positionen'})")
+        with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap;align-items:center"):
+            if gz.hat("admin"):
+                knopf("Kostensätze eintragen oder aus Kalkulationsmappe übernehmen …", lambda: saetze_panel(a, s),
+                      "primaer", "upload_file", "Öffnet die Kostensätze – oben der Import aus der Kalkulationsmappe")
+            else:
+                knopf("Kostensätze ansehen", lambda: saetze_panel(a, s), "leise", "tune")
+                ui.label("Eintragen kann nur, wer in der Gebäudereinigung Admin ist.").classes("m-zweite")
 
 
 def _uebersicht(auf) -> None:
