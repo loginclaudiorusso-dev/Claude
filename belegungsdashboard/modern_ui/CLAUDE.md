@@ -371,6 +371,15 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Kostensätze-Vorgabe im Paket (ab 4.26.2)
+
+- `rk.vorgabe_uebernehmen()` liest `modern_ui/vorgaben/reinigungskosten.json` ({id, grundreinigung.saetze,
+  wasserhygiene{stundensatz, minuten}, unterhalt.satz}) – im Melde-Takt (`oberflaeche._melde_takt`).
+- Nur leere Sätze, je `id` einmal (`vorgabe_id` in der Sätze-Datei; `saetze_setzen` behält sie).
+- Die Datei enthält echte Preise: **nie committen** (`modern_ui/.gitignore`). Sie wird nur beim Paketbau per
+  `paket_bauen.bauen(..., zusatz={"Programm/modern_ui/vorgaben/reinigungskosten.json": …})` beigelegt; die Werte
+  entstehen lokal aus der Kalkulationsmappe (`kalkulation_import.lesen`).
+
 ## Fehlende Kostensätze (ab 4.26.1)
 
 - `rk.fehlende_saetze(auf)` → `[(Satz-Text, Anzahl)]` aus den Zeilen ohne Betrag (gleiche Regel wie `auf.fehlt`,

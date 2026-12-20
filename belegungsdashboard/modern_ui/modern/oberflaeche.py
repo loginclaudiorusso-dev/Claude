@@ -1332,6 +1332,12 @@ async def _melde_takt() -> None:
             await run.io_bound(internat_reinigung.ablegen)
         except Exception:                      # noqa: BLE001
             log.exception("Internat-Reinigung")
+        try:                                   # 4.26.2: Kostensätze aus dem Paket (nur leere Sätze, einmalig)
+            from . import reinigungskosten_kern as rk_vorgabe
+
+            await run.io_bound(rk_vorgabe.vorgabe_uebernehmen)
+        except Exception:                      # noqa: BLE001
+            log.exception("Kostensätze-Vorgabe")
         try:                                   # 4.20: Tierzimmer-Unterlagen für alle in Tierzimmern
             from . import tierzimmer_kern
 

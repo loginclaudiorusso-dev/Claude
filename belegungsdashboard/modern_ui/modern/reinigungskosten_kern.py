@@ -27,6 +27,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
 
 from . import reinigung_austausch as ra
 
@@ -107,6 +108,53 @@ def saetze() -> dict:
             "sonder_nach_abnahme": bool(roh.get("sonder_nach_abnahme", True))}
 
 
+VORGABE = Path(__file__).resolve().parent.parent / "vorgaben" / "reinigungskosten.json"
+
+
+def vorgabe_uebernehmen(pfad: Path | None = None) -> str:
+    """4.26.2: Kostensätze aus ``modern_ui/vorgaben/reinigungskosten.json`` einmalig übernehmen – die Datei liegt nur im
+    ausgelieferten Paket (nie im Repository, echte Vertragspreise). Füllt nur leere Sätze, überschreibt nie
+    Eingetragenes; je Vorgabe (``id``) genau einmal. Rückgabe: Text oder "" (nichts zu tun)."""
+    from . import internat_reinigung as ir
+    from . import netz_kern
+
+    pfad = pfad or VORGABE
+    try:
+        v = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    vid = str(v.get("id") or "")
+    if not vid:
+        return ""
+    with netz_kern.sperre():
+        try:
+            datei = json.loads(_pfad().read_text(encoding="utf-8")) if _pfad().exists() else {}
+        except (OSError, ValueError):
+            return ""                                  # kaputte Datei nie überschreiben
+        if (datei or {}).get("vorgabe_id") == vid:
+            return ""
+        s = saetze()
+        neu = []
+        gs = s["grundreinigung"]["saetze"]
+        for k, w in ((v.get("grundreinigung") or {}).get("saetze") or {}).items():
+            if k in gs and not gs[k] and w:
+                gs[k] = ir._betrag(str(w))
+                neu.append(f"Grundreinigung {ir.KATEGORIEN[k]}")
+        wv = v.get("wasserhygiene") or {}
+        wh = s["wasserhygiene"]
+        if not wh.get("preis") and not wh.get("stundensatz") and wv.get("stundensatz"):
+            s["wasserhygiene"] = ir.wh_norm({**wh, "stundensatz": str(wv["stundensatz"]),
+                                             "minuten": int(wv.get("minuten") or 0)})
+            neu.append("Wasserhygiene")
+        us = (v.get("unterhalt") or {}).get("satz")
+        if us and not s["unterhalt"]["satz"]:
+            s["unterhalt"] = {"satz": ir._betrag(str(us))}
+            neu.append("Unterhaltsreinigung Zimmer")
+        s["vorgabe_id"], s["geaendert"] = vid, ra.jetzt_iso()
+        ra._atomar(_pfad(), s)
+    return ("Kostensätze aus der Vorgabe übernommen: " + ", ".join(neu)) if neu else ""
+
+
 _ZIMMER_RG = re.compile(r"zimmer|wohn|apartment|appartement|schlaf", re.I)
 
 
@@ -145,6 +193,8 @@ def saetze_setzen(werte: dict) -> str:
         if k in werte:
             s[k] = bool(werte[k])
     s["geaendert"] = ra.jetzt_iso()
+    if roh_lesen().get("vorgabe_id"):                  # 4.26.2: Vorgabe bleibt „erledigt“
+        s["vorgabe_id"] = roh_lesen()["vorgabe_id"]
     with netz_kern.sperre():
         ra._atomar(_pfad(), s)
     return "Kostensätze gespeichert"
