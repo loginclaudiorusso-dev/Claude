@@ -371,6 +371,11 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Mieter-Grundreinigung (ab 4.26.3)
+
+- `ir.grundreinigung_zeilen`: Kategorie „mieter“ nur mit Auszug oder von Hand – Vorbereiten fällt weg (Vorgabe des
+  Nutzers: Mieter reinigen selbst, Grundreinigung nur nach dem Auszug). Mieter-Satz bleibt bewusst leer.
+
 ## Kostensätze-Vorgabe im Paket (ab 4.26.2)
 
 - `rk.vorgabe_uebernehmen()` liest `modern_ui/vorgaben/reinigungskosten.json` ({id, grundreinigung.saetze,

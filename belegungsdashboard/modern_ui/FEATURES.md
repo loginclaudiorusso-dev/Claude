@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.26.2)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.26.3)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -378,3 +378,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Kostensätze der Reinigung aus der Kalkulationsmappe übernehmen (Grundreinigung, Gästezimmer-Zuschläge, Wasserhygiene nach Stunde × Minuten, Ø-Satz Unterhaltsreinigung je Zimmer) (4.26)
 - Reinigungskosten nennen fehlende Kostensätze einzeln (Satz und Anzahl Positionen) mit Knopf zu Kostensätzen/Kalkulationsmappe (4.26.1)
 - Kostensätze-Vorgabe im Paket wird beim Start einmalig in leere Sätze übernommen (4.26.2)
+- Mieter-Apartments: Grundreinigung nur nach dem Auszug, nicht beim Vorbereiten (4.26.3)

@@ -209,6 +209,8 @@ def grundreinigung_zeilen(reinigungen: list, jahr: int, monat: int, saetze: dict
         if not aus and not von_hand and not vorb:      # 4.24: auch von Hand eingetragene und Vorbereiten
             continue
         k = kategorie(r.zimmer, mieter_haeuser)
+        if k == "mieter" and not aus and not von_hand:  # 4.26.3: Mieter-Apartments nur nach dem Auszug
+            continue
         n = 1 if zaehlweise == "zimmer_tag" or not aus else len(aus)
         satz = saetze.get(k, "")
         betrag = str((Decimal(satz) * n).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if satz else ""
