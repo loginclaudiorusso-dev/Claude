@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 4.28.1)
+# INNternat – Feature-Liste (neue Oberfläche, Version 4.29)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -382,3 +382,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Reinigungskosten: Monatsabschluss je Standort, Nachträge genau einmal im nächsten offenen Monat, Preise mit „gültig ab“ (4.27)
 - Raumbuch mit „gültig ab“ (frühere Stände für zurückliegende Monate), Abzüge nach dem Abschluss als Nachtrag (4.28)
 - Gutschrift im nächsten offenen Monat, wenn ein abgerechneter Abzug später entfällt (4.28.1)
+- Zweite Sicherung: täglich der ganze Datenordner als geprüfte ZIP an einem anderen Ort, Warnung im Cockpit (4.29)

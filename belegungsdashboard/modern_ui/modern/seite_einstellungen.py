@@ -544,6 +544,10 @@ def _sicherung(a) -> None:
                     knopf("Jetzt sichern", sichern, "primaer", "backup")
                     knopf("Daten aus bisherigem Ordner übernehmen …", uebernehmen, "", "drive_file_move",
                           "Einmalig beim Umzug in einen neuen (z. B. Netzwerk-)Ordner – nur in einen leeren Datenordner")
+                from . import zweitsicherung_ui
+
+                zweitsicherung_ui.block(a)                       # 4.29
+                ui.label("Tägliche Sicherungen").classes("m-abschnitt")
                 for s in a.daten["sicherungen"][:20]:
                     with ui.element("div").classes("m-notiz"):
                         ui.label(s.text).classes("m-ptext").style("color:var(--text)")

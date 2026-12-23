@@ -371,6 +371,14 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Zweite Sicherung (ab 4.29, `modern/zweitsicherung_kern.py`, `zweitsicherung_ui.py`)
+
+- Eigener Takt `oberflaeche._zweitsicherung_takt` (10 Minuten) → `pruefen()` → `sichern()`; Vermerk `laeuft` unter der
+  Sperre, damit nur ein PC packt. Einstellung und Stand in `importe/modern_zweitsicherung.json`.
+- Ablauf: lokal packen (JSON unter der Schreibsperre), als `.teil` kopieren, `pruefen_zip`, umbenennen, aufräumen.
+- `problem()` (rein) entscheidet über die Cockpit-Karte `kern.zweitsicherung_karte` (nur Administratoren).
+- In der ZIP liegt alles unter `Daten/`; `Sicherungen` und Programmteile (`netz_kern.ist_programmteil`) bleiben draußen.
+
 ## Raumbuch-Stände (ab 4.28)
 
 - `importe/gr_raumbuch_staende.json` {staende: [{ab, raeume, raumgruppen, svs, gemerkt}]}: der Stand galt für die Monate

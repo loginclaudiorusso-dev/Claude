@@ -955,8 +955,22 @@ def karten(stand: zp.Planstand | None, heute: date | None = None, vorgaenge_: li
     for k in routinen_karten(stand, heute):                       # 4.7: wiederkehrende Erinnerungen
         if k.id not in weg:
             erg.insert(0 if k.stufe == "dringend" else len([x for x in erg if x.stufe == "dringend"]), k)
+    if "zweitsicherung" not in weg and (k := zweitsicherung_karte()) is not None:               # 4.29
+        erg.insert(0, k)
     termin_zimmer_setzen(erg, stand)
     return erg
+
+
+def zweitsicherung_karte() -> Karte | None:
+    """4.29: Die zweite Sicherung bleibt aus oder ist auffällig klein – nur für Administratoren."""
+    from datetime import datetime
+
+    from . import benutzer_kern
+    from . import zweitsicherung_kern as zs
+
+    text = zs.problem(zs.laden(), datetime.now()) if benutzer_kern.ist_admin() else ""
+    return Karte("zweitsicherung", "dringend", "Zweite Sicherung prüfen", text, None,
+                 Aktion("zeigen:einstellungen/sicherung", "Sicherung öffnen", "einstellungen/sicherung")) if text else None
 
 
 def tierzimmer_karte(heute: date) -> Karte | None:
@@ -1263,11 +1277,13 @@ SYMBOL = {"fm": "key_off", "anreise": "flight_land", "konflikte": "warning", "un
           "reinigung": "cleaning_services", "abreisen": "flight_takeoff", "facility": "electrical_services",
           "maengel": "build", "engpass": "trending_down", "termin": "event", "mail": "mail", "posteingang": "mail",
           "mieterende": "key", "gebaeudeplan": "description", "umzug": "swap_horiz", "n": "campaign",
-          "tierzimmer": "pets"}
+          "tierzimmer": "pets", "zweitsicherung": "backup"}
 
 
 # 1.36: „Was ist zu tun?“ – ein kurzer Satz je Aufgabentyp in der Lesespalte der Startseite
 ANLEITUNG = {
+    "zweitsicherung": "Die Kopie aller Daten an einem anderen Ort ist nicht aktuell. Prüfen, ob der Ordner erreichbar ist "
+                      "und Platz hat, dann „Sicherung öffnen“ und „Jetzt an zweitem Ort sichern“.",
     "tierzimmer": "Wer in einem Tierzimmer wohnt, braucht die unterschriebenen Unterlagen zur Unterbringung mit Tier. "
                   "Das Dokument wurde vorbefüllt und liegt in der Akte. Per E-Mail senden oder erinnern – kommt es "
                   "unterschrieben zurück, in der Akte der Person unter „Tierzimmer-Unterlagen“ hochladen.",

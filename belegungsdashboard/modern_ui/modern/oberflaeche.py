@@ -1368,6 +1368,23 @@ async def _qr_takt() -> None:
     await qr_ui.takt()
 
 
+async def _zweitsicherung_takt() -> None:
+    """4.29: einmal am Tag die zweite Sicherung – eigener Takt, damit eine lange Kopie nichts anderes aufhält."""
+    import asyncio
+
+    from . import zweitsicherung_kern as zs
+
+    await asyncio.sleep(120)
+    while True:
+        try:
+            if t := await run.io_bound(zs.pruefen):
+                log.info("%s", t)
+        except Exception as exc:                # noqa: BLE001 – steht im Stand und im Cockpit
+            log.warning("%s", exc)
+        await asyncio.sleep(600)
+
+
+app.on_startup(_zweitsicherung_takt)
 app.on_startup(_qr_takt)                       # 1.28: Meldungen per QR-Code einlesen und melden
 
 
