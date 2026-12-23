@@ -47,6 +47,9 @@ STANDARD = {"sonder": {"standard": "", "je_kategorie": {k: "" for k in SONDER_KA
             "nur_bestaetigt": True, "sonder_nach_abnahme": True}
 
 
+HINWEIS_SATZ = "Für einige Leistungen fehlt ein Kostensatz"
+
+
 def D(x) -> Decimal:
     return Decimal(str(x)) if x not in ("", None) else Decimal(0)
 
@@ -83,12 +86,10 @@ def roh_lesen() -> dict:
     return {**roh, "internat_abrechnung": e.get("internat_abrechnung", True)}
 
 
-def saetze() -> dict:
-    """Alle Sätze: {wasserhygiene, grundreinigung, sonder, nur_bestaetigt, sonder_nach_abnahme}. Fehlt die Datei, die
-    Werte aus den Einstellungen der Gebäudereinigung (4.16) – kaputte Werte fallen auf den Standard zurück."""
+def _aus_roh(roh: dict) -> dict:
+    """Geprüfte Sätze aus der Datei, ohne Preisstände – kaputte Werte fallen auf den Standard zurück."""
     from . import internat_reinigung as ir
 
-    roh = roh_lesen()
     wh, gg, _ab = ir.einstellungen(roh)
     s = roh.get("sonder") or {}
     try:
@@ -106,6 +107,92 @@ def saetze() -> dict:
             "nur_bestaetigt": bool(roh.get("nur_bestaetigt", True)),
             "wh_laut_plan": bool(roh.get("wh_laut_plan", True)),
             "sonder_nach_abnahme": bool(roh.get("sonder_nach_abnahme", True))}
+
+
+# ---- Preisstände (4.27): die Datei selbst ist der Stand „von Anfang an“, ``preisstaende`` [{ab, preise}] lösen ihn ab
+
+ANFANG = "anfang"
+_MONAT = re.compile(r"^20\d\d-(0[1-9]|1[0-2])$")
+_WH_PREISE = ("preis", "preis_gaeste", "stundensatz", "minuten")
+
+
+def preise_von(s: dict) -> dict:
+    """Nur die Preise (keine Regeln wie Schwelle, Zählweise, Schalter) – sie haben ein „gültig ab“. Rein."""
+    return json.loads(json.dumps({"grundreinigung": s["grundreinigung"]["saetze"],
+                                  "wasserhygiene": {k: s["wasserhygiene"].get(k, "") for k in _WH_PREISE},
+                                  "unterhalt": s["unterhalt"]["satz"], "sonder": s["sonder"]}))
+
+
+def _mit_preisen(s: dict, preise: dict) -> dict:
+    from . import internat_reinigung as ir
+
+    p = preise or {}
+    so = p.get("sonder") or {}
+    return {**s,
+            "grundreinigung": ir.gr_norm({**s["grundreinigung"], "saetze": p.get("grundreinigung")}),
+            "wasserhygiene": ir.wh_norm({**s["wasserhygiene"], **{k: (p.get("wasserhygiene") or {}).get(k, "")
+                                                                  for k in _WH_PREISE}}),
+            "unterhalt": {"satz": ir._betrag(p.get("unterhalt", ""))},
+            "sonder": {"standard": ir._betrag(so.get("standard", "")),
+                       "je_kategorie": {k: ir._betrag((so.get("je_kategorie") or {}).get(k, ""))
+                                        for k in SONDER_KATEGORIEN}}}
+
+
+def _staende(roh: dict) -> list[dict]:
+    """Lesbare Preisstände, ältester zuerst."""
+    erg = []
+    for x in roh.get("preisstaende") or []:
+        if isinstance(x, dict) and _MONAT.match(str(x.get("ab", ""))) and isinstance(x.get("preise"), dict):
+            erg.append(x)
+    return sorted(erg, key=lambda x: x["ab"])
+
+
+def _stand_fuer(staende: list[dict], monat: str) -> dict | None:
+    return next((x for x in reversed(staende) if x["ab"] <= monat), None)
+
+
+def saetze(monat: str = "") -> dict:
+    """Alle Sätze, wie sie im Monat (JJJJ-MM, leer = heute) gelten: {wasserhygiene, grundreinigung, sonder, unterhalt,
+    …}. Fehlt die Datei, die Werte aus den Einstellungen der Gebäudereinigung (4.16). 4.27: ``ab`` nennt den
+    Preisstand („anfang“ oder JJJJ-MM)."""
+    roh = roh_lesen()
+    s = _aus_roh(roh)
+    x = _stand_fuer(_staende(roh), monat or f"{date.today():%Y-%m}")
+    if x is None:
+        return {**s, "ab": ANFANG}
+    try:
+        return {**_mit_preisen(s, x["preise"]), "ab": x["ab"]}
+    except (ValueError, TypeError, AttributeError):    # von Hand beschädigt: lieber „Satz fehlt“ als alter Preis
+        return {**_mit_preisen(s, {}), "ab": x["ab"]}
+
+
+def preisstaende() -> list[str]:
+    """[„anfang“, JJJJ-MM …] – ältester zuerst."""
+    return [ANFANG] + [x["ab"] for x in _staende(roh_lesen())]
+
+
+def stand_text(ab: str) -> str:
+    return "von Anfang an" if ab == ANFANG else f"ab {ab[5:7]}/{ab[:4]}"
+
+
+def _roh_streng() -> dict:
+    """Zum Schreiben (unter der Sperre): eine unlesbare Datei darf nie mit Leerem überschrieben werden."""
+    p = _pfad()
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError) as exc:
+        raise ValueError("Die Datei der Kostensätze ist gerade nicht lesbar – bitte gleich noch einmal.") from exc
+
+
+def _saetze_schreiben(basis: dict, staende: list[dict], roh: dict) -> None:
+    d = {k: v for k, v in basis.items() if k != "ab"}
+    d["preisstaende"] = sorted(staende, key=lambda x: x["ab"])
+    if roh.get("vorgabe_id"):                          # 4.26.2: Vorgabe bleibt „erledigt“
+        d["vorgabe_id"] = roh["vorgabe_id"]
+    d["geaendert"] = ra.jetzt_iso()
+    ra._atomar(_pfad(), d)
 
 
 VORGABE = Path(__file__).resolve().parent.parent / "vorgaben" / "reinigungskosten.json"
@@ -133,7 +220,7 @@ def vorgabe_uebernehmen(pfad: Path | None = None) -> str:
             return ""                                  # kaputte Datei nie überschreiben
         if (datei or {}).get("vorgabe_id") == vid:
             return ""
-        s = saetze()
+        s = _aus_roh(roh_lesen())                      # die Vorgabe füllt den Preisstand „von Anfang an“
         neu = []
         gs = s["grundreinigung"]["saetze"]
         for k, w in ((v.get("grundreinigung") or {}).get("saetze") or {}).items():
@@ -150,8 +237,7 @@ def vorgabe_uebernehmen(pfad: Path | None = None) -> str:
         if us and not s["unterhalt"]["satz"]:
             s["unterhalt"] = {"satz": ir._betrag(str(us))}
             neu.append("Unterhaltsreinigung Zimmer")
-        s["vorgabe_id"], s["geaendert"] = vid, ra.jetzt_iso()
-        ra._atomar(_pfad(), s)
+        _saetze_schreiben(s, _staende(datei or {}), {"vorgabe_id": vid})
     return ("Kostensätze aus der Vorgabe übernommen: " + ", ".join(neu)) if neu else ""
 
 
@@ -167,39 +253,68 @@ def zimmer_raumgruppen(raumgruppen: dict, sz: dict | None = None) -> set[str]:
     return {k for k, v in (raumgruppen or {}).items() if _ZIMMER_RG.search(f"{v.get('bezeichnung', '')} {k}")}
 
 
-def saetze_setzen(werte: dict) -> str:
-    """Nur Admin (Gebäudereinigung). Prüft alles, speichert alles oder nichts."""
+def saetze_setzen(werte: dict, ab: str = "") -> str:
+    """Nur Admin (Gebäudereinigung). Prüft alles, speichert alles oder nichts. 4.27: Preise gelten für den Preisstand
+    ``ab`` – JJJJ-MM (neu oder vorhanden), „anfang“ oder leer = der heute gültige wird berichtigt. Regeln (Schwelle,
+    Zählweise, Schalter, Raumgruppen) gelten immer für alle Monate."""
     from . import gr_zugriff as gz
     from . import internat_reinigung as ir
     from . import netz_kern
 
     gz.pruefen("admin", "Die Kostensätze ändern")
-    s = saetze()
-    if "wasserhygiene" in werte:
-        s["wasserhygiene"] = ir.wh_norm(werte["wasserhygiene"])
-    if "grundreinigung" in werte:
-        s["grundreinigung"] = ir.gr_norm(werte["grundreinigung"])
-    if "sonder" in werte:
-        w = werte["sonder"] or {}
-        s["sonder"] = {"standard": ir._betrag(w.get("standard", "")),
-                       "je_kategorie": {k: ir._betrag((w.get("je_kategorie") or {}).get(k, ""))
-                                        for k in SONDER_KATEGORIEN}}
-    if "unterhalt" in werte:
-        s["unterhalt"] = {"satz": ir._betrag((werte["unterhalt"] or {}).get("satz", ""))}
-    if "zimmer_raumgruppen" in werte:
-        w = werte["zimmer_raumgruppen"]
-        s["zimmer_raumgruppen"] = None if w is None else sorted({str(x) for x in w})
-    for k in ("nur_bestaetigt", "sonder_nach_abnahme", "wh_laut_plan"):
-        if k in werte:
-            s[k] = bool(werte[k])
-    s["geaendert"] = ra.jetzt_iso()
-    if roh_lesen().get("vorgabe_id"):                  # 4.26.2: Vorgabe bleibt „erledigt“
-        s["vorgabe_id"] = roh_lesen()["vorgabe_id"]
+    if ab and ab != ANFANG and not _MONAT.match(ab):
+        raise ValueError("Gültig ab: bitte einen Monat wählen.")
     with netz_kern.sperre():
-        ra._atomar(_pfad(), s)
-    return "Kostensätze gespeichert"
+        datei = _roh_streng()
+        basis, staende = _aus_roh(roh_lesen()), _staende(datei)
+        if not ab:
+            x = _stand_fuer(staende, f"{date.today():%Y-%m}")
+            ab = x["ab"] if x else ANFANG
+        vorher = basis if ab == ANFANG else saetze(ab)
+        s = json.loads(json.dumps({k: v for k, v in vorher.items() if k != "ab"}))
+        if "wasserhygiene" in werte:
+            s["wasserhygiene"] = ir.wh_norm(werte["wasserhygiene"])
+        if "grundreinigung" in werte:
+            s["grundreinigung"] = ir.gr_norm(werte["grundreinigung"])
+        if "sonder" in werte:
+            w = werte["sonder"] or {}
+            s["sonder"] = {"standard": ir._betrag(w.get("standard", "")),
+                           "je_kategorie": {k: ir._betrag((w.get("je_kategorie") or {}).get(k, ""))
+                                            for k in SONDER_KATEGORIEN}}
+        if "unterhalt" in werte:
+            s["unterhalt"] = {"satz": ir._betrag((werte["unterhalt"] or {}).get("satz", ""))}
+        if "zimmer_raumgruppen" in werte:
+            w = werte["zimmer_raumgruppen"]
+            s["zimmer_raumgruppen"] = None if w is None else sorted({str(x) for x in w})
+        for k in ("nur_bestaetigt", "sonder_nach_abnahme", "wh_laut_plan"):
+            if k in werte:
+                s[k] = bool(werte[k])
+        geaendert = preise_von(s) != preise_von(vorher)
+        if ab == ANFANG:
+            _saetze_schreiben(s, staende, datei)
+        else:
+            if geaendert:                              # gleiche Preise → kein neuer Stand
+                staende = [x for x in staende if x["ab"] != ab] + [{"ab": ab, "preise": preise_von(s)}]
+            _saetze_schreiben(_mit_preisen(s, preise_von(basis)), staende, datei)
+    return "Kostensätze gespeichert" + (f" – Preise gelten {stand_text(ab)}" if geaendert and ab != ANFANG else "")
 
 
+def preisstand_loeschen(ab: str) -> str:
+    """Nur Admin: einen Preisstand entfernen – es gilt wieder der davor. Abgeschlossene Monate bleiben unberührt."""
+    from . import gr_zugriff as gz
+    from . import netz_kern
+
+    gz.pruefen("admin", "Die Kostensätze ändern")
+    with netz_kern.sperre():
+        datei = _roh_streng()
+        staende = _staende(datei)
+        if ab not in [x["ab"] for x in staende]:
+            raise ValueError("Diesen Preisstand gibt es nicht (mehr).")
+        _saetze_schreiben(_aus_roh(datei), [x for x in staende if x["ab"] != ab], datei)
+    return f"Preisstand {stand_text(ab)} gelöscht"
+
+
+preisstand_loeschen.recht, preisstand_loeschen.ohne_rueckgaengig = "gr_admin", True
 saetze_setzen.recht, saetze_setzen.ohne_rueckgaengig = "gr_admin", True
 
 
@@ -235,7 +350,8 @@ class Aufstellung:
     stand_internat: dict = field(default_factory=dict)  # {Standort: Stand-Text}
     stand_reinigung: str = ""
     reinigung_da: bool = False
-    abgeschlossen: dict = field(default_factory=dict)   # {am, von} wenn eingefroren
+    abgeschlossen: dict = field(default_factory=dict)   # {am, von} wenn eingefroren (alle gezeigten Standorte)
+    geschlossen: dict = field(default_factory=dict)     # 4.27: {Standort: {am, von}} – je Standort abgeschlossen
 
     def zu_dict(self) -> dict:
         return asdict(self)
@@ -244,7 +360,7 @@ class Aufstellung:
     def aus_dict(d: dict) -> "Aufstellung":
         a = Aufstellung(d["monat"], list(d.get("standorte") or []))
         for k in ("summen", "offen", "prognose", "fehlt", "gesamt", "hinweise", "stand_internat", "stand_reinigung",
-                  "reinigung_da", "abgeschlossen"):
+                  "reinigung_da", "abgeschlossen", "geschlossen"):
             if k in d:
                 setattr(a, k, d[k])
         a.zeilen = [Zeile(**z) for z in d.get("zeilen") or []]
@@ -313,9 +429,11 @@ def _sonder_zeile(t: dict, sz: dict, nach_abnahme: bool) -> Zeile:
 
 
 def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rueck: ra.Gelesen, sz: dict,
-            heute: date, abschluesse: dict[str, dict] | None = None, jetzt: datetime | None = None) -> Aufstellung:
+            heute: date, abschluesse: dict[str, dict] | None = None, jetzt: datetime | None = None,
+            sz_fuer=None) -> Aufstellung:
     """Die Aufstellung eines Monats. ``plaene`` {Standort: Gelesen}, ``rueck`` Gelesen der Rückmeldung,
-    ``abschluesse`` {Monat: eingefrorene Aufstellung als dict} – für Nachträge im laufenden Monat. Rein."""
+    ``abschluesse`` {Monat: {Standort: eingefrorene Aufstellung als dict}} – für Nachträge; ``sz_fuer(monat)`` liefert
+    die Sätze eines früheren Monats (4.27, sonst ``sz``). Rein."""
     a = Aufstellung(monat, list(standorte))
     r = rueck.daten or {}
     a.reinigung_da = rueck.daten is not None
@@ -361,33 +479,42 @@ def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rue
                               m.get("raum", ""), m["id"], (m.get("text") or "")[:90] + (f" (zu {bezug})" if bezug else ""),
                               1, "", str(r2(D(m.get("betrag")))), "gezaehlt",
                               "Gebäudereinigung (freigegeben" + (f" von {m['rolle']}" if m.get("rolle") else "") + ")"))
-    _nachtraege(a, plaene, r, sz, heute, abschluesse or {})
+    _nachtraege(a, plaene, r, sz_fuer or (lambda _m: sz), heute, abschluesse or {})
     _summieren(a)
     return a
 
 
-def _nachtraege(a: Aufstellung, plaene: dict, r: dict, sz: dict, heute: date, abschluesse: dict) -> None:
-    """Im laufenden Monat: was zu abgeschlossenen Monaten erst danach zählbar wurde (bestätigt/abgenommen)."""
-    if a.monat != heute.isoformat()[:7] or not abschluesse:
+def _folgemonat(monat: str) -> str:
+    j, m = int(monat[:4]), int(monat[5:7])
+    return f"{j + m // 12}-{m % 12 + 1:02d}"
+
+
+def _nachtraege(a: Aufstellung, plaene: dict, r: dict, sz_fuer, heute: date, abschluesse: dict) -> None:
+    """Was zu einem abgeschlossenen Monat erst danach zählbar wurde, kommt je Standort in den nächsten noch offenen
+    Monat (4.27) – und wird mit ihm abgeschlossen, also genau einmal abgerechnet. Preise des Leistungsmonats."""
+    if a.monat > heute.isoformat()[:7] or not abschluesse:
         return
     bestaetigt = {x["posten_id"]: x for x in r.get("erledigt", [])}
-    for mon, snap in sorted(abschluesse.items()):
-        if mon >= a.monat:
-            continue
-        schon = {z["kennung"] for z in snap.get("zeilen", []) if z.get("status") in ("gezaehlt", "nachtrag")}
-        neu: list[Zeile] = []
-        for st in a.standorte:
+    for st in a.standorte:
+        zu = {mon: x[st] for mon, x in abschluesse.items() if st in x}
+        schon = {z["kennung"] for snap in zu.values() for z in snap.get("zeilen", [])
+                 if z.get("status") in ("gezaehlt", "nachtrag")}
+        for mon in sorted(zu):
+            ziel = _folgemonat(mon)
+            while ziel in zu:
+                ziel = _folgemonat(ziel)
+            if ziel != a.monat:
+                continue
+            sz, neu = sz_fuer(mon), []
             g = plaene.get(st)
             if g is not None and g.daten is not None:
-                neu += [z for z in _plan_zeilen(g.daten, bestaetigt, mon, st, sz, heute, sz["nur_bestaetigt"])
-                        if z.status == "gezaehlt"]
-        neu += [z for z in (_sonder_zeile(t, sz, sz["sonder_nach_abnahme"]) for t in r.get("sonder", [])
-                            if t["standort"] in a.standorte and _monat_von(t.get("erledigt", "")) == mon)
-                if z.status == "gezaehlt"]
-        for z in neu:
-            if z.kennung not in schon:
-                z.status, z.text = "nachtrag", f"Nachtrag {mon[5:7]}/{mon[:4]}: {z.text}"
-                a.zeilen.append(z)
+                neu += _plan_zeilen(g.daten, bestaetigt, mon, st, sz, heute, sz["nur_bestaetigt"])
+            neu += [_sonder_zeile(t, sz, sz["sonder_nach_abnahme"]) for t in r.get("sonder", [])
+                    if t["standort"] == st and _monat_von(t.get("erledigt", "")) == mon]
+            for z in neu:
+                if z.status == "gezaehlt" and z.kennung not in schon:
+                    z.status, z.text = "nachtrag", f"Nachtrag {mon[5:7]}/{mon[:4]}: {z.text}"
+                    a.zeilen.append(z)
 
 
 def _ohne_satz(z: Zeile) -> bool:
@@ -431,74 +558,155 @@ def _summieren(a: Aufstellung) -> None:
     minus = sum((D(a.summen[b]) for b in MINUS), Decimal(0))
     a.gesamt = str(r2(plus - minus))
     if any(a.fehlt.values()):
-        a.hinweise.append("Für einige Leistungen fehlt ein Kostensatz – sie sind nicht im Gesamtbetrag "
-                          "(Reinigungskosten → Kostensätze).")
+        a.hinweise.append(HINWEIS_SATZ + " – sie sind nicht im Gesamtbetrag (Reinigungskosten → Kostensätze).")
     a.zeilen.sort(key=lambda z: (list(BLOECKE).index(z.block), z.standort, z.datum, z.ort, z.kennung))
 
 
 # ---- Lesen + Abschluss -----------------------------------------------------------------------------------------------
 
-def abschluss(monat: str) -> dict | None:
+def _abschluss_lesen(p: Path) -> dict | None:
     try:
-        p = ra.gemeinsam(ra.ABSCHLUSS.format(monat=monat))
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) and d.get("monat") else None
     except (OSError, ValueError):
         return None
 
 
+def _auszug(snap: dict, st: str) -> dict:
+    """Aus einem alten Abschluss über mehrere Standorte (bis 4.26) den Teil eines Standorts. Rein."""
+    if list(snap.get("standorte") or []) == [st]:
+        return snap
+    a = Aufstellung.aus_dict({**snap, "standorte": [st], "zeilen": [z for z in snap.get("zeilen") or []
+                                                                    if z.get("standort") == st],
+                              "stand_internat": {k: v for k, v in (snap.get("stand_internat") or {}).items()
+                                                 if k == st},
+                              "hinweise": []})
+    _summieren(a)
+    return a.zu_dict()
+
+
 def abschluesse() -> dict[str, dict]:
+    """{Monat: {Standort: eingefrorene Aufstellung}} – je Standort eine Datei (4.27); die alten je Monat gelten weiter."""
+    erg: dict[str, dict] = {}
     try:
-        ordner = ra.gemeinsam("abschluss")
-        if not ordner.exists():
-            return {}
-        return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(ordner.glob("*.json"))}
-    except (OSError, ValueError):
+        dateien = sorted(ra.gemeinsam("abschluss").glob("*.json"))
+    except OSError:
         return {}
+    for p in dateien:                                  # „2027-02.json“ (alt) kommt vor „2027-02_GS.json“
+        snap = _abschluss_lesen(p)
+        if snap is not None:
+            for st in snap.get("standorte") or []:
+                erg.setdefault(snap["monat"], {})[st] = _auszug(snap, st)
+    return erg
+
+
+def abschluss(monat: str, st: str) -> dict | None:
+    return abschluesse().get(monat, {}).get(st)
 
 
 def aufstellung(monat: str, standorte: list[str], heute: date | None = None) -> Aufstellung:
-    """Für die Seite: eingefroren (abgeschlossen) oder frisch aus den Austauschdateien. Nie eine Ausnahme."""
+    """Für die Seite: abgeschlossene Standorte eingefroren, die übrigen frisch aus den Austauschdateien (4.27 je
+    Standort). Nie eine Ausnahme."""
     heute = heute or date.today()
-    snap = abschluss(monat)
-    if snap is not None:
-        a = Aufstellung.aus_dict(snap)
-        if set(a.standorte) == set(standorte):
+    alle = abschluesse()
+    zu = {st: alle[monat][st] for st in standorte if st in alle.get(monat, {})}
+    offen = [st for st in standorte if st not in zu]
+    geschlossen = {st: dict(x.get("abgeschlossen") or {}) for st, x in zu.items()}
+    if not offen and len(zu) == 1:
+        a = Aufstellung.aus_dict(next(iter(zu.values())))
+        a.geschlossen = geschlossen
+        return a
+    a = Aufstellung(monat, list(standorte))
+    if offen:
+        plaene = {st: ra.lesen(ra.PLAN.format(st=st), ra.pruefen_plan) for st in offen}
+        a = rechnen(monat, offen, plaene, ra.lesen(ra.RUECK, ra.pruefen_rueck), saetze(monat), heute, alle,
+                    sz_fuer=saetze)
+        if not zu:
             return a
-    plaene = {st: ra.lesen(ra.PLAN.format(st=st), ra.pruefen_plan) for st in standorte}
-    rueck = ra.lesen(ra.RUECK, ra.pruefen_rueck)
-    return rechnen(monat, standorte, plaene, rueck, saetze(), heute, abschluesse())
+        a.standorte = list(standorte)
+        a.hinweise = [h for h in a.hinweise if not h.startswith(HINWEIS_SATZ)]      # kommt beim Summieren wieder
+    for x in zu.values():
+        b = Aufstellung.aus_dict(x)
+        a.zeilen += b.zeilen
+        a.stand_internat.update(b.stand_internat)
+        if not offen:
+            a.stand_reinigung, a.reinigung_da = b.stand_reinigung, b.reinigung_da
+    a.geschlossen = geschlossen
+    if not offen:
+        letzter = max(geschlossen.values(), key=lambda g: g.get("am", ""))
+        a.abgeschlossen = dict(letzter)
+    _summieren(a)
+    return a
+
+
+def _abschluss_pfad(monat: str, st: str) -> Path:
+    return ra.gemeinsam(ra.ABSCHLUSS.format(monat=f"{monat}_{st}"))
 
 
 def abschliessen(monat: str, standorte: list[str], heute: date | None = None) -> str:
-    """Monat einfrieren (Vorgesetzte). Nur vergangene Monate; ein zweites Mal nicht."""
+    """Monat je Standort einfrieren (Vorgesetzte, 4.27). Nur vergangene Monate; ein zweites Mal nicht. Standorte ohne
+    Planleistungen des Internats bleiben offen – sonst würde mit 0 € abgeschlossen."""
     from . import gr_zugriff as gz
     from . import netz_kern
 
     gz.pruefen("vorgesetzt", "Einen Monat abschließen")
     heute = heute or date.today()
+    mt = f"{monat[5:7]}/{monat[:4]}"
     if monat >= heute.isoformat()[:7]:
         raise ValueError("Abschließen geht erst, wenn der Monat vorbei ist.")
     with netz_kern.sperre():
-        if abschluss(monat) is not None:
-            raise ValueError(f"{monat[5:7]}/{monat[:4]} ist schon abgeschlossen.")
-        a = aufstellung(monat, standorte, heute)
-        a.abgeschlossen = {"am": ra.jetzt_iso(), "von": netz_kern.wer()}
-        ra._atomar(ra.gemeinsam(ra.ABSCHLUSS.format(monat=monat)), a.zu_dict())
-    return f"{monat[5:7]}/{monat[:4]} abgeschlossen – Gesamt {a.gesamt.replace('.', ',')} €"
+        alt = ra.gemeinsam(ra.ABSCHLUSS.format(monat=monat))
+        if alt.exists() and _abschluss_lesen(alt) is None:
+            raise ValueError(f"Der vorhandene Abschluss {mt} ist nicht lesbar – bitte gleich noch einmal.")
+        zu = abschluesse().get(monat, {})
+        offen = [st for st in standorte if st not in zu and not _abschluss_pfad(monat, st).exists()]
+        if not offen:
+            raise ValueError(f"{mt} ist schon abgeschlossen.")
+        ohne = [st for st in offen if monat not in ((ra.lesen(ra.PLAN.format(st=st), ra.pruefen_plan).daten or {}).get(
+            "monate") or [])]
+        offen = [st for st in offen if st not in ohne]
+        if not offen:
+            raise ValueError(f"{mt}: Für {', '.join(ohne)} liegen keine Planleistungen des Internats vor – "
+                             "INNternat zuerst am Standort öffnen.")
+        fertig = [aufstellung(monat, [st], heute) for st in offen]
+        summe = Decimal(0)
+        for a in fertig:
+            a.abgeschlossen = {"am": ra.jetzt_iso(), "von": netz_kern.wer()}
+            ra._atomar(_abschluss_pfad(monat, a.standorte[0]), a.zu_dict())
+            summe += D(a.gesamt)
+    return (f"{mt} abgeschlossen für {', '.join(offen)} – Gesamt {str(r2(summe)).replace('.', ',')} €"
+            + (f"; offen bleibt {', '.join(ohne)} (keine Planleistungen)" if ohne else ""))
 
 
-def abschluss_aufheben(monat: str) -> str:
-    """Nur Admin – z. B. nach einem Fehler in den Sätzen. Die Datei wird in eine Sicherung umbenannt."""
+def abschluss_aufheben(monat: str, st: str) -> str:
+    """Nur Admin – z. B. nach einem Fehler in den Sätzen, je Standort (4.27). Die Datei wird in eine Sicherung
+    umbenannt; aus einem alten Abschluss über mehrere Standorte bleiben die anderen abgeschlossen."""
     from . import gr_zugriff as gz
     from . import netz_kern
 
     gz.pruefen("admin", "Einen Monatsabschluss aufheben")
+    mt = f"{monat[5:7]}/{monat[:4]}"
     with netz_kern.sperre():
-        p = ra.gemeinsam(ra.ABSCHLUSS.format(monat=monat))
-        if not p.exists():
-            raise ValueError("Dieser Monat ist nicht abgeschlossen.")
-        p.rename(p.with_name(f"{monat}_aufgehoben_{datetime.now():%Y%m%d%H%M%S}.bak"))
-    return f"Abschluss {monat[5:7]}/{monat[:4]} aufgehoben"
+        alle = abschluesse()
+        if st not in alle.get(monat, {}):
+            raise ValueError("Dieser Monat ist für den Standort nicht abgeschlossen.")
+        for mon in sorted(alle):                       # sonst würde ein Nachtrag doppelt abgerechnet
+            if mon > monat and any(z.get("status") == "nachtrag" and _monat_von(z.get("datum", "")) == monat
+                                   for z in alle[mon].get(st, {}).get("zeilen", [])):
+                raise ValueError(f"In {mon[5:7]}/{mon[:4]} sind Nachträge aus {mt} abgerechnet – bitte zuerst "
+                                 f"{mon[5:7]}/{mon[:4]} aufheben.")
+        bak = f"_aufgehoben_{datetime.now():%Y%m%d%H%M%S}.bak"
+        alt = ra.gemeinsam(ra.ABSCHLUSS.format(monat=monat))
+        snap = _abschluss_lesen(alt) if alt.exists() else None
+        if snap is not None and st in (snap.get("standorte") or []):
+            for x in snap["standorte"]:
+                if x != st and not _abschluss_pfad(monat, x).exists():
+                    ra._atomar(_abschluss_pfad(monat, x), _auszug(snap, x))
+            alt.rename(alt.with_name(monat + bak))
+        p = _abschluss_pfad(monat, st)
+        if p.exists():
+            p.rename(p.with_name(f"{monat}_{st}{bak}"))
+    return f"Abschluss {mt} für {st} aufgehoben"
 
 
 abschliessen.recht, abschliessen.ohne_rueckgaengig = "gr_vorgesetzt", True
@@ -527,8 +735,8 @@ def excel(pfad, a: Aufstellung) -> None:
     ws.append(["Stand Gebäudereinigung", a.stand_reinigung])
     for st, s in a.stand_internat.items():
         ws.append([f"Stand Internat {st}", s])
-    if a.abgeschlossen:
-        ws.append(["Abgeschlossen", f"{a.abgeschlossen.get('am', '')} {a.abgeschlossen.get('von', '')}"])
+    for st, g in (a.geschlossen or ({", ".join(a.standorte): a.abgeschlossen} if a.abgeschlossen else {})).items():
+        ws.append([f"Abgeschlossen {st}", f"{g.get('am', '')} {g.get('von', '')}"])
     d = wb.create_sheet("Positionen")
     d.append(["Block", "Datum", "Standort", "Ort", "Kennung", "Text", "Menge", "Satz €", "Betrag €", "Status",
               "Quelle"])

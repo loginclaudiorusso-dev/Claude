@@ -89,12 +89,14 @@ def gr_norm(g: dict | None) -> dict:
     return {"saetze": saetze, "zaehlweise": zw}
 
 
-def einstellungen(e: dict | None = None) -> tuple[dict, dict, bool]:
-    """(Wasserhygiene, Grundreinigung, in Abrechnung) – kaputte Werte fallen auf den Standard zurück."""
+def einstellungen(e: dict | None = None, monat: str = "") -> tuple[dict, dict, bool]:
+    """(Wasserhygiene, Grundreinigung, in Abrechnung) – kaputte Werte fallen auf den Standard zurück. Ohne ``e`` die
+    Sätze, die im Monat gelten (4.27, leer = heute)."""
     if e is None:                                      # 4.22: Sätze stehen unter Reinigung → Reinigungskosten
         from . import reinigungskosten_kern as rk
 
-        e = rk.roh_lesen()
+        sz = rk.saetze(monat)
+        return sz["wasserhygiene"], sz["grundreinigung"], bool(rk.roh_lesen().get("internat_abrechnung", True))
     try:
         wh = wh_norm(e.get("wasserhygiene"))
     except ValueError:
@@ -282,7 +284,7 @@ def berechnen(stand, jahr: int, monat: int, heute: date | None = None, e: dict |
     from belegung import zimmerplan as zp
 
     heute = heute or date.today()
-    wh_e, gr_e, _ab = einstellungen(e)
+    wh_e, gr_e, _ab = einstellungen(e, f"{jahr}-{monat:02d}")
     lage = stand.lage
     m = Monat(standort, f"{jahr}-{monat:02d}", datetime.now().isoformat(timespec="minutes"))
     for zid, z in sorted(lage.zimmer.items()):

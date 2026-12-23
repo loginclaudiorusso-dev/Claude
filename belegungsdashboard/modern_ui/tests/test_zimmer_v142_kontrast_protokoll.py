@@ -3,7 +3,7 @@ Stelle, falsche Meldungen ausblenden). Nur erfundene Namen."""
 
 import contextlib
 import inspect
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from modern import protokoll_kern as pk
 from modern import seite_heute as sh
@@ -51,19 +51,20 @@ def test_protokoll_je_person_und_ausblenden(tmp_path, monkeypatch):
     from modern import netz_kern
 
     monkeypatch.setattr(netz_kern, "sperre", contextlib.nullcontext)
-    t = datetime(2026, 11, 23, 9, 30)
+    tag = date.today() - timedelta(days=2)                               # relativ: nach 30 Tagen wird aufgeräumt
+    t = datetime(tag.year, tag.month, tag.day, 9, 30)
     pk.anhaengen("Person hinzugefügt: Probe, Anna", "Alex", t)
     pk.anhaengen("Zuteilung übernommen", "Alex", t.replace(minute=40))
     pk.anhaengen("Mangel gemeldet: 2-101", "Kim", t.replace(hour=10))
     pk.anhaengen("Nachricht gelesen", "Kim", t.replace(hour=11))          # Lesen erscheint nicht
-    pk.anhaengen("Gestern", "Kim", datetime(2026, 11, 22, 8))
-    es = pk.heute(date(2026, 11, 23))
+    pk.anhaengen("Gestern", "Kim", t - timedelta(days=1))
+    es = pk.heute(tag)
     assert [e.titel for e in es] == ["Mangel gemeldet: 2-101", "Zuteilung übernommen", "Person hinzugefügt: Probe, Anna"]
     assert list(pk.je_person(es)) == ["Alex", "Kim"]
     assert pk.zusammenfassung(es) == "Alex: 2 Änderungen · Kim: 1 Änderung"
     assert pk.ausblenden(es[0].id).startswith("Aus der Liste")
-    assert [e.wer for e in pk.heute(date(2026, 11, 23))] == ["Alex", "Alex"]
-    assert len(pk.heute(date(2026, 11, 23), auch_aus=True)) == 3
+    assert [e.wer for e in pk.heute(tag)] == ["Alex", "Alex"]
+    assert len(pk.heute(tag, auch_aus=True)) == 3
 
 
 def test_ziel_aus_dem_titel():

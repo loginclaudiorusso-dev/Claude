@@ -324,7 +324,7 @@ def test_abschluss_friert_ein_und_nachtrag(ordner):
     nach = [z for z in mrz.zeilen if z.status == "nachtrag"]
     assert [z.kennung for z in nach] == ["GR|GS|GS-2-501|2027-02-20"] and "Nachtrag 02/2027" in nach[0].text
     assert Decimal(mrz.summen["grundreinigung"]) == Decimal("40.00")
-    assert "aufgehoben" in rk.abschluss_aufheben("2027-02")
+    assert "aufgehoben" in rk.abschluss_aufheben("2027-02", "GS")
     assert not rk.aufstellung("2027-02", ["GS"], HEUTE).abgeschlossen
 
 

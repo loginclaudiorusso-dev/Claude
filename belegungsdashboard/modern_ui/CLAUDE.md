@@ -306,8 +306,8 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
     kategorie), abzuege (wie `gr.abrechnung`), malus (über `gr_malus.fuer_abrechnung`, nur freigegeben).
     `pruefen_rueck` lehnt jede Datei mit nicht freigegebenem Malus ab. Geschrieben im 5-Minuten-Takt (`qr_ui`) und
     nach `planleistung_setzen`.
-  - `abschluss/<JJJJ-MM>.json`: eingefrorene Aufstellung (`abschliessen`, Vorgesetzte; `abschluss_aufheben`, Admin
-    → `.bak`).
+  - `abschluss/<JJJJ-MM>_<ST>.json`: eingefrorene Aufstellung je Standort (4.27, siehe dort; bis 4.26 je Monat eine
+    Datei `<JJJJ-MM>.json`, wird weiter gelesen).
 - **Bestätigen** (GR): `vorgaenge.planleistungen` {Kennung: {status, am, wer, rolle}}, `gr_austausch.planleistung_setzen`
   (Nutzer), Oberfläche `gr_austausch_ui.panel` (Tickets → „Planleistungen Internat“).
 - **Rechnung** `modern/reinigungskosten_kern.py` (rein: `rechnen`): Gesamt = Turnus + Grundreinigung + Wasserhygiene
@@ -315,7 +315,7 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   vergangen unbestätigt → „offen“, künftig → „prognose“ (`nur_bestaetigt` aus: vergangene zählen). Sonder: im Monat
   von `erledigt`, Preis am Ticket sonst Pauschalsatz je Kategorie/Standard, ohne Abnahme „ok“ → „abnahme“
   (`sonder_nach_abnahme`). Malus nur `status == "freigegeben"` und `abrechnungsmonat == Monat`. Decimal, je Zeile
-  auf Cent. Nachträge: im laufenden Monat, was zu abgeschlossenen Monaten erst später zählbar wurde.
+  auf Cent. Nachträge: siehe „Abschluss je Standort“ (4.27).
   `aufstellung(monat, standorte)` liest Abschluss oder die Austauschdateien; `excel`.
 - **Kostensätze** `importe/modern_reinigungskosten.json` im gemeinsamen Ordner (`saetze`, `saetze_setzen` nur Admin):
   {wasserhygiene {schwelle_tage, intervall_tage, preis, flurbad_ausnehmen}, grundreinigung {saetze je Kategorie,
@@ -370,6 +370,19 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   `reinigungskosten_kern.zimmer_raumgruppen` (eingestellt `zimmer_raumgruppen` oder Bezeichnung zimmer/wohn/apartment).
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
+
+## Abschluss je Standort und Preisstände (ab 4.27)
+
+- `rk.abschluesse()` → {Monat: {ST: Aufstellung}}; `abschliessen(monat, standorte)` schreibt je Standort eine Datei,
+  Standorte ohne Planleistungen des Monats bleiben offen; `abschluss_aufheben(monat, st)` (Admin) teilt eine alte
+  gemeinsame Datei auf und verweigert, wenn ein späterer Abschluss Nachträge aus dem Monat enthält.
+- `aufstellung` mischt eingefrorene und frische Standorte; `Aufstellung.geschlossen` {ST: {am, von}},
+  `abgeschlossen` nur, wenn alle gezeigten zu sind.
+- `_nachtraege`: Ziel ist je Standort der nächste nicht abgeschlossene Monat; `schon` prüft alle Abschlüsse des
+  Standorts – jede Kennung wird genau einmal abgerechnet. Preis = Leistungsmonat (`sz_fuer`).
+- Sätze-Datei: oben der Stand „anfang“, dazu `preisstaende` [{ab: JJJJ-MM, preise}] (`preise_von`). `saetze(monat)`
+  liefert die im Monat gültigen (leer = heute) mit `ab`; `saetze_setzen(werte, ab)`; Regeln sind nie zeitabhängig.
+  Schreiben nur über `_saetze_schreiben` (behält `vorgabe_id` und Stände). Der Turnus (Raumbuch) hat kein „ab“.
 
 ## Mieter-Grundreinigung (ab 4.26.3)
 

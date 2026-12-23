@@ -55,7 +55,7 @@ def daten(a):
             ir.ablegen()
         except Exception:                              # noqa: BLE001 – dann bleibt der letzte Stand
             pass
-    return {"monat": monat, "auf": rk.aufstellung(monat, _standorte(a), a.heute), "saetze": rk.saetze()}
+    return {"monat": monat, "auf": rk.aufstellung(monat, _standorte(a), a.heute), "saetze": rk.saetze(monat)}
 
 
 def zeichnen(a) -> None:
@@ -90,18 +90,26 @@ def zeichnen(a) -> None:
                 PROP).style("width:210px;flex:none")
             knopf("Excel", lambda: _excel(a, d["monat"], auf.standorte), "leise", "download",
                   "Übersicht und alle Positionen als Excel")
-            knopf("Kostensätze", lambda: saetze_panel(a, d["saetze"]), "leise", "tune",
+            knopf("Kostensätze", lambda: saetze_panel(a, d["saetze"], d["monat"]), "leise", "tune",
                   "Sätze für Grundreinigung, Wasserhygiene, Sonderreinigung")
-            if auf.abgeschlossen:
+            offen = [st for st in auf.standorte if st not in auf.geschlossen]           # 4.27: je Standort
+            if len(auf.geschlossen) == 1 and len(auf.standorte) == 1:
                 ui.label(f"Abgeschlossen am {_d(auf.abgeschlossen.get('am', ''))} von "
                          f"{auf.abgeschlossen.get('von', '')}").classes("m-kstufe ok")
                 if gz.hat("admin"):
-                    knopf("Abschluss aufheben", lambda: a.aendern_leicht(rk.abschluss_aufheben, d["monat"]), "leise",
-                          "lock_open", "Nur bei Fehlern – danach wird der Monat neu gerechnet")
+                    knopf("Abschluss aufheben", lambda: a.aendern_leicht(rk.abschluss_aufheben, d["monat"],
+                                                                          auf.standorte[0]), "leise",
+                          "lock_open", "Nur bei Fehlern – danach wird der Monat für diesen Standort neu gerechnet")
             elif d["monat"] < f"{a.heute:%Y-%m}":
-                knopf("Monat abschließen", lambda: a.aendern_leicht(rk.abschliessen, d["monat"], auf.standorte),
-                      "primaer", "lock", "Aufstellung einfrieren – später Bestätigtes kommt als Nachtrag in den "
-                                         "laufenden Monat")
+                if auf.geschlossen:
+                    ui.label("Abgeschlossen: " + ", ".join(auf.geschlossen) + (f" · offen: {', '.join(offen)}"
+                                                                               if offen else "")).classes(
+                        "m-kstufe " + ("warn" if offen else "ok"))
+                if offen:
+                    knopf("Monat abschließen" + (f" ({', '.join(offen)})" if len(auf.standorte) > 1 else ""),
+                          lambda: a.aendern_leicht(rk.abschliessen, d["monat"], offen), "primaer", "lock",
+                          "Aufstellung je Standort einfrieren – später Bestätigtes kommt als Nachtrag in den nächsten "
+                          "offenen Monat")
         ui.label("Gebäudereinigung: " + auf.stand_reinigung).classes(
             "m-zweite" + (" m-warn-text" if not auf.reinigung_da or "älter" in auf.stand_reinigung
                           or "Kopie" in auf.stand_reinigung else ""))
@@ -114,12 +122,12 @@ def zeichnen(a) -> None:
                 continue                               # 4.26.1: steht genauer im Kasten darunter
             ui.label(h).classes("m-warn-text").style("white-space:normal")
         if fehlen:
-            _fehlende_saetze(a, fehlen, d["saetze"])
+            _fehlende_saetze(a, fehlen, d["saetze"], d["monat"])
         _uebersicht(auf)
         _positionen(auf)
 
 
-def _fehlende_saetze(a, fehlen: list[tuple[str, int]], s: dict) -> None:
+def _fehlende_saetze(a, fehlen: list[tuple[str, int]], s: dict, monat: str) -> None:
     """4.26.1: Welche Kostensätze fehlen – mit Weg zum Eintragen bzw. zur Kalkulationsmappe."""
     from . import gr_zugriff as gz
 
@@ -132,10 +140,10 @@ def _fehlende_saetze(a, fehlen: list[tuple[str, int]], s: dict) -> None:
                     ui.label(f"{text} ({n} {'Position' if n == 1 else 'Positionen'})")
         with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap;align-items:center"):
             if gz.hat("admin"):
-                knopf("Kostensätze eintragen oder aus Kalkulationsmappe übernehmen …", lambda: saetze_panel(a, s),
+                knopf("Kostensätze eintragen oder aus Kalkulationsmappe übernehmen …", lambda: saetze_panel(a, s, monat),
                       "primaer", "upload_file", "Öffnet die Kostensätze – oben der Import aus der Kalkulationsmappe")
             else:
-                knopf("Kostensätze ansehen", lambda: saetze_panel(a, s), "leise", "tune")
+                knopf("Kostensätze ansehen", lambda: saetze_panel(a, s, monat), "leise", "tune")
                 ui.label("Eintragen kann nur, wer in der Gebäudereinigung Admin ist.").classes("m-zweite")
 
 
@@ -207,7 +215,45 @@ async def _excel(a, monat: str, standorte: list[str]) -> None:
 
 # ---- Kostensätze -----------------------------------------------------------------------------------------------------
 
-def saetze_panel(a, s: dict) -> None:
+def _preis_da(s: dict) -> bool:
+    return bool(s["unterhalt"]["satz"] or s["wasserhygiene"]["preis"] or any(s["grundreinigung"]["saetze"].values()))
+
+
+def _ab_feld(a, s: dict, monat: str):
+    """4.27: Ab wann die eingegebenen Preise gelten – berichtigen oder neuer Preisstand ab einem Monat."""
+    from . import reinigungskosten_kern as rk
+
+    wahl = {s["ab"]: f"Stand „{rk.stand_text(s['ab'])}“ berichtigen"}
+    n = a.heute.year * 12 + a.heute.month - 1
+    monate = {f"{x // 12}-{x % 12 + 1:02d}" for x in range(n - 12, n + 13)} | {monat}
+    for m in sorted(monate):
+        wahl.setdefault(m, f"Neue Preise ab {MONATE[int(m[5:7]) - 1]} {m[:4]}")
+    return ui.select(wahl, value=monat if _preis_da(s) else s["ab"], label="Preise gelten").classes("m-feld").props(PROP)
+
+
+def _preisstaende(a, s: dict, darf: bool) -> None:
+    from . import reinigungskosten_kern as rk
+
+    st = rk.preisstaende()
+    if len(st) < 2:
+        return
+    ui.label("Preisstände").classes("m-abschnitt")
+    for ab in reversed(st):
+        with ui.element("div").classes("m-paktionen m-rk-stand").style("align-items:center"):
+            ui.label(rk.stand_text(ab) + (" – hier angezeigt" if ab == s["ab"] else "")).classes("m-name").style("flex:1")
+            if ab != s["ab"]:
+                knopf("Ansehen", lambda ab=ab: saetze_panel(a, rk.saetze("0" if ab == rk.ANFANG else ab),
+                                                            f"{a.heute:%Y-%m}" if ab == rk.ANFANG else ab), "leise")
+            if darf and ab != rk.ANFANG:
+                async def weg(ab=ab):
+                    if await a.aendern_leicht(rk.preisstand_loeschen, ab):
+                        a.panel_zu()
+                knopf("Löschen", weg, "leise", "delete", "Danach gilt wieder der Preisstand davor")
+
+
+def saetze_panel(a, s: dict, monat: str = "") -> None:
+    monat = monat or f"{a.heute:%Y-%m}"
+
     from . import gr_zugriff as gz
     from . import internat_reinigung as ir
     from . import reinigungskosten_kern as rk
@@ -219,6 +265,12 @@ def saetze_panel(a, s: dict) -> None:
         darf = gz.hat("admin")
         ui.label("Gelten für alle Standorte. Leer = Satz fehlt (die Leistung wird gezählt, aber nicht berechnet). "
                  "Ändern dürfen Admins.").classes("m-ptext")
+        ui.label(f"Angezeigt: Preise {rk.stand_text(s['ab'])}.").classes("m-name")
+        ab = _ab_feld(a, s, monat)
+        ui.label("Der Monat gilt für alle Preise unten. „Berichtigen“ ändert auch zurückliegende offene Monate. Regeln (Tage, Zählweise, Schalter, Raumgruppen) gelten immer "
+                 "für alle offenen Monate. Abgeschlossene Monate ändern sich nie.").classes("m-zweite").style(
+            "white-space:normal")
+        _preisstaende(a, s, darf)
         ui.label("Unterhaltsreinigung").classes("m-abschnitt")                     # 4.25
         ui.label("Zimmer: 1× pro Woche, wenn das Zimmer in der Woche an mindestens einem Tag bewohnt ist (eine Woche "
                  "mit Grundreinigung zählt nicht). Liegenschaft: Raumbuch der Gebäudereinigung ohne die Zimmer.").classes(
@@ -287,7 +339,7 @@ def saetze_panel(a, s: dict) -> None:
                     "sonder": {"standard": so_std.value or "", "je_kategorie": {kat: f.value or ""
                                                                                 for kat, f in so.items()}},
                     "nur_bestaetigt": bool(nb.value), "sonder_nach_abnahme": bool(na.value),
-                    "wh_laut_plan": bool(wp.value)}):
+                    "wh_laut_plan": bool(wp.value)}, ab.value):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             if darf:
@@ -309,7 +361,7 @@ def saetze_panel(a, s: dict) -> None:
             ziel = ordner / "kalkulation.xlsx"
             await f.save(ziel)
             up.reset()
-            await kalkulation_vorschau(a, ziel, s)
+            await kalkulation_vorschau(a, ziel, s, monat)
         up = ui.upload(auto_upload=True, on_upload=hochgeladen).props('accept=".xlsx,.xlsm"').classes("hidden")
         knopf("Aus Kalkulationsmappe übernehmen …", lambda: up.run_method("pickFiles"), "", "upload_file",
               "Preise aus der Kalkulationsmappe des Reinigungsvertrags (Sonderleistungen, Raumlisten) übernehmen")
@@ -320,7 +372,7 @@ def saetze_panel(a, s: dict) -> None:
     a.panel("Kostensätze der Reinigung", alles)
 
 
-async def kalkulation_vorschau(a, pfad, s: dict) -> None:
+async def kalkulation_vorschau(a, pfad, s: dict, monat: str) -> None:
     """4.26: Werte aus der Kalkulationsmappe zeigen – erst nach „Übernehmen“ wird gespeichert."""
     from . import kalkulation_import as ki
     from . import reinigungskosten_kern as rk
@@ -344,7 +396,7 @@ async def kalkulation_vorschau(a, pfad, s: dict) -> None:
 
         async def anderer(ev):
             a.rk_kalk_standort = ev.value
-            await kalkulation_vorschau(a, pfad, s)
+            await kalkulation_vorschau(a, pfad, s, monat)
         ui.select({k: v.name for k, v in standort_kern.STANDORTE.items()}, value=st,
                   label="Unterhaltsreinigung berechnen aus den Zimmern von", on_change=anderer).classes(
             "m-feld").props(PROP)
@@ -364,12 +416,13 @@ async def kalkulation_vorschau(a, pfad, s: dict) -> None:
                 "m-zweite").style("white-space:normal")
         mi = ui.number("Minuten Wasserhygiene je Zimmer und Spülung", value=zustand["minuten"], min=1, max=240,
                        step=1, format="%d").classes("m-feld").props("dense outlined dark")
+        ab = _ab_feld(a, s, monat)
         if kal.fehlt:
             ui.label("Nicht gefunden: " + ", ".join(kal.fehlt)).classes("m-warn-text")
 
         async def uebernehmen():
-            werte = ki.saetze_werte(kal, rk.saetze(), int(mi.value or 0))
-            if await a.aendern_leicht(rk.saetze_setzen, werte):
+            werte = ki.saetze_werte(kal, rk.saetze("0" if ab.value == rk.ANFANG else ab.value), int(mi.value or 0))
+            if await a.aendern_leicht(rk.saetze_setzen, werte, ab.value):
                 a.panel_zu()
         with ui.element("div").classes("m-paktionen"):
             knopf("Übernehmen", uebernehmen, "primaer", "check")
