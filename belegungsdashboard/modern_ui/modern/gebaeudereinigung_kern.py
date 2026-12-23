@@ -328,14 +328,88 @@ def raumbuch_lesen(pfad, praefixe: dict | None = None) -> dict:
             "unaufgeloest": [{"name": k, "anzahl": v} for k, v in sorted(offen.items())]}
 
 
+# ---- Stände des Raumbuchs (4.28): was für die Turnus-Kosten früherer Monate galt ----------------------------------------
+
+STAENDE = "importe/gr_raumbuch_staende.json"
+BERICHTIGEN = "berichtigen"
+_MONAT = re.compile(r"^20\d\d-(0[1-9]|1[0-2])$")
+_KOSTEN_FELDER = ("id", "standort", "gebaeude", "raumgruppe", "flaeche", "nur_muell", "lkz_uhr", "lkz_muell", "svs",
+                  "tage_jahr", "status")
+
+
+def raumbuch_staende() -> list[dict]:
+    """[{ab, raeume, raumgruppen, svs, gemerkt}], ältester zuerst: Dieser Stand galt für die Monate VOR ``ab`` (bis zum
+    ``ab`` des vorigen Stands). Ab dem letzten ``ab`` gilt das heutige Raumbuch."""
+    return sorted((x for x in (_lesen(STAENDE, {}) or {}).get("staende") or []
+                   if _MONAT.match(str(x.get("ab", ""))) and isinstance(x.get("raeume"), list)), key=lambda x: x["ab"])
+
+
+def turnus_stand(monat: str, staende: list[dict], rb: dict, einst: dict) -> tuple[dict, dict]:
+    """(Raumbuch, Einstellungen), wie sie im Monat (JJJJ-MM) für die Turnus-Kosten galten. Rein."""
+    x = next((x for x in staende if x["ab"] > monat), None)
+    if x is None:
+        return rb, einst
+    return ({**rb, "raeume": x["raeume"], "raumgruppen": x.get("raumgruppen") or rb.get("raumgruppen") or {}},
+            {**einst, "svs": x.get("svs") or einst["svs"]})
+
+
+def _kosten_bild(raeume: list[dict], svs) -> list[tuple]:
+    """Alles, was die Turnus-Kosten bestimmt – zum Vergleichen."""
+    return sorted(((str(r.get("id", "")), tuple(str(r.get(k) or "") for k in _KOSTEN_FELDER),
+                    str(svs_von(r, {"svs": svs}))) for r in raeume))
+
+
+def _stand_merken(rb: dict, svs, neu_raeume: list[dict], neu_svs, ab: str = "", heute: date | None = None) -> bool:
+    """Vor dem Schreiben (unter der Sperre): den bisherigen Stand für die Monate vor ``ab`` aufheben. Leer = laufender
+    Monat (Änderung von Hand), „berichtigen“ = nichts aufheben, zurückliegende offene Monate rechnen neu."""
+    heute = heute or date.today()
+    if ab == BERICHTIGEN or not rb["raeume"] or _kosten_bild(rb["raeume"], svs) == _kosten_bild(neu_raeume, neu_svs):
+        return False
+    from . import reinigung_austausch as ra
+
+    staende = raumbuch_staende()
+    if not ab:
+        ab = f"{heute:%Y-%m}"
+        if staende and staende[-1]["ab"] > ab:         # neuer Vertrag beginnt erst später: Änderung gilt mit ihm
+            return False
+    davor = [x for x in staende if x["ab"] <= ab]
+    if not any(x["ab"] == ab for x in davor):
+        galt = next((x for x in staende if x["ab"] > ab), None)     # was bisher in den Monaten vor ``ab`` galt
+        davor.append({"ab": ab, "gemerkt": heute.isoformat(), "svs": galt["svs"] if galt else str(svs),
+                      "raeume": galt["raeume"] if galt else rb["raeume"],
+                      "raumgruppen": (galt or rb).get("raumgruppen") or {}})
+    aeltester = ra.monate_zurueck(heute)[0]
+    _schreiben(STAENDE, {"staende": [x for x in davor if x["ab"] > aeltester]})
+    return True
+
+
+def stand_kosten(x: dict, standorte, einst: dict) -> Decimal:
+    return kosten_uebersicht(standorte, {"raeume": x["raeume"]}, {**einst, "svs": x.get("svs") or einst["svs"]})["monat"]
+
+
+@gz.braucht("admin", "Raumbuch-Stände ändern")
+@_gesperrt
+def raumbuch_stand_loeschen(ab: str) -> str:
+    """Einen aufgehobenen Stand entfernen: Die Monate davor rechnen mit dem Stand danach (Berichtigung)."""
+    staende = raumbuch_staende()
+    if ab not in [x["ab"] for x in staende]:
+        raise ValueError("Diesen Stand gibt es nicht (mehr).")
+    _schreiben(STAENDE, {"staende": [x for x in staende if x["ab"] != ab]})
+    return f"Raumbuch-Stand vor {ab[5:7]}/{ab[:4]} gelöscht"
+
+
 # Diese Felder bleiben beim erneuten Import erhalten (in INNternat gepflegt)
 _EIGEN = ("status", "inaktiv_bis", "wochentage", "tage_woche", "turnus_gepflegt")
 
 
 @gz.braucht("admin", "Das Raumbuch einlesen")
 @_gesperrt
-def raumbuch_importieren(pfad, heute: date | None = None) -> str:
-    rb = raumbuch()
+def raumbuch_importieren(pfad, heute: date | None = None, ab: str = "") -> str:
+    """4.28: ``ab`` JJJJ-MM = Turnus-Kosten ab diesem Monat neu (leer = laufender Monat), „berichtigen“ = auch für
+    zurückliegende offene Monate. Tickets und neue Reklamationen nutzen sofort das neue Raumbuch."""
+    if ab and ab != BERICHTIGEN and not _MONAT.match(ab):
+        raise ValueError("Gültig ab: bitte einen Monat wählen.")
+    rb, vorher_rb = raumbuch(), raumbuch()
     neu = raumbuch_lesen(pfad, rb["praefixe"])
     alt = {r["id"]: r for r in rb["raeume"]}
     erstellt = aktualisiert = 0
@@ -354,9 +428,18 @@ def raumbuch_importieren(pfad, heute: date | None = None) -> str:
             aktualisiert += 1
     rgs = rb["raumgruppen"]
     rgs.update(neu["raumgruppen"])
+    svs = einstellungen()["svs"]
+    gemerkt = _stand_merken(vorher_rb, svs, list(alt.values()), svs, ab, heute)
     _schreiben(RAUMBUCH, {"raumgruppen": rgs, "raeume": sorted(alt.values(), key=lambda r: (r["standort"], *raum_sort(r))),
                           "praefixe": rb["praefixe"], "importiert": (heute or date.today()).isoformat()})
     t = f"Raumbuch eingelesen: {erstellt} neu, {aktualisiert} aktualisiert, {len(neu['raumgruppen'])} Raumgruppen"
+    if gemerkt:
+        m = ab or f"{heute or date.today():%Y-%m}"
+        t += f" – Turnus-Kosten neu ab {m[5:7]}/{m[:4]}, davor gilt der bisherige Stand"
+    da = {r["id"] for r in neu["raeume"]}
+    fehlen = sum(1 for r in vorher_rb["raeume"] if r["id"] not in da and r.get("status", "aktiv") == "aktiv")
+    if fehlen:
+        t += f" – {fehlen} aktive Räume stehen nicht in dieser Mappe und werden weiter berechnet (ggf. auf inaktiv setzen)"
     if neu["unaufgeloest"]:
         t += (" – nicht zugeordnet: " + ", ".join(f"{u['name']} ({u['anzahl']})" for u in neu["unaufgeloest"])
               + " (Präfix in den Einstellungen zuordnen und erneut einlesen)")
@@ -410,6 +493,8 @@ def turnus_setzen(raum_ids: list[str], modus: str, haeufigkeit, wochentage, inte
             n += 1
     if not n:
         raise ValueError("Kein Raum gefunden.")
+    svs = einstellungen()["svs"]
+    _stand_merken(raumbuch(), svs, d["raeume"], svs)   # 4.28: gilt ab dem laufenden Monat
     _schreiben(RAUMBUCH, d)
     return f"Turnus für {n} Raum/Räume gespeichert: {neu['intervall']}"
 
@@ -425,6 +510,8 @@ def raum_status(rid: str, status: str, bis: date | None = None) -> str:
         raise ValueError("Raum nicht gefunden.")
     r["status"] = status
     r["inaktiv_bis"] = bis.isoformat() if status == "temp_inaktiv" and bis else ""
+    svs = einstellungen()["svs"]
+    _stand_merken(raumbuch(), svs, d["raeume"], svs)   # 4.28: gilt ab dem laufenden Monat
     _schreiben(RAUMBUCH, d)
     return f"{r['raum_nr']}: {RAUM_STATUS[status]}"
 
@@ -849,7 +936,8 @@ def abrechnung(jahr: int, monat: int, standorte=None, rb=None, v=None, einst=Non
     from . import gr_malus                             # 4.9: freigegebener Malus im Monat der Freigabe
 
     malus = gr_malus.fuer_abrechnung(v, f"{jahr}-{monat:02d}", sts)
-    turnus = {z["standort"]: z["monat"] for z in kosten_uebersicht(sts, rb, einst)["zeilen"]}
+    turnus = {z["standort"]: z["monat"] for z in kosten_uebersicht(
+        sts, *turnus_stand(f"{jahr}-{monat:02d}", raumbuch_staende(), rb, einst))["zeilen"]}   # 4.28
     internat = {}                                    # 4.16: Wasserhygiene + Grundreinigung aus der Belegung
     if einst.get("internat_abrechnung", True):
         try:
@@ -965,6 +1053,8 @@ def einstellungen_speichern(werte: dict) -> str:
             if werte["bundesland"] not in feiertage_kern.LAENDER:
                 raise ValueError("Unbekanntes Bundesland.")
             e["bundesland"] = werte["bundesland"]
+    rb = raumbuch()
+    _stand_merken(rb, einstellungen()["svs"], rb["raeume"], e["svs"])          # 4.28: Stundensatz ab laufendem Monat
     _schreiben(EINSTELLUNGEN, e)
     return "Einstellungen der Gebäudereinigung gespeichert"
 

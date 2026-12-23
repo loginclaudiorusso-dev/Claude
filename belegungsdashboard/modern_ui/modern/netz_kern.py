@@ -545,6 +545,16 @@ def _standort_ordner() -> list[Path]:
     return [o for k in standort_kern.STANDORTE if (o := standort_kern.ordner(k)).is_dir()]
 
 
+def _abschluesse_sichern(ziel: Path) -> None:
+    """4.28: Die Monatsabschlüsse der Reinigungskosten liegen in einem Unterordner, den die Datensicherung nicht kennt –
+    mit in die Sicherung legen („Wiederherstellen“ holt alle JSON-Dateien der Sicherung zurück)."""
+    import shutil
+
+    unter = Path("austausch_reinigung") / "abschluss"
+    if (basis() / unter).is_dir():
+        shutil.copytree(basis() / unter, ziel / unter, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.tmp"))
+
+
 def tagessicherung(jetzt: datetime | None = None) -> list[str]:
     """Einmal am Tag (und beim ersten Start einer neuen Version) die Arbeitsdaten jedes Standorts sichern."""
     from belegung import datensicherung
@@ -564,6 +574,8 @@ def tagessicherung(jetzt: datetime | None = None) -> list[str]:
                     continue
                 s = datensicherung.sichern(f"vor Update {__version__}" if neu else f"Start {__version__}", ordner, jetzt)
                 if s:
+                    if ordner.resolve() == basis().resolve():
+                        _abschluesse_sichern(s.pfad)
                     erg.append(f"{ordner.name}: {s.text}")
             except OSError as exc:
                 log.warning("Tagessicherung %s fehlgeschlagen: %s", ordner, exc)

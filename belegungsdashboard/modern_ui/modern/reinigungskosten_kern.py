@@ -428,6 +428,12 @@ def _sonder_zeile(t: dict, sz: dict, nach_abnahme: bool) -> Zeile:
                  "Gebäudereinigung" + (f" ({quelle})" if quelle else ""), t.get("kategorie", ""))
 
 
+def _abzug_zeile(x: dict) -> Zeile:
+    return Zeile("abzuege", x.get("leistungsdatum", "")[:10], x["standort"], x.get("raum_text") or x.get("raum", ""),
+                 x["id"], (x.get("beschreibung") or "")[:90] + (f" (Ticket {x['ticket']})" if x.get("ticket") else ""),
+                 1, "", str(r2(D(x.get("betrag")))), "gezaehlt", "Gebäudereinigung")
+
+
 def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rueck: ra.Gelesen, sz: dict,
             heute: date, abschluesse: dict[str, dict] | None = None, jetzt: datetime | None = None,
             sz_fuer=None) -> Aufstellung:
@@ -467,10 +473,7 @@ def rechnen(monat: str, standorte: list[str], plaene: dict[str, ra.Gelesen], rue
             a.zeilen.append(_sonder_zeile(t, sz, sz["sonder_nach_abnahme"]))
     for x in r.get("abzuege", []):
         if x["standort"] in sts and _monat_von(x.get("leistungsdatum", "")) == monat:
-            a.zeilen.append(Zeile("abzuege", x.get("leistungsdatum", "")[:10], x["standort"], x.get("raum_text") or
-                                  x.get("raum", ""), x["id"], (x.get("beschreibung") or "")[:90]
-                                  + (f" (Ticket {x['ticket']})" if x.get("ticket") else ""), 1, "",
-                                  str(r2(D(x.get("betrag")))), "gezaehlt", "Gebäudereinigung"))
+            a.zeilen.append(_abzug_zeile(x))
     for m in r.get("malus", []):
         if m.get("status") != "freigegeben" or m["standort"] not in sts or m.get("abrechnungsmonat") != monat:
             continue                                   # nur freigegeben – Vorschläge/verworfene mindern nie
@@ -511,6 +514,8 @@ def _nachtraege(a: Aufstellung, plaene: dict, r: dict, sz_fuer, heute: date, abs
                 neu += _plan_zeilen(g.daten, bestaetigt, mon, st, sz, heute, sz["nur_bestaetigt"])
             neu += [_sonder_zeile(t, sz, sz["sonder_nach_abnahme"]) for t in r.get("sonder", [])
                     if t["standort"] == st and _monat_von(t.get("erledigt", "")) == mon]
+            neu += [_abzug_zeile(x) for x in r.get("abzuege", [])         # 4.28: Abzug erst nach dem Abschluss erfasst
+                    if x["standort"] == st and _monat_von(x.get("leistungsdatum", "")) == mon]
             for z in neu:
                 if z.status == "gezaehlt" and z.kennung not in schon:
                     z.status, z.text = "nachtrag", f"Nachtrag {mon[5:7]}/{mon[:4]}: {z.text}"

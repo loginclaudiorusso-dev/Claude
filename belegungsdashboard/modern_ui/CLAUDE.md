@@ -371,6 +371,16 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Raumbuch-Stände (ab 4.28)
+
+- `importe/gr_raumbuch_staende.json` {staende: [{ab, raeume, raumgruppen, svs, gemerkt}]}: der Stand galt für die Monate
+  VOR `ab`; ab dem letzten `ab` gilt `gr_raumbuch.json`. `gr.turnus_stand(monat, staende, rb, einst)` wählt aus –
+  benutzt in `gr_austausch.rueckmeldung_bauen(staende=…)` und `gr.abrechnung`.
+- Jede kostenwirksame Änderung (Import, Turnus, Status, `svs`) ruft vor dem Schreiben `gr._stand_merken`; `ab` leer =
+  laufender Monat, `gr.BERICHTIGEN` = nichts aufheben. Neue Schreibwege auf RAUMBUCH müssen das auch tun.
+- `netz_kern._abschluesse_sichern`: Tagessicherung kopiert `austausch_reinigung/abschluss` mit; `wiederherstellen` holt sie zurück.
+- `_nachtraege` nimmt Abzüge mit (`_abzug_zeile`). Nicht abgebildet: ein abgeschlossener Abzug, der später entfällt.
+
 ## Abschluss je Standort und Preisstände (ab 4.27)
 
 - `rk.abschluesse()` → {Monat: {ST: Aufstellung}}; `abschliessen(monat, standorte)` schreibt je Standort eine Datei,
@@ -382,7 +392,7 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   Standorts – jede Kennung wird genau einmal abgerechnet. Preis = Leistungsmonat (`sz_fuer`).
 - Sätze-Datei: oben der Stand „anfang“, dazu `preisstaende` [{ab: JJJJ-MM, preise}] (`preise_von`). `saetze(monat)`
   liefert die im Monat gültigen (leer = heute) mit `ab`; `saetze_setzen(werte, ab)`; Regeln sind nie zeitabhängig.
-  Schreiben nur über `_saetze_schreiben` (behält `vorgabe_id` und Stände). Der Turnus (Raumbuch) hat kein „ab“.
+  Schreiben nur über `_saetze_schreiben` (behält `vorgabe_id` und Stände).
 
 ## Mieter-Grundreinigung (ab 4.26.3)
 

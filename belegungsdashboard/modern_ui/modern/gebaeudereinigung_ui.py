@@ -137,8 +137,55 @@ def zeichnen(a) -> None:
 async def _import(a, dateien) -> None:
     if not dateien:
         return
-    a.toast("Kalkulationsmappe wird eingelesen …", rueck=False)
-    await a.aendern_leicht(gr.raumbuch_importieren, str(dateien[0][0]))
+    pfad = str(dateien[0][0])
+
+    async def einlesen(ab: str) -> bool:
+        a.toast("Kalkulationsmappe wird eingelesen …", rueck=False)
+        return await a.aendern_leicht(gr.raumbuch_importieren, pfad, None, ab)
+    if not a.daten["rb"]["raeume"]:                      # erstes Raumbuch: nichts aufzuheben
+        await einlesen(gr.BERICHTIGEN)
+        return
+
+    def bauen():                                         # 4.28: ab wann gelten die neuen Turnus-Kosten?
+        ui.label(f"Datei: {dateien[0][1]}").classes("m-name").style("word-break:break-word")
+        n = a.heute.year * 12 + a.heute.month - 1
+        wahl = {f"{x // 12}-{x % 12 + 1:02d}": f"ab {x % 12 + 1:02d}/{x // 12}" for x in range(n - 12, n + 13)}
+        wahl[gr.BERICHTIGEN] = "Berichtigung – auch für zurückliegende offene Monate"
+        ab = ui.select(wahl, value=f"{a.heute:%Y-%m}", label="Neue Turnus-Kosten gelten").classes("m-feld").props(PROP)
+        ui.label("Für die Monate davor rechnet das Programm mit dem bisherigen Raumbuch. Abgeschlossene Monate ändern "
+                 "sich nie. Raumliste, Tickets und neue Abzüge nutzen sofort das neue Raumbuch.").classes(
+            "m-zweite").style("white-space:normal")
+
+        async def los():
+            if await einlesen(ab.value):
+                a.panel_zu()
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Einlesen", los, "primaer", "upload")
+            knopf("Abbrechen", a.panel_zu, "leise")
+    a.panel("Raumbuch einlesen", bauen)
+
+
+def _raumbuch_staende(a, einst: dict) -> None:
+    """4.28: frühere Stände der Turnus-Kosten – mit denen zurückliegende Monate gerechnet werden."""
+    staende = gr.raumbuch_staende()
+    if not staende:
+        return
+    ui.label("Frühere Stände (für zurückliegende Monate)").classes("m-abschnitt")
+    letzter = staende[-1]["ab"]
+    if letzter > f"{a.heute:%Y-%m}":
+        ui.label(f"Das heutige Raumbuch zählt für die Turnus-Kosten erst ab {letzter[5:7]}/{letzter[:4]}.").classes(
+            "m-warn-text")
+    vor = ""
+    for x in staende:
+        ab = x["ab"]
+        von = f"von {vor[5:7]}/{vor[:4]} " if vor else ""
+        with ui.element("div").classes("m-paktionen m-gr-stand").style("align-items:center"):
+            ui.label(f"{von}bis vor {ab[5:7]}/{ab[:4]}: {gr.eur(gr.stand_kosten(x, _sts(a), einst))} je Monat "
+                     "(mit Zimmern)").classes("m-name")
+            if gz.hat("admin"):
+                knopf("Löschen", lambda ab=ab: a.aendern_leicht(gr.raumbuch_stand_loeschen, ab), "leise", "delete",
+                      "Berichtigung: Die Monate davor rechnen dann mit dem Stand danach")
+        vor = ab
 
 
 def _start(a) -> None:
@@ -885,7 +932,9 @@ def _kostenermittlung(a) -> None:
             ui.label(zahl(z["stunden"], 1)).classes("m-mono")
             ui.label(gr.eur(z["kosten"])).classes("m-mono")
             ui.label(str(z["ohne_lkz"]) if z["ohne_lkz"] else "–").classes("m-mono" + (" m-warn" if z["ohne_lkz"] else ""))
-    ui.label("Einzelwerte je Raum: Raumbuch → Raum anklicken.").classes("m-zweite").style("margin-top:6px")
+    ui.label("Einzelwerte je Raum: Raumbuch → Raum anklicken. Änderungen von Hand (Turnus, Status, Stundensatz) gelten "
+             "ab dem laufenden Monat.").classes("m-zweite").style("margin-top:6px")
+    _raumbuch_staende(a, e)
     internat_reinigung_ui.block(a, _sts(a))
 
 
