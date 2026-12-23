@@ -371,6 +371,15 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Block-Reihenfolge `BLOECKE`: turnus (Liegenschaft), unterhalt (Zimmer), grundreinigung, wasserhygiene, sonder,
   abzuege, malus.
 
+## Rechnungsprüfung (ab 4.30, `rechnung_lesen.py`, `rechnungspruefung_kern.py`, `rechnungspruefung_ui.py`)
+
+- `rechnung_lesen.lesen(pfad)` → `Rechnung`: XML (CII/UBL, auch aus der PDF) genau; PDF/Excel über `zeilen_lesen`
+  (Betrag am Zeilenende, Menge × Einzelpreis = Summe, Summenzeilen `_SUMME`). Mit echter Rechnung noch nicht erprobt.
+- `vergleichen(auf, positionen)` (rein) gegen `reinigungskosten_kern.aufstellung`, Vorzeichen: Abzüge/Malus negativ;
+  Pseudo-Block `uh_alle` fasst turnus + unterhalt zusammen.
+- Ablage `importe/gr_rechnungen.json` {rechnungen, zuordnung}, Originale `Reinigungsrechnungen/`. Entwurf in
+  `a.rk_rechnung`. Echte Rechnungen nie ins Repo.
+
 ## Zweite Sicherung (ab 4.29, `modern/zweitsicherung_kern.py`, `zweitsicherung_ui.py`)
 
 - Eigener Takt `oberflaeche._zweitsicherung_takt` (10 Minuten) → `pruefen()` → `sichern()`; Vermerk `laeuft` unter der

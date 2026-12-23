@@ -113,6 +113,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_raumbuch_stand_v428.py` – 4.28 – Turnus-Kosten je Monat aus dem damals gültigen Raumbuch, Änderungen von Hand ab laufendem Monat, späte Abzüge genau einmal
 - `test_gutschrift_v4281.py` – 4.28.1 – entfallener Abzug nach dem Abschluss: Gutschrift genau einmal, nur wenn abgerechnet
 - `test_zweitsicherung_v429.py` – 4.29 – ganze Daten in die ZIP und zurück, Prüfung, Fehler, Aufheben, Warnungen, nur ein PC
+- `test_rechnungspruefung_v430.py` – 4.30 – Rechnung aus Text, E-Rechnung (CII/UBL/ZUGFeRD) und Excel, Vergleich mit Gründen, doppelte Nummer, gemerkte Zuordnung
 - `test_unterhalt_v425.py` – 4.25 – Wochen mit mind. 1 bewohntem Tag, Grundreinigung ersetzt, Monat des Montags, Aufstellung mit Satz/Prognose/entfallen/ohne Satz, Zimmer-Raumgruppen erkannt und einstellbar, Liegenschaft ohne Zimmer in der Rückmeldung, Sätze; 4.25.1: Mieter zählen nicht
 - `test_reinigungskosten_v424.py` – 4.24 – abgehakt in der Reinigungsliste zählt, „entfallen“ geht vor, Wasserhygiene laut Plan mit Gästezimmer-Preis (und abgeschaltet), interne Kosten ohne Gebäudereinigung, Start der Reinigungsliste („seit“), von Hand/Vorbereiten in den Zeilen, neue Sätze, Standort-Auswahl
 - `test_assistent_v423.py` – 4.23 – Titel, Grenzen (Nachrichten, Gespräche – Angeheftete bleiben), Gruppen Angepinnt/Heute/Gestern/Woche/Älter, Suche, Speichern nur auf dem PC und je Konto, Anheften/Umbenennen/Löschen, Schnellzugriff mit Standort, Hauptzahl, Markdown maskiert

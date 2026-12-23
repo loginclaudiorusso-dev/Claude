@@ -55,7 +55,13 @@ def daten(a):
             ir.ablegen()
         except Exception:                              # noqa: BLE001 – dann bleibt der letzte Stand
             pass
-    return {"monat": monat, "auf": rk.aufstellung(monat, _standorte(a), a.heute), "saetze": rk.saetze(monat)}
+    from . import rechnungspruefung_kern as rpk
+
+    try:
+        rechnungen = rpk.fuer(monat, _standorte(a))
+    except ValueError:                                 # gerade gesperrt: die Seite geht trotzdem auf
+        rechnungen = []
+    return {"rechnungen": rechnungen, "monat": monat, "auf": rk.aufstellung(monat, _standorte(a), a.heute), "saetze": rk.saetze(monat)}
 
 
 def zeichnen(a) -> None:
@@ -90,6 +96,9 @@ def zeichnen(a) -> None:
                 PROP).style("width:210px;flex:none")
             knopf("Excel", lambda: _excel(a, d["monat"], auf.standorte), "leise", "download",
                   "Übersicht und alle Positionen als Excel")
+            from . import rechnungspruefung_ui as rpu
+
+            rpu.hochladen_knopf(a, d["monat"], auf.standorte)                            # 4.30
             knopf("Kostensätze", lambda: saetze_panel(a, d["saetze"], d["monat"]), "leise", "tune",
                   "Sätze für Grundreinigung, Wasserhygiene, Sonderreinigung")
             offen = [st for st in auf.standorte if st not in auf.geschlossen]           # 4.27: je Standort
@@ -123,6 +132,10 @@ def zeichnen(a) -> None:
             ui.label(h).classes("m-warn-text").style("white-space:normal")
         if fehlen:
             _fehlende_saetze(a, fehlen, d["saetze"], d["monat"])
+        if getattr(a, "rk_rechnung", None):
+            rpu.pruefung(a, auf)
+        else:
+            rpu.liste(a, d["rechnungen"])
         _uebersicht(auf)
         _positionen(auf)
 
