@@ -110,6 +110,10 @@ def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datet
                for r in v["reklamationen"] if r["art"] != "mangel" and r.get("abzug")
                and r["status"] not in ("erfuellt", "storniert") and (r.get("leistungsdatum") or "")[:7] >= erster
                and (r["art"] != "ticket" or tk.get(r.get("ticket"), {}).get("status") == "erledigt")]
+    entfallen = [{"id": r["id"], "standort": r["standort"], "am": (r.get("erledigt_am") or "")[:10],     # 4.28.1
+                  "grund": "nachgeholt" if r["status"] == "erfuellt" else "storniert"}
+                 for r in v["reklamationen"] if r["art"] != "mangel" and r.get("abzug")
+                 and r["status"] in ("erfuellt", "storniert")]
     malus = []
     for mon in monate:
         for m in gr_malus.fuer_abrechnung(v, mon, list(gr.STANDORTE)):
@@ -121,7 +125,7 @@ def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datet
                           "status": "freigegeben", "rolle": "Vorgesetzte/r"})
     return {"schema": ra.RUECK_SCHEMA, "quelle": "Gebäudereinigung", "erzeugt": ra.jetzt_iso(jetzt),
             "monate": monate, "erledigt": erledigt, "turnus": turnus, "sonder": sonder, "abzuege": abzuege,
-            "malus": malus}
+            "abzuege_entfallen": entfallen, "malus": malus}
 
 
 def rueckmeldung_ablegen(jetzt: datetime | None = None) -> str:

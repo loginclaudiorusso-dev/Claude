@@ -379,7 +379,9 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - Jede kostenwirksame Änderung (Import, Turnus, Status, `svs`) ruft vor dem Schreiben `gr._stand_merken`; `ab` leer =
   laufender Monat, `gr.BERICHTIGEN` = nichts aufheben. Neue Schreibwege auf RAUMBUCH müssen das auch tun.
 - `netz_kern._abschluesse_sichern`: Tagessicherung kopiert `austausch_reinigung/abschluss` mit; `wiederherstellen` holt sie zurück.
-- `_nachtraege` nimmt Abzüge mit (`_abzug_zeile`). Nicht abgebildet: ein abgeschlossener Abzug, der später entfällt.
+- `_nachtraege` nimmt Abzüge mit (`_abzug_zeile`).
+- 4.28.1: Rückmeldung `abzuege_entfallen` [{id, standort, am, grund}] (ausdrücklich, nie aus dem Fehlen geschlossen);
+  `_gutschriften` bucht je abgerechnetem Abzug einmal `<id>|Gutschrift` mit negativem Betrag in den nächsten offenen Monat.
 
 ## Abschluss je Standort und Preisstände (ab 4.27)
 

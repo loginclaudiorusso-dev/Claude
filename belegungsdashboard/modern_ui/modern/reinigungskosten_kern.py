@@ -492,12 +492,31 @@ def _folgemonat(monat: str) -> str:
     return f"{j + m // 12}-{m % 12 + 1:02d}"
 
 
+GUTSCHRIFT = "|Gutschrift"
+
+
+def _gutschriften(zu: dict, monat: str, entfallen: dict, schon: set[str]) -> list[Zeile]:
+    """4.28.1: Abzüge, die mit dem Abschluss ``monat`` abgezogen wurden und danach entfallen sind (nachgeholt oder
+    storniert) – als negativer Abzug. Rein."""
+    erg = []
+    for z in zu[monat].get("zeilen", []):
+        x = entfallen.get(z["kennung"])
+        kennung = z["kennung"] + GUTSCHRIFT
+        if x is None or z["block"] != "abzuege" or z.get("status") not in ("gezaehlt", "nachtrag") or kennung in schon:
+            continue
+        erg.append(Zeile("abzuege", x.get("am") or z["datum"], z["standort"], z["ort"], kennung,
+                         f"Gutschrift: Abzug aus {monat[5:7]}/{monat[:4]} entfällt ({x.get('grund', '')}) – {z['kennung']}",
+                         1, "", str(r2(-D(z["betrag"]))), "nachtrag", "Gebäudereinigung"))
+    return erg
+
+
 def _nachtraege(a: Aufstellung, plaene: dict, r: dict, sz_fuer, heute: date, abschluesse: dict) -> None:
     """Was zu einem abgeschlossenen Monat erst danach zählbar wurde, kommt je Standort in den nächsten noch offenen
     Monat (4.27) – und wird mit ihm abgeschlossen, also genau einmal abgerechnet. Preise des Leistungsmonats."""
     if a.monat > heute.isoformat()[:7] or not abschluesse:
         return
     bestaetigt = {x["posten_id"]: x for x in r.get("erledigt", [])}
+    entfallen = {x["id"]: x for x in r.get("abzuege_entfallen") or [] if isinstance(x, dict) and x.get("id")}
     for st in a.standorte:
         zu = {mon: x[st] for mon, x in abschluesse.items() if st in x}
         schon = {z["kennung"] for snap in zu.values() for z in snap.get("zeilen", [])
@@ -520,6 +539,7 @@ def _nachtraege(a: Aufstellung, plaene: dict, r: dict, sz_fuer, heute: date, abs
                 if z.status == "gezaehlt" and z.kennung not in schon:
                     z.status, z.text = "nachtrag", f"Nachtrag {mon[5:7]}/{mon[:4]}: {z.text}"
                     a.zeilen.append(z)
+            a.zeilen += _gutschriften(zu, mon, entfallen, schon)
 
 
 def _ohne_satz(z: Zeile) -> bool:
@@ -695,9 +715,11 @@ def abschluss_aufheben(monat: str, st: str) -> str:
         alle = abschluesse()
         if st not in alle.get(monat, {}):
             raise ValueError("Dieser Monat ist für den Standort nicht abgeschlossen.")
+        abgezogen = {z["kennung"] for z in alle[monat][st].get("zeilen", []) if z.get("block") == "abzuege"}
         for mon in sorted(alle):                       # sonst würde ein Nachtrag doppelt abgerechnet
-            if mon > monat and any(z.get("status") == "nachtrag" and _monat_von(z.get("datum", "")) == monat
-                                   for z in alle[mon].get(st, {}).get("zeilen", [])):
+            if mon > monat and any(z.get("status") == "nachtrag" and (
+                    z["kennung"].removesuffix(GUTSCHRIFT) in abgezogen if z["kennung"].endswith(GUTSCHRIFT)
+                    else _monat_von(z.get("datum", "")) == monat) for z in alle[mon].get(st, {}).get("zeilen", [])):
                 raise ValueError(f"In {mon[5:7]}/{mon[:4]} sind Nachträge aus {mt} abgerechnet – bitte zuerst "
                                  f"{mon[5:7]}/{mon[:4]} aufheben.")
         bak = f"_aufgehoben_{datetime.now():%Y%m%d%H%M%S}.bak"

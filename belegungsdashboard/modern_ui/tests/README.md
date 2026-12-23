@@ -111,6 +111,7 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_mieter_grundreinigung_v4263.py` – 4.26.3 – Mieter-Apartment: Grundreinigung nach Auszug und von Hand, nicht beim Vorbereiten
 - `test_abschluss_preisstand_v427.py` – 4.27 – Abschluss je Standort (auch alte gemeinsame Dateien), Nachträge genau einmal, Preisstände „gültig ab“, Vorgabe und kaputte Datei
 - `test_raumbuch_stand_v428.py` – 4.28 – Turnus-Kosten je Monat aus dem damals gültigen Raumbuch, Änderungen von Hand ab laufendem Monat, späte Abzüge genau einmal
+- `test_gutschrift_v4281.py` – 4.28.1 – entfallener Abzug nach dem Abschluss: Gutschrift genau einmal, nur wenn abgerechnet
 - `test_unterhalt_v425.py` – 4.25 – Wochen mit mind. 1 bewohntem Tag, Grundreinigung ersetzt, Monat des Montags, Aufstellung mit Satz/Prognose/entfallen/ohne Satz, Zimmer-Raumgruppen erkannt und einstellbar, Liegenschaft ohne Zimmer in der Rückmeldung, Sätze; 4.25.1: Mieter zählen nicht
 - `test_reinigungskosten_v424.py` – 4.24 – abgehakt in der Reinigungsliste zählt, „entfallen“ geht vor, Wasserhygiene laut Plan mit Gästezimmer-Preis (und abgeschaltet), interne Kosten ohne Gebäudereinigung, Start der Reinigungsliste („seit“), von Hand/Vorbereiten in den Zeilen, neue Sätze, Standort-Auswahl
 - `test_assistent_v423.py` – 4.23 – Titel, Grenzen (Nachrichten, Gespräche – Angeheftete bleiben), Gruppen Angepinnt/Heute/Gestern/Woche/Älter, Suche, Speichern nur auf dem PC und je Konto, Anheften/Umbenennen/Löschen, Schnellzugriff mit Standort, Hauptzahl, Markdown maskiert

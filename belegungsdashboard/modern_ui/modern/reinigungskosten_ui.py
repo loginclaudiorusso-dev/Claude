@@ -158,7 +158,9 @@ def _uebersicht(auf) -> None:
         minus = b in rk.MINUS
         with ui.element("div").classes("m-raster m-zeile").style(f"grid-template-columns:{sp}"):
             ui.label(("− " if minus else "+ ") + titel).classes("m-name")
-            ui.label(("− " if minus and rk.D(auf.summen.get(b)) else "") + _eur(auf.summen.get(b))).classes("m-mono")
+            wert = rk.D(auf.summen.get(b))             # 4.28.1: überwiegt die Gutschrift, steht ein Plus davor
+            ui.label((("− " if wert > 0 else "+ ") if minus and wert else "") + _eur(str(abs(wert)) if minus else str(
+                auf.summen.get(b)))).classes("m-mono")
             ui.label(_eur(auf.offen.get(b)) if rk.D(auf.offen.get(b)) else "").classes("m-mono m-zweite")
             ui.label(_eur(auf.prognose.get(b)) if rk.D(auf.prognose.get(b)) else "").classes("m-mono m-zweite")
             ui.label(str(auf.fehlt.get(b) or "")).classes("m-mono" + (" m-warn-text" if auf.fehlt.get(b) else ""))
