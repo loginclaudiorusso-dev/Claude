@@ -37,127 +37,247 @@ def _standorte(a) -> list[str]:
     return list(standort_kern.STANDORTE) if w == "alle" else [w]
 
 
+SPANNEN = {"monat": "Monat", "quartal": "Quartal", "jahr": "Jahr"}
+SEITE = 100                                            # so viele Posten auf einmal
+
+
+def zeitraum(spanne: str, monat: str) -> tuple[str, str]:
+    """(erster, letzter Monat) der Spanne, in der ``monat`` liegt. Rein."""
+    j, m = int(monat[:4]), int(monat[5:7])
+    if spanne == "jahr":
+        return f"{j}-01", f"{j}-12"
+    if spanne == "quartal":
+        q = (m - 1) // 3 * 3 + 1
+        return f"{j}-{q:02d}", f"{j}-{q + 2:02d}"
+    return monat, monat
+
+
+def weiter(spanne: str, monat: str, x: int) -> str:
+    n = int(monat[:4]) * 12 + int(monat[5:7]) - 1 + x * {"monat": 1, "quartal": 3, "jahr": 12}[spanne]
+    return f"{n // 12}-{n % 12 + 1:02d}"
+
+
+def spanne_text(spanne: str, monat: str) -> str:
+    j, m = monat[:4], int(monat[5:7])
+    return j if spanne == "jahr" else f"{(m - 1) // 3 + 1}. Quartal {j}" if spanne == "quartal" else f"{MONATE[m - 1]} {j}"
+
+
 def daten(a):
     """Im Hintergrund: eigene Planleistungen auffrischen, wenn sie älter als eine Stunde sind; dann rechnen."""
     from . import gr_zugriff as gz
     from . import internat_reinigung as ir
+    from . import rechnungspruefung_kern as rpk
     from . import reinigung_austausch as ra
+    from . import reinigungskosten_bericht as rb
     from . import reinigungskosten_kern as rk
     from . import standort_kern
 
     if not gz.hat("vorgesetzt"):
         return None
     monat = getattr(a, "rk_monat", None) or f"{a.heute:%Y-%m}"
+    spanne = getattr(a, "rk_spanne", "monat")
     akt = standort_kern.aktiv().kurz
     g = ra.lesen(ra.PLAN.format(st=akt), ra.pruefen_plan)
-    if g.quelle != "aktuell" or (g.alter_stunden() or 99) > 1:
+    if g.quelle != "aktuell" or (g.alter_stunden() or 99) > 1 or not ra.gemeinsam(f"auftraege_{akt}.json").exists():
         try:
             ir.ablegen()
         except Exception:                              # noqa: BLE001 – dann bleibt der letzte Stand
             pass
-    from . import rechnungspruefung_kern as rpk
-
+    sts = _standorte(a)
     try:
-        rechnungen = rpk.fuer(monat, _standorte(a))
+        rechnungen = rpk.fuer(monat, sts) if spanne == "monat" else []
     except ValueError:                                 # gerade gesperrt: die Seite geht trotzdem auf
         rechnungen = []
-    return {"rechnungen": rechnungen, "monat": monat, "auf": rk.aufstellung(monat, _standorte(a), a.heute), "saetze": rk.saetze(monat)}
+    von, bis = zeitraum(spanne, monat)
+    return {"rechnungen": rechnungen, "monat": monat, "spanne": spanne, "saetze": rk.saetze(monat),
+            "auf": rk.aufstellung(monat, sts, a.heute) if spanne == "monat" else None,
+            "bericht": rb.laden(von, bis, sts, a.heute)}
 
 
 def zeichnen(a) -> None:
-    from . import gr_zugriff as gz
+    from . import gestaltung as g
+    from . import rechnungspruefung_ui as rpu
     from . import reinigungskosten_kern as rk
 
     d = a.daten
-    with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
+    with a.inhalt, g.seite():
         if d is None:
-            leer("Die Reinigungskosten sind nur mit dem Recht „Gebäudereinigung: Kosten, Abrechnung, Malus“ "
-                 "(Vorgesetzte/r) sichtbar.")
+            leer("Die Reinigungskosten sehen nur Vorgesetzte und Administratoren.")
             return
-        auf = d["auf"]
-        j, mo = int(d["monat"][:4]), int(d["monat"][5:7])
-        with ui.element("div").classes("m-paktionen").style("align-items:center;flex-wrap:wrap"):
-            def wechseln(x: int):
-                jj, mm = j + (mo + x - 1) // 12, (mo + x - 1) % 12 + 1
-                a.rk_monat = f"{jj}-{mm:02d}"
-                return a.laden(voll=False)
-            knopf("", lambda: wechseln(-1), "leise", "chevron_left", "Vormonat")
-            ui.label(f"{MONATE[mo - 1]} {j}").classes("m-titel")
-            knopf("", lambda: wechseln(1), "leise", "chevron_right", "Folgemonat")
-            from . import standort_kern
-
-            wahl = {k: s.name for k, s in standort_kern.STANDORTE.items()} | {"alle": "Alle Standorte"}
-            aktuell = getattr(a, "rk_standort", "") or standort_kern.aktiv().kurz
-
-            def umschalten(e):
-                a.rk_standort = e.value or ""
-                return a.laden(voll=False)
-            ui.select(wahl, value=aktuell, label="Standort", on_change=umschalten).classes("m-feld").props(
-                PROP).style("width:210px;flex:none")
-            knopf("Excel", lambda: _excel(a, d["monat"], auf.standorte), "leise", "download",
-                  "Übersicht und alle Positionen als Excel")
-            from . import rechnungspruefung_ui as rpu
-
-            rpu.hochladen_knopf(a, d["monat"], auf.standorte)                            # 4.30
-            knopf("Kostensätze", lambda: saetze_panel(a, d["saetze"], d["monat"]), "leise", "tune",
-                  "Sätze für Grundreinigung, Wasserhygiene, Sonderreinigung")
-            offen = [st for st in auf.standorte if st not in auf.geschlossen]           # 4.27: je Standort
-            if len(auf.geschlossen) == 1 and len(auf.standorte) == 1:
-                ui.label(f"Abgeschlossen am {_d(auf.abgeschlossen.get('am', ''))} von "
-                         f"{auf.abgeschlossen.get('von', '')}").classes("m-kstufe ok")
-                if gz.hat("admin"):
-                    knopf("Abschluss aufheben", lambda: a.aendern_leicht(rk.abschluss_aufheben, d["monat"],
-                                                                          auf.standorte[0]), "leise",
-                          "lock_open", "Nur bei Fehlern – danach wird der Monat für diesen Standort neu gerechnet")
-            elif d["monat"] < f"{a.heute:%Y-%m}":
-                if auf.geschlossen:
-                    ui.label("Abgeschlossen: " + ", ".join(auf.geschlossen) + (f" · offen: {', '.join(offen)}"
-                                                                               if offen else "")).classes(
-                        "m-kstufe " + ("warn" if offen else "ok"))
-                if offen:
-                    knopf("Monat abschließen" + (f" ({', '.join(offen)})" if len(auf.standorte) > 1 else ""),
-                          lambda: a.aendern_leicht(rk.abschliessen, d["monat"], offen), "primaer", "lock",
-                          "Aufstellung je Standort einfrieren – später Bestätigtes kommt als Nachtrag in den nächsten "
-                          "offenen Monat")
-        ui.label("Gebäudereinigung: " + auf.stand_reinigung).classes(
-            "m-zweite" + (" m-warn-text" if not auf.reinigung_da or "älter" in auf.stand_reinigung
-                          or "Kopie" in auf.stand_reinigung else ""))
-        for st, s in auf.stand_internat.items():
-            ui.label(f"Internat {st}: {s}").classes("m-zweite" + (" m-warn-text" if "noch keine" in s or "älter" in s
-                                                                    else ""))
-        fehlen = rk.fehlende_saetze(auf)
-        for h in auf.hinweise:
-            if fehlen and h.startswith("Für einige Leistungen fehlt ein Kostensatz"):
-                continue                               # 4.26.1: steht genauer im Kasten darunter
-            ui.label(h).classes("m-warn-text").style("white-space:normal")
+        auf, b = d["auf"], d["bericht"]
+        _kopf(a, d)
+        _karten(b)
+        zu_beachten = [h for h in b.hinweise if not h.startswith(rk.HINWEIS_SATZ)]
+        fehlen = rk.fehlende_saetze(auf) if auf is not None else []
         if fehlen:
             _fehlende_saetze(a, fehlen, d["saetze"], d["monat"])
-        if getattr(a, "rk_rechnung", None):
-            rpu.pruefung(a, auf)
-        else:
-            rpu.liste(a, d["rechnungen"])
-        _uebersicht(auf)
-        _positionen(auf)
+        for h in zu_beachten:
+            g.hinweis(h)
+        if auf is not None:
+            if getattr(a, "rk_rechnung", None):
+                rpu.pruefung(a, auf)
+            else:
+                rpu.liste(a, d["rechnungen"])
+        _einzelposten(a, b)
+        if auf is not None:
+            with ui.expansion("Aufstellung nach Bereichen: abgerechnet, offen, Prognose", icon="table_rows").classes("m-exp"):
+                _uebersicht(auf)
+                staende = ["Gebäudereinigung: " + auf.stand_reinigung] + [f"Internat {st}: {s}" for st, s in
+                                                                         auf.stand_internat.items()]
+                ui.label(" · ".join(staende)).classes("n-beiwerk").style("margin-top:8px")
+
+
+def _kopf(a, d: dict) -> None:
+    from . import gestaltung as g
+    from . import gr_zugriff as gz
+    from . import rechnungspruefung_ui as rpu
+    from . import reinigungskosten_kern as rk
+    from . import standort_kern
+
+    auf, monat, spanne = d["auf"], d["monat"], d["spanne"]
+
+    def setzen(**werte):
+        for k, w in werte.items():
+            setattr(a, k, w)
+        a.rk_mehr = 1
+        return a.laden(voll=False)
+    with g.werkzeuge():
+        ui.select(SPANNEN, value=spanne, label="Zeitraum", on_change=lambda e: setzen(rk_spanne=e.value)).props(
+            PROP).style("width:120px")
+        with ui.element("div").classes("n-zeitraum"):
+            knopf("", lambda: setzen(rk_monat=weiter(spanne, monat, -1)), "leise", "chevron_left", "Zurück")
+            ui.label(spanne_text(spanne, monat)).classes("n-zr")
+            knopf("", lambda: setzen(rk_monat=weiter(spanne, monat, 1)), "leise", "chevron_right", "Weiter")
+        ui.select({k: s.name for k, s in standort_kern.STANDORTE.items()} | {"alle": "Alle Standorte"},
+                  value=getattr(a, "rk_standort", "") or standort_kern.aktiv().kurz, label="Standort",
+                  on_change=lambda e: setzen(rk_standort=e.value or "")).props(PROP).style("width:180px")
+        punkte = []
+        if auf is not None:
+            offen = [st for st in auf.standorte if st not in auf.geschlossen]
+            if auf.geschlossen:
+                ui.label("Abgeschlossen: " + ", ".join(auf.geschlossen) + (f" · offen: {', '.join(offen)}" if offen else "")
+                         ).classes("n-marke " + ("warn" if offen else "ok"))
+            hoch = rpu.hochladen(a, monat, auf.standorte)
+            punkte.append(("Rechnung prüfen …", "fact_check", hoch, "Rechnung der Reinigungsfirma (PDF, E-Rechnung, Excel) "
+                                                                    "mit dieser Aufstellung vergleichen"))
+            if offen and monat < f"{a.heute:%Y-%m}":
+                punkte.append((f"Monat abschließen ({', '.join(offen)})", "lock",
+                               lambda: a.aendern_leicht(rk.abschliessen, monat, offen),
+                               "Beträge einfrieren – später Bestätigtes kommt als Nachtrag in den nächsten offenen Monat"))
+            if gz.hat("admin") and len(auf.standorte) == 1 and auf.geschlossen:
+                punkte.append(("Abschluss aufheben", "lock_open",
+                               lambda: a.aendern_leicht(rk.abschluss_aufheben, monat, auf.standorte[0]),
+                               "Nur bei Fehlern – der Monat wird für diesen Standort neu gerechnet"))
+        punkte.append(("Kostensätze …", "tune", lambda: saetze_panel(a, d["saetze"], monat), "Preise und Regeln"))
+        g.luecke()
+        g.menueknopf("Mehr", punkte, "leise", "more_horiz", "Rechnung prüfen, Monat abschließen, Kostensätze")
+        g.menueknopf("Exportieren", [("Excel (.xlsx)", "table_view", lambda: _export(a, "xlsx")),
+                                     ("PDF", "picture_as_pdf", lambda: _export(a, "pdf")),
+                                     ("CSV", "description", lambda: _export(a, "csv"))], "primaer", "download",
+                     "Zusammenfassung und alle Einzelposten der aktuellen Auswahl speichern")
+
+
+def _karten(b) -> None:
+    from . import gestaltung as g
+
+    def st(art: str) -> str:
+        n = b.storniert(art)
+        return f"{_eur(b.summe(art))} abgerechnet" + (f" · {n} storniert" if n else "")
+    with ui.element("div").classes("n-karten"):
+        g.karte("Grundreinigungen beauftragt", str(b.anzahl("grundreinigung")), st("grundreinigung"),
+                tipp="Fällige Grundreinigungen (Auszug, Vorbereiten, von Hand) – jede genau einmal, ohne Stornos")
+        g.karte("Wasserhygiene beauftragt", str(b.anzahl("wasserhygiene")), st("wasserhygiene"),
+                tipp="Spülungen leer stehender Zimmer")
+        g.karte("Sonderreinigungen beauftragt", str(b.anzahl("sonder")), st("sonder"),
+                tipp="Tickets an die Reinigungsfirma: erledigt im Zeitraum oder angelegt und noch offen")
+        malus, abz = b.summe("malus"), b.summe("abzuege")
+        n = sum(1 for p in b.posten if p.art == "malus")
+        g.karte("Gesamtbetrag netto", _eur(b.summe()), teile=[
+            ("Laufende Unterhaltsreinigung", _eur(b.summe("turnus", "unterhalt"))),
+            (f"Malus freigegeben ({n})", _eur(malus)), ("Abzüge / Gutschriften", _eur(abz))])
+
+
+def _einzelposten(a, b) -> None:
+    from html import escape
+
+    from . import gestaltung as g
+    from . import reinigungskosten_bericht as rb
+    from .rechnungspruefung_kern import _eur as rp_eur          # Sätze mit bis zu 4 Nachkommastellen
+
+    a.rk_filter = getattr(a, "rk_filter", None) or {"art": "", "status": "", "suche": ""}
+    f = a.rk_filter
+    arten = {x: sum(1 for p in b.posten if p.art == x) for x in rb.ARTEN}
+    if f["art"] and not arten.get(f["art"]):
+        f["art"] = ""
+    with g.abschnitt("Einzelposten"):
+        with ui.element("div").classes("n-filter"):
+            chips = ui.element("div")
+            status = ui.select({"": "Alle Status"} | {s: rb.STATUS[s] for s in rb.STATUS if any(p.status == s for p in b.posten)},
+                               value=f["status"] if any(p.status == f["status"] for p in b.posten) else "").props(PROP).style(
+                "width:210px")
+            ui.input(placeholder="Zimmer, Nummer, Auslöser …", value=f["suche"], on_change=lambda e: neu(suche=e.value or "")
+                     ).props("dense outlined dark debounce=350 clearable").style("width:230px")
+        ort = ui.element("div").classes("n-abschnitt")
+
+        def neu(**w):
+            f.update(w)
+            a.rk_mehr = 1
+            zeigen()
+
+        def zeigen():
+            c = rb.filtern(b, **f)
+            chips.clear()
+            with chips:
+                g.chips([("", "Alle", len(b.posten))] + [(x, t, arten[x]) for x, t in rb.ARTEN.items() if arten[x]], f["art"],
+                        lambda k: neu(art=k))
+            ort.clear()
+            with ort:
+                if not c.posten:
+                    ui.label("Keine Posten für diese Auswahl.").classes("n-leer")
+                    return
+                n = SEITE * getattr(a, "rk_mehr", 1)
+                zeilen = [[escape(p.nr) or "–", escape(rb.ARTEN[p.art]), escape(f"{p.standort} {p.ort}".strip()), rb._datum(p.datum),
+                           escape(p.ausloeser), g.marke(rb.STATUS.get(p.status, p.status), FARBE.get(p.status, "")), str(p.menge),
+                           rp_eur(p.einzel) if p.einzel else "–", _eur(p.betrag) if p.status in rb.ZAEHLT else "–"]
+                          for p in c.posten[:n]]
+                g.tafel([("Nr.", "g"), ("Leistungsart", ""), ("Zimmer / Raum", ""), ("Datum", ""), ("Auslöser", "g"),
+                         ("Status", ""), ("Menge", "r"), ("Einzelpreis", "r"), ("Betrag", "r")], zeilen,
+                        [f"{len(c.posten)} Posten", "", "", "", "", "", "", "", _eur(c.summe())])
+                if len(c.posten) > n:
+                    def mehr():
+                        a.rk_mehr = getattr(a, "rk_mehr", 1) + 1
+                        zeigen()
+                    knopf(f"Weitere anzeigen ({n} von {len(c.posten)})", mehr, "leise", "expand_more")
+        status.on_value_change(lambda e: neu(status=e.value or ""))
+        zeigen()
+
+
+async def _export(a, art: str) -> None:
+    from . import reinigungskosten_bericht as rb
+    from . import seiten
+
+    f = getattr(a, "rk_filter", None) or {}
+    text = " · ".join(x for x in (rb.ARTEN.get(f.get("art", ""), ""), rb.STATUS.get(f.get("status", ""), ""),
+                                  f"„{f['suche']}“" if f.get("suche") else "") if x)
+    b = rb.filtern(a.daten["bericht"], **f) if f else a.daten["bericht"]
+    try:
+        meldung, pfad = await run.io_bound(rb.export, b, art, text)
+    except (PermissionError, ValueError, OSError) as exc:
+        a.toast(f"Nicht gespeichert: {exc}", fehler=True, rueck=False)
+        return
+    a.toast(meldung if seiten._datei_oeffnen(str(pfad)) else f"{meldung} – {pfad}", rueck=False)
 
 
 def _fehlende_saetze(a, fehlen: list[tuple[str, int]], s: dict, monat: str) -> None:
-    """4.26.1: Welche Kostensätze fehlen – mit Weg zum Eintragen bzw. zur Kalkulationsmappe."""
+    """4.26.1: Welche Kostensätze fehlen – mit Weg zum Eintragen bzw. zur Kalkulationsmappe. 5.0: eine Zeile."""
+    from . import gestaltung as g
     from . import gr_zugriff as gz
 
-    with ui.element("div").classes("m-hinweisbox m-rk-fehlt").style("margin:10px 0 0"):
-        ui.label("Diese Kostensätze fehlen noch – die Positionen zählen deshalb nicht im Gesamtbetrag:").style(
-            "font-weight:600;white-space:normal")
-        with ui.element("ul").style("margin:6px 0 8px 18px;padding:0"):
-            for text, n in fehlen:
-                with ui.element("li"):
-                    ui.label(f"{text} ({n} {'Position' if n == 1 else 'Positionen'})")
-        with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap;align-items:center"):
-            if gz.hat("admin"):
-                knopf("Kostensätze eintragen oder aus Kalkulationsmappe übernehmen …", lambda: saetze_panel(a, s, monat),
-                      "primaer", "upload_file", "Öffnet die Kostensätze – oben der Import aus der Kalkulationsmappe")
-            else:
-                knopf("Kostensätze ansehen", lambda: saetze_panel(a, s, monat), "leise", "tune")
-                ui.label("Eintragen kann nur, wer in der Gebäudereinigung Admin ist.").classes("m-zweite")
+    text = "Kostensatz fehlt, deshalb nicht im Gesamtbetrag: " + ", ".join(f"{t} ({n})" for t, n in fehlen)
+    if gz.hat("admin"):
+        g.hinweis(text, "Kostensätze eintragen …", lambda: saetze_panel(a, s, monat))
+    else:
+        g.hinweis(text + ". Eintragen kann ein Administrator.")
 
 
 def _uebersicht(auf) -> None:
@@ -214,18 +334,6 @@ def _positionen(auf) -> None:
                     ui.label(_eur(z.betrag) if z.betrag else "Satz fehlt").classes(
                         "m-mono" + ("" if z.betrag else " m-warn-text"))
                     ui.label(rk.STATUS.get(z.status, z.status)).classes(f"m-kstufe {FARBE.get(z.status, '')}")
-
-
-async def _excel(a, monat: str, standorte: list[str]) -> None:
-    from . import reinigungskosten_kern as rk
-    from . import seiten
-
-    try:
-        text, pfad = await run.io_bound(rk.excel_speichern, monat, standorte)
-    except (PermissionError, ValueError, OSError) as exc:
-        a.toast(f"Nicht gespeichert: {exc}", fehler=True)
-        return
-    a.toast(text if seiten._datei_oeffnen(str(pfad)) else f"{text} – {pfad}", rueck=False)
 
 
 # ---- Kostensätze -----------------------------------------------------------------------------------------------------

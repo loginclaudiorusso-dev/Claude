@@ -21,7 +21,8 @@ def _komma(x) -> str:
     return str(x or "").replace(".", ",")
 
 
-def hochladen_knopf(a, monat: str, standorte: list[str]) -> None:
+def hochladen(a, monat: str, standorte: list[str]):
+    """Unsichtbares Hochladen-Feld; Rückgabe: Funktion, die den Dateidialog öffnet (Menüpunkt „Rechnung prüfen …“)."""
     ordner = Path(tempfile.gettempdir()) / "belegung_uploads" / uuid.uuid4().hex[:8]
 
     async def fertig(e):
@@ -36,11 +37,10 @@ def hochladen_knopf(a, monat: str, standorte: list[str]) -> None:
             a.toast(str(exc), fehler=True, rueck=False)
             return
         a.rk_rechnung = r
-        a.rk_monat = r["monat"]
+        a.rk_monat, a.rk_spanne = r["monat"], "monat"
         await a.laden(voll=False)
     up = ui.upload(auto_upload=True, on_upload=fertig).props('accept=".pdf,.xml,.xlsx,.xlsm"').classes("hidden")
-    knopf("Rechnung prüfen …", lambda: up.run_method("pickFiles"), "leise", "fact_check",
-          "Rechnung der Reinigungsfirma (PDF, E-Rechnung oder Excel) mit dieser Aufstellung vergleichen")
+    return lambda: up.run_method("pickFiles")
 
 
 def _tabelle(vs) -> None:

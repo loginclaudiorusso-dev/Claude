@@ -103,6 +103,11 @@ def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datet
                "beschreibung": t.get("beschreibung", "")[:200], "erledigt": t.get("erledigt", ""),
                "abnahme": t.get("abnahme", ""), "abnahme_am": t.get("abnahme_am", ""), "preis": t.get("preis") or ""}
               for t in v["tickets"] if t["status"] == "erledigt" and (t.get("erledigt") or "")[:7] >= erster]
+    # 5.0: noch nicht erledigte Sonderaufträge – für die exakte Anzahl der beauftragten Reinigungen
+    sonder_offen = [{"id": t["id"], "standort": t["standort"], "raum_text": _raum_text(rb_je, t.get("raum", "")),
+                     "kategorie": t.get("kategorie", ""), "beschreibung": t.get("beschreibung", "")[:200],
+                     "angelegt": t.get("erstellt", ""), "storniert": t["status"] == "storniert"}
+                    for t in v["tickets"] if t["status"] != "erledigt" and (t.get("erstellt") or "")[:7] >= erster]
     tk = {t["id"]: t for t in v["tickets"]}
     abzuege = [{"id": r["id"], "standort": r["standort"], "raum": r.get("raum", ""),
                 "raum_text": _raum_text(rb_je, r.get("raum", "")), "leistungsdatum": r.get("leistungsdatum", ""),
@@ -124,7 +129,8 @@ def rueckmeldung_bauen(v: dict, rb: dict, einst: dict, heute: date, jetzt: datet
                           "ticket": m.get("ticket", ""), "text": m.get("beschreibung", "")[:200],
                           "status": "freigegeben", "rolle": "Vorgesetzte/r"})
     return {"schema": ra.RUECK_SCHEMA, "quelle": "Gebäudereinigung", "erzeugt": ra.jetzt_iso(jetzt),
-            "monate": monate, "erledigt": erledigt, "turnus": turnus, "sonder": sonder, "abzuege": abzuege,
+            "monate": monate, "erledigt": erledigt, "turnus": turnus, "sonder": sonder, "sonder_offen": sonder_offen,
+            "abzuege": abzuege,
             "abzuege_entfallen": entfallen, "malus": malus}
 
 

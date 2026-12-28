@@ -333,6 +333,7 @@ class Zeile:
     betrag: str = ""               # "" = nicht berechenbar
     status: str = "gezaehlt"
     quelle: str = ""
+    ausloeser: str = ""            # 5.0: Auszug, Leerstand seit …, Ticket … (für den Einzelnachweis)
     kategorie: str = ""            # 4.26.1: Zimmerart (Grundreinigung/Wasserhygiene) bzw. Sonder-Kategorie
 
 
@@ -373,6 +374,8 @@ def _monat_von(s: str) -> str:
 
 def _plan_zeilen(plan: dict, bestaetigt: dict, monat: str, st: str, sz: dict, heute: date,
                  nur_bestaetigt: bool) -> list[Zeile]:
+    from .reinigung_auftraege import ausloeser
+
     erg = []
     for p in plan.get("posten", []):
         if _monat_von(p["datum"]) != monat:
@@ -410,7 +413,7 @@ def _plan_zeilen(plan: dict, bestaetigt: dict, monat: str, st: str, sz: dict, he
             status = "offen"
         erg.append(Zeile(p["art"], p["datum"], st, p.get("zimmer_kurz") or p.get("zimmer", ""), p["id"],
                          text + (f" · bestätigt {b['am'][8:10]}.{b['am'][5:7]}." if b.get("am") else ""), menge, satz,
-                         betrag, status, "Internat", p.get("kategorie", "")))
+                         betrag, status, "Internat", ausloeser(p), p.get("kategorie", "")))
     return erg
 
 
@@ -425,7 +428,7 @@ def _sonder_zeile(t: dict, sz: dict, nach_abnahme: bool) -> Zeile:
     return Zeile("sonder", t.get("erledigt", "")[:10], t["standort"], t.get("raum_text") or t.get("raum", ""), t["id"],
                  (SONDER_KATEGORIEN.get(t.get("kategorie", ""), "") + " · " if t.get("kategorie") else "")
                  + (t.get("beschreibung") or "")[:90], 1, preis, str(r2(D(preis))) if preis else "", status,
-                 "Gebäudereinigung" + (f" ({quelle})" if quelle else ""), t.get("kategorie", ""))
+                 "Gebäudereinigung" + (f" ({quelle})" if quelle else ""), kategorie=t.get("kategorie", ""))
 
 
 def _abzug_zeile(x: dict) -> Zeile:

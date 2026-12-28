@@ -450,6 +450,14 @@ def plan_ablegen(monate: dict[str, dict], standort: str, heute: date, jetzt: dat
     ra.schreiben(name, {"schema": ra.PLAN_SCHEMA, "quelle": "Internat", "standort": standort,
                         "erzeugt": ra.jetzt_iso(jetzt), "monate": sorted(set(monate) | behalten),
                         "posten": sorted(posten, key=lambda p: (p["datum"], p["id"]))})
+    try:                                               # 5.0: fällige Reinigungen ins Auftragsbuch (feste Nummern)
+        from . import reinigung_auftraege
+
+        reinigung_auftraege.eintragen(posten, monate, standort, heute, jetzt)
+    except Exception:                                  # noqa: BLE001 – die Planleistungen sind geschrieben
+        import logging
+
+        logging.getLogger(__name__).exception("Auftragsbuch nicht fortgeschrieben")
     return len(posten)
 
 

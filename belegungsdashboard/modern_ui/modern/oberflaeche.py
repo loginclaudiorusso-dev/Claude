@@ -633,6 +633,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         from . import assistent_ui                     # 4.23
 
         ui.add_css(assistent_ui.CSS)
+        from . import gestaltung                       # 5.0: gemeinsame Bausteine (n-…)
+        ui.add_css(gestaltung.CSS)
         chat_ui.einrichten(self)
         ui.keyboard(self._taste, ignore=["input", "select", "textarea"])   # Esc auch, wenn ein Knopf den Fokus hat
         ui.timer(PRUEF_S, self.pruefen)
