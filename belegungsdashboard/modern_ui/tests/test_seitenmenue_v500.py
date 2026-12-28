@@ -70,3 +70,15 @@ def test_nur_gebaeudereinigung():
     """Konto ohne den Bereich Internat: kein leeres Dashboard, keine Personenlisten – nur, was es öffnen darf."""
     k = _konto("mitarbeiter", ["gr_nutzer", "strategisch"])
     assert {t.key for p in sm.menue(k) for t in p.tabs} == {"zimmer", "tickets"} and sm.ort("heute", None, k)[1] is None
+
+
+def test_beide_menues_erreichen_dasselbe():
+    """5.1: Die Menüleiste oben ist eine dauerhafte Auswahl – sie erreicht jede Ansicht des Menüs links und führt zurück."""
+    from modern import menueband_ui as mbu
+
+    oben = {(z[1], z[2]) for z in mb.alle_ziele(mbu._ansichten())} | {(p[3], p[4]) for p in mb.PROGRAMME}
+    im_kopf = {("steuerung", k) for k in ("cockpit", "vorhaben", "zeitplan", "finanzen", "grundlagen")}      # Umschalter der Seite
+    fehlt = {z for z in sm.alle_ziele() if z[0] != "aktion"} - oben - im_kopf
+    assert not {z for z in fehlt if not (z[1] is None and z[0] in {s for s, _a in oben})}, fehlt
+    zurueck = mb.A("neue_ansicht")
+    assert zurueck in [p.ziel for p in mb.DATEI] and all(zurueck in [p.ziel for p in ps] for k, ps in mb.MODUL_DATEI.items())

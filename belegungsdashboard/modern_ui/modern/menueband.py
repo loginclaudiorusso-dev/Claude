@@ -48,7 +48,8 @@ PROGRAMME = [("", "INNternat", "p:uebersicht", "heute", None, "Internat: Anreise
              ("hilfsmittel", "Hilfsmittel", "p:reiter_hilfsmittel", "hilfsmittel", "uebersicht",
               "Geräte, Ausgabe und Rückgabe, Aufbereitung, Prüfungen, Reservierungen"),
              ("gebaeudereinigung", "Gebäudereinigung", "p:reiter_gebaeudereinigung", "gebaeudereinigung", "start",
-              "Raumbuch, Tickets, Reklamationen, Malus, Abrechnung – alle Standorte")]
+              "Raumbuch, Tickets, Reklamationen, Malus, Abrechnung – alle Standorte"),
+             ("kennzahlen", "Kennzahlen", "p:kennzahlen", "leitung", None, "Ansicht der Unternehmensleitung")]   # 5.1
 MODUL_SEITEN = {"hilfsmittel": "hilfsmittel", "gebaeudereinigung": "gebaeudereinigung"}   # 1.95       # 1.93: Reinigung des Internats wieder Registerkarte im INNternat
 
 
@@ -445,7 +446,9 @@ def _reiter(ansichten: dict[str, dict[str, str]], leitung: bool = True, standort
             Gruppe("Daten", [p("Daten einlesen", "daten_einlesen", S("daten"),
                                "Anreiselisten, Gebäudeplan und weitere Dateien einlesen"),
                              p("Zimmer-Stammdaten", "stammdaten", S("einstellungen", "stammdaten"),
-                               "Zimmer anlegen und pflegen")]),
+                               "Zimmer anlegen und pflegen"),
+                             p("Preise & Tarife", "a_anteile", S("einstellungen", "preise"),               # 5.1
+                               "Preisliste der Unterbringung mit „gültig ab“, Erlöse prüfen")]),
             Gruppe("Zugang", [p("Benutzer & Rechte", "benutzer", S("einstellungen", "benutzer"),
                                 "Konten, Rollen und Standorte (nur Admin)")]),
             Gruppe("Programm", [p("Einstellungen", "einstellungen", S("einstellungen", "allgemein"),
@@ -538,7 +541,9 @@ def _diagramm_gruppen() -> list:
 
 # 1.98: „Datei“ in den eigenen Programmen (wie Optionen in Office) – zusätzlich zu „Konto“
 MODUL_DATEI = {"gebaeudereinigung": [Punkt("Einstellungen", "p:verwaltung", S("gebaeudereinigung", "einstellungen"), False,
-                                           "Stundensatz, Malus, Fristen, Reinigungsfirma, Gebäude-Zuordnung")]}
+                                           "Stundensatz, Malus, Fristen, Reinigungsfirma, Gebäude-Zuordnung"),
+                                     Punkt("Menü links anzeigen", "p:uebersicht", A("neue_ansicht"), False,
+                                           "Statt der Menüleiste oben (wie Word)")]}
 DATEI = [   # „Datei“ wie die Backstage-Ansicht in Office – 1.39: nur Ausgabe und Persönliches
     Punkt("Drucken … (Strg+P)", "p:drucken", A("drucken"), False),
     Punkt("Exportieren …", "p:exportieren", A("exportieren"), False),
@@ -550,7 +555,7 @@ DATEI = [   # „Datei“ wie die Backstage-Ansicht in Office – 1.39: nur Ausg
           "Welche Mails INNternat wann an wen verschickt oder vorbereitet hat"),
     Punkt("Ladezeiten", "p:ladezeiten", A("ladezeiten"), False,
           "Welche Fenster auf diesem PC langsam laden – zum Ansehen und Weitergeben"),
-    Punkt("Neue Ansicht (Seitenleiste)", "p:uebersicht", A("neue_ansicht"), False, "Zur neuen Navigation wechseln"),   # 5.0
+    Punkt("Menü links anzeigen", "p:uebersicht", A("neue_ansicht"), False, "Statt der Menüleiste oben (wie Word)"),   # 5.0
     Punkt("Konto", "p:konto", A("konto"), False, "Angemeldet als …, Passwort ändern, Abmelden, Darstellung"),  # 1.33
 ]
 # Titelleiste rechts (wie in Office): Glocke, Hilfe – der Standort steht als Auswahl neben dem Programmnamen

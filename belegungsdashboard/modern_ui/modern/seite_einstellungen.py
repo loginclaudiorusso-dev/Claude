@@ -641,6 +641,10 @@ def _darstellung(a) -> None:
 
     with ui.element("section").classes("m-block m-breit"):
         ui.label("Darstellung").classes("m-btitel")
+        ui.label("Menü").classes("m-ptext")
+        from . import seitenmenue_ui
+
+        seitenmenue_ui.wahl(a)                                    # 5.1
         ui.label("Hell, gedämpft oder dunkel, Farben, Schrift, Zoom, Symbole und Diagramme – je PC, wirkt sofort.").classes(
             "m-ptext")
         with ui.element("div").classes("m-paktionen"):

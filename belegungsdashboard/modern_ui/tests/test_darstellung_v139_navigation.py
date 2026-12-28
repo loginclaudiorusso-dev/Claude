@@ -68,7 +68,6 @@ def test_hoechstens_acht_und_kein_versteckter_pfeil():
 # Ansichten, die man in der Werkzeug-Registerkarte ihrer Seite umschaltet (Raster | Karten, Liste | Monat …)
 IN_DER_SEITE = {("zimmer", "karten"), ("termine", "monat"), ("inventar", "zimmer"), ("inventar", "haeuser"),
                 ("steuerung", "vorhaben"), ("steuerung", "zeitplan"), ("steuerung", "finanzen"), ("steuerung", "grundlagen"),
-                ("einstellungen", "preise"),                        # 5.0: nur in der Seitenleiste
                 ("anreisen", "checkliste")}                     # 2.8: Umschalter in „Zuteilen“
 
 
@@ -117,7 +116,7 @@ def test_planung_und_haus_sauber_getrennt():
 def test_verwaltung_buendelt_einrichten():
     rs = {r.key: r for r in _feste()}
     texte = [p.text.replace("­", "") for g in rs["verwaltung"].gruppen for p in g.punkte]
-    assert texte == ["Daten einlesen", "Zimmer-Stammdaten", "Benutzer & Rechte", "Einstellungen",
+    assert texte == ["Daten einlesen", "Zimmer-Stammdaten", "Preise & Tarife", "Benutzer & Rechte", "Einstellungen",
                      "Änderungsverlauf"]   # 1.99: Automatisierung, Versandprotokoll, Ladezeiten → Datei
     assert mb.A("automatisierung") in [p.ziel for p in mb.DATEI]
     assert "qr_ui.fenster(a)" in (Path(mbu.__file__)).read_text(encoding="utf-8")
@@ -125,7 +124,7 @@ def test_verwaltung_buendelt_einrichten():
 
 def test_datei_nur_ausgabe_und_persoenliches():
     assert [p.text for p in mb.DATEI] == ["Drucken … (Strg+P)", "Exportieren …", "Informationen & Sicherung",
-                                          "Automatisierung", "Versandprotokoll", "Ladezeiten", "Neue Ansicht (Seitenleiste)", "Konto"]    # 1.99
+                                          "Automatisierung", "Versandprotokoll", "Ladezeiten", "Menü links anzeigen", "Konto"]    # 1.99
     assert all(p.icon.startswith("p:") for p in mb.DATEI)
     assert [p.text for p in mb.TITELLEISTE][:2] == ["Chat", "Benachrichtigungen"]      # 1.43: Chat vorne
 

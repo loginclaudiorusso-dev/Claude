@@ -1,4 +1,4 @@
-# INNternat – Feature-Liste (neue Oberfläche, Version 5.0)
+# INNternat – Feature-Liste (neue Oberfläche, Version 5.1)
 
 Desktop-Programm zur Belegungs- und Zimmerplanung eines Internats mit mehreren Häusern (Reha-Teilnehmende,
 Umschüler/UWT, Mieter). Neue Oberfläche in Python/NiceGUI (eigenes Fenster per pywebview), läuft lokal unter Windows;
@@ -389,3 +389,4 @@ Fachlogik und Daten teilt sie mit dem bisherigen PySide6-Programm. Alles läuft 
 - Preisliste mit „gültig ab“, Standard Plus, eigene Preise; Erlöse automatisch (5.0)
 - Rolle Unternehmensleitung mit sechs Kennzahlen und 6-Monats-Verlauf (5.0)
 - Wichtige E-Mails auf dem Dashboard mit Bezug zu Person, Zimmer, Ticket; Reserve-Ordner und letzter Stand (5.0)
+- Menü wählbar: links oder Menüleiste oben wie in Word, je Person (5.1)

@@ -456,7 +456,7 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
   `PROGRAMME`; Unteransichten einer Seite stehen in `GEHOERT_ZU`. Nicht erlaubt = ausgeblendet (`menue()`), nie ausgegraut.
 - Je Ansicht EINE gefüllte Hauptaktion (rechts), Seltenes unter „Mehr“. Neue Seiten aus den Bausteinen in `gestaltung.py`
   (`seite, werkzeuge, karte, abschnitt, tafel, chips, menueknopf, hinweis`), Abstände `--a1…--a6`, Rand 24 px, Farben aus dem Theme.
-- `design["navigation"]`: `neu` (Standard) oder `band`. Das Menüband (`menueband*.py`) bleibt eine Version; seine
+- `design["navigation"]`: `neu` (Standard) oder `band`. Das Menüband (`menueband*.py`) ist ab 5.1 eine dauerhafte Auswahl: Jede neue Ansicht muss in BEIDEN Menüs stehen. Seine
   `ausfuehren()`-Aktionen nutzt auch das neue Menü.
 
 ## Preisliste und Erlöse (ab 5.0, `tarife_kern.py`, `tarife_ui.py`)

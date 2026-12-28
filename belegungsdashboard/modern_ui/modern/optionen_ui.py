@@ -79,7 +79,7 @@ def oeffnen(a, kategorie: str = "farben") -> None:
         rechts.clear()
         d = a.design
         with rechts:
-            {"farben": _farben, "anzeige": _anzeige, "diagramme": _diagramme, "oberflaeche": _oberflaeche,
+            {"farben": _farben, "anzeige": _anzeige, "diagramme": _diagramme, "oberflaeche": lambda a, d, s: _oberflaeche(a, d, s, dlg),
              "programm": lambda a, d, s: _programm(a, dlg), "zuruecksetzen": _zurueck}[zustand["k"]](a, d, setzen)
 
     fuellen()
@@ -249,7 +249,12 @@ def _diagramme(a, d: dict, setzen) -> None:
     ui.echart(_vorschau_option(d)).classes("m-opt-chart")
 
 
-def _oberflaeche(a, d: dict, setzen) -> None:
+def _oberflaeche(a, d: dict, setzen, dlg) -> None:
+    from . import rechte_kern, seitenmenue_ui
+
+    if not rechte_kern.nur_leitung():                          # 5.1
+        _titel("Menü", "Links als Leiste oder oben als Menüleiste mit Registerkarten wie in Word und Excel.")
+        seitenmenue_ui.wahl(a, dlg.close)
     _titel("Bereiche", "Was nicht gebraucht wird, verschwindet aus dem Menüband – nur auf diesem PC.")
     _haken("Leitung anzeigen (Steuerung: Renovierung, Zeitplan, Finanzen)", d["leitung"], lambda x: setzen(leitung=x))
 

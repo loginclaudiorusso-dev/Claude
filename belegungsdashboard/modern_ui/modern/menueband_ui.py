@@ -397,6 +397,8 @@ def programme_sichtbar(bereich) -> list[tuple]:
 
     def ok(p) -> bool:                                  # 4.10: Gebäudereinigung nur mit einer ihrer Rollen
         try:
+            if p[0] == "kennzahlen":                    # 5.1: nur Administrator (die Rolle selbst hat keine Programme)
+                return rechte_kern.darf("leitung")
             return p[0] != "gebaeudereinigung" or rechte_kern.darf("gr_nutzer")
         except Exception:                               # noqa: BLE001
             return True

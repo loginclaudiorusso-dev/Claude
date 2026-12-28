@@ -109,8 +109,8 @@ ERSTE_SCHRITTE = [
                                 "anderen PCs."),
     ("Benachrichtigungen", "Die Glocke oben rechts zeigt neue Meldungen; die Zahl verschwindet, wenn sie gelesen sind."),
     ("Darstellung", "Hell, Gedämpft oder Dunkel, Schriftgröße und Zeilenabstand stehen oben rechts im Konto-Menü; Farbton und "
-                    "Weiteres unter Einstellungen → Allgemein → Optionen. Die bisherige Ansicht mit Menüband gibt es dort noch "
-                    "eine Version lang."),
+                    "Weiteres unter Einstellungen → Allgemein → Optionen. Dort (und im Konto-Menü) steht auch die Wahl zwischen dem "
+                    "Menü links und der Menüleiste oben wie in Word."),
     ("Standort", "Der Standort steht in der Kopfzeile – Klick wechselt ihn."),
 ]
 TASTEN = [

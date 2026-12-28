@@ -74,15 +74,37 @@ def _konto_menue(a) -> None:
                     k.on("click", lambda z=z: _ausfuehren(a, mb.A(z)))
             if not leitung:
                 punkt("Zeilen enger/weiter", "density_small", lambda: _ausfuehren(a, mb.A("dichte")))
-                punkt("Bisherige Ansicht (Menüband)", "view_carousel", lambda: umschalten(a, "band"),
-                      "Eine Version lang noch möglich")
+                punkt("Menüleiste oben (wie Word)", "view_day", lambda: umschalten(a, "band"),
+                      "Statt des Menüs links – zurück über Datei → „Menü links anzeigen“")
             ui.separator()
             punkt("Konto und Abmelden", "manage_accounts", lambda: _ausfuehren(a, mb.A("konto")))
             ui.label(f"INNternat {__version__}").classes("s-version")
 
 
+MENUES = {"neu": "Menü links", "band": "Menüleiste oben (wie Word)"}
+
+
+def wahl(a, danach=None) -> None:
+    """5.1: Auswahl der Menüform (Einstellungen → Allgemein, Optionen) – gilt nur für die eigene Person."""
+    jetzt = "neu" if an(a) else "band"
+
+    async def setzen(k: str) -> None:
+        if danach is not None:
+            danach()
+        if k != jetzt:
+            await umschalten(a, k)
+    with ui.element("div").classes("m-opt-wahl"):
+        for k, text in MENUES.items():
+            b = ui.element("button").classes("m-opt-chip" + (" an" if k == jetzt else ""))
+            attr(b, aria_pressed=str(k == jetzt).lower())
+            with b:
+                ui.icon("view_sidebar" if k == "neu" else "view_day")
+                ui.label(text)
+            b.on("click", lambda k=k: setzen(k))
+
+
 async def umschalten(a, art: str) -> None:
-    """Neue Navigation ↔ Menüband – je Person gemerkt."""
+    """Menü links ↔ Menüleiste oben (Menüband) – je Person gemerkt."""
     await a.design_setzen(navigation=art)
     a._ob_sig = a._sm_sig = None
     a.zeichnen()
