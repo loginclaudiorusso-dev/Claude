@@ -96,11 +96,17 @@ def _recht_pruefen(aktion, *args) -> None:
     rechte_kern.pruefen(rechte_kern.recht_fuer(aktion, *args))
 
 
-def _seite_erlaubt(seite: str) -> bool:
+def _nur_leitung() -> bool:
+    from . import rechte_kern
+
+    return rechte_kern.nur_leitung()
+
+
+def _seite_erlaubt(seite: str, ansicht: str | None = None) -> bool:
     from . import rechte_kern
 
     try:
-        return rechte_kern.seite_erlaubt(seite)
+        return rechte_kern.seite_erlaubt(seite, ansicht)
     except Exception:                                  # noqa: BLE001 – Benutzerdatei nicht lesbar: nicht aussperren
         return True
 
@@ -108,7 +114,7 @@ def _seite_erlaubt(seite: str) -> bool:
 class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
     def __init__(self) -> None:
         self.heute = date.today()
-        self.seite = "heute"
+        self.seite = "leitung" if _nur_leitung() else "heute"
         self.zurueck = None                     # 1.12: Rückweg nach einem Sprung zwischen Seiten
         self.ansicht: dict[str, str] = {}      # Unteransicht je Seite (z. B. Zimmer → Zeitstrahl)
         self.stand = None
@@ -120,6 +126,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             self.design = kern.design_lesen()
         except Exception:                      # noqa: BLE001 – im Zweifel der Original-Zustand
             self.design = themes.bereinigen({})
+        if _nur_leitung():
+            self.design["navigation"] = "neu"
         themes.AKTIV = self.design
         from . import symbole as _sy
 
@@ -246,7 +254,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self.ki_neu = _ki_ungelesen()          # 4.13: ungelesene KI-Meldungen (Punkt am Aufgaben-Knopf)
 
     def _seite_laden(self) -> None:
-        if not _seite_erlaubt(self.seite):     # 1.75: ohne Recht nichts laden (z. B. Pivot der Auswertung)
+        if not _seite_erlaubt(self.seite, self.ansicht.get(self.seite)):     # 1.75: ohne Recht nichts laden (z. B. Pivot der Auswertung)
             self.daten = {}
             return
         if self.seite == "anreisen" and self.ansicht_von("anreisen", "zuteilen") != "zuteilen":
@@ -487,6 +495,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
 
     async def oeffnen(self, seite: str, ansicht: str | None = None, **zustand) -> None:
         """Zu einer Seite springen (Seitenleiste, Suche, Karten) – optional mit Unteransicht und Zustand."""
+        if _nur_leitung() and seite != "leitung":      # 5.0: für diese Rolle gibt es nur die Kennzahlen
+            return
         karte = zustand.pop("karte", None)
         von = zustand.pop("von", None)          # 1.12: (Titel, Seite, Ansicht) – woher man gesprungen ist → „Zurück“
         self.zurueck = (*von, seite, ansicht or self.ansicht_von(seite, "")) if von else None
@@ -595,6 +605,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self.body.style(replace=themes.stil(self.design))            # 0.66: Akzentfarbe, Schrift, Zoom
         self.dialog_ablage = ui.element("div")                     # Dialoge, die ein Neuzeichnen überstehen
         with ui.element("div").classes("m-app"):
+            self.seitenleiste = ui.element("nav").classes("s-leiste")          # 5.0: Hauptpunkte
+            attr(self.seitenleiste, aria_label="Hauptmenü")
             with ui.element("div").classes("m-haupt"):
                 self.topnav = ui.element("nav").classes("m-topnav")     # Menüband
                 # 0.74: Kopf + Leiste bilden zusammen die EINE Kontextzeile (im Office-Layout eine Zeile, sonst wie bisher)
@@ -635,6 +647,9 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         ui.add_css(assistent_ui.CSS)
         from . import gestaltung                       # 5.0: gemeinsame Bausteine (n-…)
         ui.add_css(gestaltung.CSS)
+        from . import seitenmenue_ui
+
+        ui.add_css(seitenmenue_ui.CSS)
         chat_ui.einrichten(self)
         ui.keyboard(self._taste, ignore=["input", "select", "textarea"])   # Esc auch, wenn ein Knopf den Fokus hat
         ui.timer(PRUEF_S, self.pruefen)
@@ -723,7 +738,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
                                                             or self.ansicht_von("anreisen", "zuteilen") != "zuteilen")):
             with self.inhalt:
                 leer("Lädt …")
-        elif not _seite_erlaubt(self.seite):     # 1.75: „sehen“-Recht fehlt
+        elif not _seite_erlaubt(self.seite, self.ansicht.get(self.seite)):     # 1.75: „sehen“-Recht fehlt
             with self.inhalt:
                 leer("Diese Seite ist für Ihr Konto nicht freigegeben – bitte den Administrator fragen "
                      "(Verwaltung → Benutzer und Rechte).")
@@ -1133,6 +1148,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self.zeichnen()
 
     def center_umschalten(self, an: bool | None = None) -> None:
+        if _nur_leitung():
+            return
         self.panel_def = None
         self.center_offen = (not self.center_offen) if an is None else an
         self._center()
@@ -1144,6 +1161,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
             from . import menueband_ui
 
             await menueband_ui.bildschirmfoto(self)
+            return
+        if _nur_leitung():                      # 5.0: keine Kürzel ins Tagesgeschäft
             return
         if (extra := getattr(self, "_extra_taste", None)) is not None and await extra(e):
             return
@@ -1338,6 +1357,9 @@ async def _melde_takt() -> None:
             from . import reinigungskosten_kern as rk_vorgabe
 
             await run.io_bound(rk_vorgabe.vorgabe_uebernehmen)
+            from . import tarife_kern                  # 5.0: Preisliste aus dem Paket
+
+            await run.io_bound(tarife_kern.vorgabe_uebernehmen)
         except Exception:                      # noqa: BLE001
             log.exception("Kostensätze-Vorgabe")
         try:                                   # 4.20: Tierzimmer-Unterlagen für alle in Tierzimmern
@@ -1467,6 +1489,9 @@ async def startseite() -> None:
                 log.info("Tagessicherung %s", z)
         except Exception:                      # noqa: BLE001 – Sicherung darf den Start nie verhindern
             log.exception("Tagessicherung")
+    if _nur_leitung():                         # 5.0: nur die Kennzahlen – kein Einlesen, keine Tagesmeldungen
+        await a.laden()
+        return
     # neue Dateien in „UWT“/„Listen“ (wie das Hauptprogramm) – mit Bericht, was sich dadurch geändert hat
     eingelesen, aenderungen = await run.io_bound(daten_kern.ordner_importieren_bericht)
     await a.laden()

@@ -63,8 +63,27 @@ CSS = """
 .n-chip.an { background: color-mix(in srgb, var(--akzent) 14%, var(--fl)); border-color: var(--akzent); color: var(--text); font-weight: 600; }
 .n-chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .n-filter { display: flex; gap: var(--a2); align-items: center; flex-wrap: wrap; }
+.n-pz, .n-ez { display: grid; align-items: center; gap: var(--a2); padding: 6px var(--a3); border-bottom: 1px solid var(--rand); font-size: 13.5px; }
+.n-pz { grid-template-columns: minmax(200px, 1.6fr) repeat(4, minmax(104px, 1fr)) 96px; min-width: 760px; }
+.n-ez { grid-template-columns: 90px minmax(140px, 1.4fr) minmax(170px, 1.4fr) 70px 110px 110px 40px; min-width: 760px; }
+.n-pz .zwei { grid-column: span 2; } .n-pz:last-child, .n-ez:last-child { border-bottom: 0; } .n-pn { font-weight: 500; }
+.n-pkopf { background: var(--fl2); color: var(--text2); font-size: 12.5px; font-weight: 600; } .n-ez.summe { font-weight: 650; }
+.n-ez .r, .n-ez > :nth-child(4), .n-ez > :nth-child(5), .n-ez > :nth-child(6) { text-align: right; font-variant-numeric: tabular-nums; }
+.n-ez > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .n-leer { border: 1px dashed var(--rand2); border-radius: 12px; padding: var(--a5); text-align: center; color: var(--text2); }
 .n-menue .q-item { min-height: 38px; }
+.n-post { grid-column: 1 / -1; } .n-post-kopf { display: flex; align-items: center; gap: var(--a1); }
+.n-post-liste { display: flex; flex-direction: column; } .n-post-aus { padding: 4px 0 8px; color: var(--orange); }
+.n-mail { display: flex; align-items: center; gap: var(--a3); padding: 8px 0; border-top: 1px solid var(--rand); flex-wrap: wrap; }
+.n-mail:first-child { border-top: 0; }
+.n-mail-text { font: inherit; flex: 1 1 260px; min-width: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; padding: 0; }
+.n-mail-text.fest { cursor: default; } .n-mail-text:not(.fest):hover .n-mail-betreff { text-decoration: underline; }
+.n-mail-betreff { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-mail.neu .n-mail-betreff { font-weight: 650; }
+.n-mail-bezug { display: flex; gap: 6px; flex-wrap: wrap; }
+.n-bezug { font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--rand); background: var(--fl2); color: var(--text2); } .n-bezug .q-icon { font-size: 15px; }
+.n-bezug.klick { cursor: pointer; color: var(--akzent); } .n-bezug.klick:hover { border-color: var(--akzent); }
 """
 
 

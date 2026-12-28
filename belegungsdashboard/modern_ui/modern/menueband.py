@@ -550,6 +550,7 @@ DATEI = [   # „Datei“ wie die Backstage-Ansicht in Office – 1.39: nur Ausg
           "Welche Mails INNternat wann an wen verschickt oder vorbereitet hat"),
     Punkt("Ladezeiten", "p:ladezeiten", A("ladezeiten"), False,
           "Welche Fenster auf diesem PC langsam laden – zum Ansehen und Weitergeben"),
+    Punkt("Neue Ansicht (Seitenleiste)", "p:uebersicht", A("neue_ansicht"), False, "Zur neuen Navigation wechseln"),   # 5.0
     Punkt("Konto", "p:konto", A("konto"), False, "Angemeldet als …, Passwort ändern, Abmelden, Darstellung"),  # 1.33
 ]
 # Titelleiste rechts (wie in Office): Glocke, Hilfe – der Standort steht als Auswahl neben dem Programmnamen

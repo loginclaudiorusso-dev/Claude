@@ -227,9 +227,11 @@ def _entscheidungen(d: dict) -> list[str]:
 # ---- Zeichnen -------------------------------------------------------------------------------
 
 def zeichnen(a) -> None:
+    from .seitenmenue_ui import an as _neues_menue
+
     ansicht_ = ansicht(a)
     with a.werkzeuge:
-        segmente(ANSICHTEN, ansicht_, lambda v: a.oeffnen("steuerung", ansicht=v))   # 1.39: Registerkarte „Renovierung“
+        segmente(ANSICHTEN, ansicht_, lambda v: a.oeffnen("steuerung", ansicht=v), ansicht=_neues_menue(a))   # 1.39: Registerkarte „Renovierung“
     d = a.daten
     if d.get("fremd"):
         with a.inhalt:

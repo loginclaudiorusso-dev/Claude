@@ -219,6 +219,8 @@ def _rechte_text(k: bk.Konto) -> str:
 
     if k.admin:
         return "alle"
+    if k.rolle == "leitung":                            # 5.0
+        return "nur Kennzahlen"
     if k.rolle == "vorgesetzt":                         # 4.12
         return "alle am Standort"
     r = sorted(rk.von_konto(k))

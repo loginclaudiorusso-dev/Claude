@@ -109,12 +109,23 @@ NAME_RECHT = (("reinigung", "reinigung"), ("renovierung", "planung"), ("mangel",
               ("mieter_mail", "mieter"), ("einstellung_setzen", "einstellungen"))
 
 # Seiten, die man nur mit einem „sehen“-Recht öffnet: (Seite, Ansicht oder None für alle) → Recht
-SEITEN_RECHT = {("auswertung", None): "auswertung", ("steuerung", None): "auswertung",
+SEITEN_RECHT = {("leitung", None): "leitung", ("einstellungen", "preise"): "einstellungen",       # 5.0
+                ("reinigung", "kosten"): "gr_vorgesetzt",
+                ("auswertung", None): "auswertung", ("steuerung", None): "auswertung",
                 # 4.10: Gebäudereinigung je Ansicht (gr_zugriff.ANSICHT_ROLLE)
                 ("gebaeudereinigung", None): "gr_nutzer", ("gebaeudereinigung", "raumbuch"): "gr_vorgesetzt",
                 ("gebaeudereinigung", "kosten"): "gr_vorgesetzt", ("gebaeudereinigung", "abrechnung"): "gr_vorgesetzt",
                 ("gebaeudereinigung", "auswertung"): "gr_vorgesetzt",
                 ("gebaeudereinigung", "einstellungen"): "gr_vorgesetzt"}
+
+
+# 5.0: Rolle „Unternehmensleitung“ – genau eine Seite, kein Tagesgeschäft, keine Änderungen
+LEITUNG = "leitung"
+
+
+def nur_leitung(konto=None) -> bool:
+    k = konto if konto is not None else _aktuell()
+    return k is not None and getattr(k, "rolle", "") == LEITUNG
 
 
 def vorlage(name: str) -> list[str]:
@@ -137,6 +148,8 @@ def von_konto(k) -> set[str]:
     """Rechte eines Kontos (Administrator: alle; ohne gespeicherte Rechte: Vorlage „Mitarbeiter/in“)."""
     if k is None or getattr(k, "admin", False):
         return set(KEYS)
+    if getattr(k, "rolle", "") == LEITUNG:              # 5.0: sieht nur die Kennzahlen, ändert nichts
+        return set()
     if getattr(k, "rolle", "") == "vorgesetzt":         # 4.12: alles – am eigenen Standort (Konto-Standorte)
         return _einschliessen(set(KEYS) - {"gr_admin"})
     r = getattr(k, "rechte", None)
@@ -161,6 +174,11 @@ def _aktuell():
 
 
 def darf(recht: str | None, konto=None) -> bool:
+    if nur_leitung(konto):
+        return recht == LEITUNG
+    if recht == LEITUNG:                                # Kennzahlen: Unternehmensleitung und Administrator
+        k = konto if konto is not None else _aktuell()
+        return k is None or bool(getattr(k, "admin", False))
     if not recht:
         return True
     recht = ALIAS.get(recht, recht)
@@ -200,6 +218,8 @@ SEITEN_FREI = {("auswertung", "belegung"), ("auswertung", "zimmer")}
 
 def bereiche(konto=None) -> set[str]:
     """Welche Bereiche (operativ, strategisch) jemand sieht. Ohne Konten/Administrator: beide."""
+    if nur_leitung(konto):
+        return set()
     erg = {b for b in ("operativ", "strategisch") if darf(b, konto)}
     return erg or {"operativ"}
 
@@ -209,10 +229,14 @@ def verwaltung_sichtbar(konto=None) -> bool:
     k = konto if konto is not None else _aktuell()
     if k is None or getattr(k, "admin", False):
         return True
+    if nur_leitung(k):
+        return False
     return bool({"daten", "einstellungen"} & von_konto(k))
 
 
 def seite_erlaubt(seite: str, ansicht: str | None = None, konto=None) -> bool:
+    if nur_leitung(konto):
+        return seite == LEITUNG
     if (seite, ansicht) in SEITEN_FREI:
         return True
     r = SEITEN_RECHT.get((seite, ansicht)) or SEITEN_RECHT.get((seite, None))

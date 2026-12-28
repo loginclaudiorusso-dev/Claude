@@ -887,7 +887,9 @@ MT_SPALTEN = "28px 70px minmax(160px, 1.3fr) 90px 190px minmax(120px, 1fr) minma
 def mt_zeichnen(a) -> None:
     ansicht = a.ansicht_von("mieter", "mieter")
     with a.werkzeuge:
-        segmente(MT_ANSICHTEN, ansicht, lambda v: a.oeffnen("mieter", ansicht=v))
+        from .seitenmenue_ui import an as _neues_menue
+
+        segmente(MT_ANSICHTEN, ansicht, lambda v: a.oeffnen("mieter", ansicht=v), ansicht=_neues_menue(a))
     if ansicht == "gaeste":
         _gaeste_zeichnen(a)
         return

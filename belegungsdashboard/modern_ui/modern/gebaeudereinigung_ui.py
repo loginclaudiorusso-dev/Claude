@@ -100,7 +100,7 @@ def zeichnen(a) -> None:
         return
     erlaubt = _erlaubt()
     # 1.96: Knöpfe direkt über dem Inhalt (keine zusätzliche Registerkarte) – wie ein eigenes Programm
-    with a.inhalt, ui.element("div").classes("m-paktionen").style("padding:10px 16px 0;align-items:center"):
+    with a.inhalt, ui.element("div").classes("m-paktionen m-gr-werkzeuge"):
         if len(erlaubt) > 1 and ansicht != "einstellungen":
             st = ui.select({"": "alle Standorte", **{s: gr.STANDORTE[s] for s in erlaubt}},
                            value=getattr(a, "gr_standort", "") or "", label="Standort").classes("m-feld").props(
@@ -128,7 +128,7 @@ def zeichnen(a) -> None:
 
             _hochladen(a, "Raumbuch einlesen (Kalkulationsmappe)", ".xlsx,.xlsm", lambda f: _import(a, f), False,
                        "primaer")
-    with a.inhalt, ui.element("div").style("padding:8px 16px 24px"):
+    with a.inhalt, ui.element("div").classes("m-gr-seite"):
         {"start": _start, "raumbuch": _raumbuch, "tickets": _tickets, "reklamationen": _reklamationen,
          "kosten": _kostenermittlung, "abrechnung": _abrechnung, "einstellungen": _einstellungen,
          "malus": _malus, "auswertung": _auswertung}.get(ansicht, _start)(a)

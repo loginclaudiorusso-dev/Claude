@@ -120,13 +120,15 @@ def klassen(d: dict) -> list[str]:
     """Klassen am <body>. 1.35: immer Menüband (lay-office) im Theme INNternat."""
     d = bereinigen(d)
     k = ["pro", "lay-office", "th-innternat", f"mod-{d['modus']}"]
+    if d.get("navigation", "neu") == "neu":
+        k.append("nav-neu")                     # 5.0: Seitenleiste statt Menüband
     if d["modus"] == "hell":
         k.append("hell")
     if d["dichte"] in ("kompakt", "komfort"):
         k.append(f"dichte-{d['dichte']}")
     if d["band_gross"]:
         k.append("band-gross")
-    if d.get("werkzeuge_oben", True):
+    if d.get("werkzeuge_oben", True) and d.get("navigation", "neu") != "neu":
         k.append("ob-oben")                     # 0.99: Werkzeuge der Seite in der Kontext-Registerkarte (wie Office)
     if d.get("band_zu"):
         k.append("band-zu")                     # 0.74: Menüband eingeklappt (Strg+F1)
@@ -147,7 +149,7 @@ def stil(d: dict) -> str:
 
 ALLE_KLASSEN = ["pro", "hell", "dichte-kompakt", "dichte-komfort", "band-zu", "knopf-weich", "knopf-kontur", "knopf-kraeftig",
                 "kontrast", "mod-hell", "mod-dunkel", "band-gross", "ob-oben", "ob-seite-an", "ob-hat-werkzeuge", "lay-office",
-                "th-innternat", "sym-signal"]
+                "th-innternat", "sym-signal", "nav-neu"]
 
 # ---------------------------------------------------------------------------------------
 # CSS – nur unter body.pro

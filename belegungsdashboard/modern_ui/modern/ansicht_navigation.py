@@ -60,8 +60,10 @@ class NavigationMixin:
         """Beim Start: Welcher Standort? Der zuletzt gewählte ist vorausgewählt (Enter)."""
         gemerkt = standort_kern.gemerkt()
         erlaubt = dict(_erlaubte())
-        if len(erlaubt) == 1:                  # 1.33: nur ein Standort freigegeben → nicht fragen
-            return next(iter(erlaubt))
+        from . import rechte_kern
+
+        if len(erlaubt) == 1 or rechte_kern.nur_leitung():                  # 1.33: nur ein Standort freigegeben → nicht fragen
+            return gemerkt if gemerkt in erlaubt else next(iter(erlaubt))
         if gemerkt not in erlaubt:
             gemerkt = next(iter(erlaubt))
         with ui.dialog().props("persistent") as dlg, ui.element("div").classes("m-frage m-standortwahl"):
@@ -90,4 +92,8 @@ class NavigationMixin:
 
     async def suchen(self) -> None:
         """Strg+K: Suchpalette."""
+        from . import rechte_kern
+
+        if rechte_kern.nur_leitung():          # 5.0: die Suche fände Namen und Tagesgeschäft
+            return
         suche_palette.oeffnen(self)

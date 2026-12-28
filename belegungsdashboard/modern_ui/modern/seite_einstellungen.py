@@ -17,7 +17,7 @@ from .ui_bausteine import attr, knopf, segmente
 from .standort_kern import kurz as zkurz
 
 ANSICHTEN = {"allgemein": "Allgemein", "stammdaten": "Zimmer-Stammdaten", "sicherung": "Informationen & Sicherung",
-             "benutzer": "Benutzer & Rechte"}                                   # 1.39
+             "benutzer": "Benutzer & Rechte", "preise": "Preise & Tarife"}                                   # 1.39
 ZAHLEN = {   # Einstellung → (Text, Standard, min, max)
     "zimmer_puffer": ("Tage zwischen Abreise und nächster Belegung (1 = nicht am Abreisetag)", 1, 0, 7),
     "facility_monate": ("Facility-Check nach einem Aufenthalt ab … Monaten (Elektrik, Fenster)", 6, 1, 36),
@@ -63,6 +63,10 @@ def daten(a) -> None:
         from . import benutzer_ui
 
         benutzer_ui.daten(a)
+    elif ansicht == "preise":                      # 5.0
+        from . import tarife_ui
+
+        a.daten = tarife_ui.daten(a)
     elif ansicht == "stammdaten":
         a.daten = {"zimmer": [z for z in a.stand.zimmer]}
     else:
@@ -77,6 +81,11 @@ def zeichnen(a) -> None:
         from . import benutzer_ui
 
         benutzer_ui.zeichnen(a)
+        return
+    if ansicht == "preise":
+        from . import tarife_ui
+
+        tarife_ui.zeichnen(a)
         return
     {"allgemein": _allgemein, "stammdaten": _stammdaten, "sicherung": _sicherung}[ansicht](a)
 
@@ -248,6 +257,9 @@ def _outlook_vorschau(a) -> None:
             a.toast(fehler or f"Verbindung klappt: {len(mails)} Mails gelesen", rueck=False, fehler=bool(fehler))
         knopf("Speichern", speichern, "", "check")
         knopf("Testen", testen, "leise", "bolt")
+    from . import postfach_ui
+
+    postfach_ui.einstellungen(a)                         # 5.0
 
 
 def _briefing(a) -> None:

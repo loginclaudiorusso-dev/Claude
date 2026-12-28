@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from . import (seite_auswertung, seite_daten, seite_einstellungen, seite_heute, seite_inventar, seite_termine,
                seite_zimmer, seiten)
-from . import gebaeudereinigung_ui, hilfsmittel_ui, seite_assistenz, seite_steuerung
+from . import gebaeudereinigung_ui, hilfsmittel_ui, seite_assistenz, seite_leitung, seite_steuerung
 
 # (Schlüssel, Titel, Symbol, Bereich) – 1.39: Titel und Bereiche nach Navigation 2.0
 NAV = [
@@ -21,6 +21,7 @@ NAV = [
     ("einstellungen", "Verwaltung", "settings", "Verwaltung"),
     ("hilfsmittel", "Hilfsmittel", "medical_services", "Hilfsmittel"),                  # 1.92: eigenes Programm
     ("gebaeudereinigung", "Gebäudereinigung", "apartment", "Gebäudereinigung"),  # 1.95: eigenes Programm
+    ("leitung", "Kennzahlen", "monitoring", ""),                                             # 5.0
     ("steuerung", "Renovierung & Budget", "query_stats", "Planung"),     # selten genutzt – ganz unten, abgesetzt
 ]
 TITEL = {k: t for k, t, _i, _g in NAV}
@@ -37,6 +38,7 @@ SEITEN = {
     "daten": (seite_daten.daten, seite_daten.zeichnen),
     "inventar": (seite_inventar.daten, seite_inventar.zeichnen),
     "einstellungen": (seite_einstellungen.daten, seite_einstellungen.zeichnen),
+    "leitung": (seite_leitung.daten, seite_leitung.zeichnen),
     "steuerung": (seite_steuerung.daten, seite_steuerung.zeichnen),
     "hilfsmittel": (hilfsmittel_ui.daten, hilfsmittel_ui.zeichnen),
     "gebaeudereinigung": (gebaeudereinigung_ui.daten, gebaeudereinigung_ui.zeichnen),

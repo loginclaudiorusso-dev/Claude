@@ -35,6 +35,7 @@ NOTFALL = "ADMIN_ZURUECKSETZEN.txt"
 # 4.12: Vorgesetzte/r – alle Rechte, aber nur an den eigenen Standorten, ohne Benutzerverwaltung und ohne die heiklen
 # Verwaltungsaufgaben (Sicherung zurückspielen, Stammdaten …), die beim Administrator bleiben
 ROLLEN = {"admin": "Administrator", "vorgesetzt": "Vorgesetzte/r (alles am eigenen Standort)",
+          "leitung": "Unternehmensleitung (nur Kennzahlen)",       # 5.0
           "mitarbeiter": "Anwender/in"}
 STANDORTE = ("GS", "BP", "WE")
 RUNDEN = 240_000

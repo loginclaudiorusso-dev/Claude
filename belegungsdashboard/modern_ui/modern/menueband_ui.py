@@ -169,6 +169,10 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
         from . import qr_ui
 
         qr_ui.fenster(a)
+    elif name == "neue_ansicht":                            # 5.0
+        from . import seitenmenue_ui
+
+        await seitenmenue_ui.umschalten(a, "neu")
     elif name == "konto":                                   # 1.33: Konto, Abmelden, Benutzer verwalten
         from . import benutzer_ui
 
@@ -651,7 +655,9 @@ def _gruppe(a, g: mb.Gruppe) -> None:
 
 def werkzeuge_oben(a) -> bool:
     """0.99: Werkzeuge der Seite (Filter, Knöpfe) stehen in einer eigenen Kontext-Registerkarte des Menübands."""
-    return band_sichtbar(a) and bool(a.design.get("werkzeuge_oben", True))
+    from . import seitenmenue_ui
+
+    return band_sichtbar(a) and bool(a.design.get("werkzeuge_oben", True)) and not seitenmenue_ui.an(a)
 
 
 def hat_werkzeuge(a) -> bool:
@@ -671,6 +677,11 @@ def seiten_reiter_titel(a) -> str:
 def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
     """Menüband in ``a.topnav`` bauen – nur neu, wenn sich etwas Sichtbares geändert hat (ein Klick bleibt stehen).
     ``nach_zeichnen``: Aufruf nach dem Zeichnen der Seite – erst dann ist bekannt, ob sie Werkzeuge hat."""
+    from . import rechte_kern, seitenmenue_ui
+
+    if seitenmenue_ui.an(a) or rechte_kern.nur_leitung():    # 5.0: Seitenleiste statt Menüband
+        seitenmenue_ui.fuellen(a, erzwingen)
+        return
     alle = mb.reiter(_ansichten(), a.design.get("leitung", True), _standorte())
     from . import rechte_kern                                 # 1.75: ohne „sehen“-Recht keine Auswertung/Prognose
     try:
@@ -733,7 +744,7 @@ def fuellen(a, erzwingen: bool = False, nach_zeichnen: bool = False) -> None:
            tuple(getattr(a, k, None) for k in AW_KEYS), oben and hat_werkzeuge(a), tuple(sorted(bereich)))
     if sig == getattr(a, "_ob_sig", None) and not erzwingen:
         return
-    a._ob_sig = sig
+    a._ob_sig, a._sm_sig = sig, None
     a.topnav.clear()
     s = standort_kern.aktiv()
     with a.topnav, ui.element("div").classes("m-ob"):

@@ -85,7 +85,7 @@ FARB_STANDARD = {"farbe": "petrol", "farbe_eigen": "#007F7F", "titelleiste": "fa
             "dg_gitter": True, "dg_legende": "oben", "dg_anim": True, "leitung": True, "band_zu": False,
             "knopfstil": "klar", "symbolstil": "linie", "kontrast": False,
             "helligkeit": "hell", "faerbung": "akzent", "dg_modus": "karte", "nav": "band",
-            "dg_anteil": "ring", "dg_anteil_zeit": "saeule100", "werkzeuge_oben": False, "symbole": "fluent",
+            "dg_anteil": "ring", "dg_anteil_zeit": "saeule100", "navigation": "neu", "werkzeuge_oben": False, "symbole": "fluent",
             "symbol_farben": "bereich", "wz_v": 2}   # 1.99: Werkzeuge der Seite unter dem Menüband (sichtbar)
 # 1.34: zwei Symbol-Varianten im Menüband – die bisherigen (Fluent, zweifarbig) oder farbige, realistischere
 SYMBOLE = {"fluent": ("Klar (zweifarbig)", "Die bisherigen Symbole: feine Kontur mit zarter Bedeutungsfarbe"),
@@ -184,6 +184,7 @@ def farben_bereinigen(d: dict) -> dict:
     zeit = d.get("dg_anteil_zeit") or (alt if alt in ("saeule100", "flaeche100") else None)
     e["dg_anteil_zeit"] = zeit if zeit in ("saeule100", "flaeche100") else "saeule100"
     e["knopfstil"] = d.get("knopfstil") if d.get("knopfstil") in KNOPFSTILE else "klar"
+    e["navigation"] = "band" if d.get("navigation") == "band" else "neu"       # 5.0: Seitenleiste | Menüband (Übergang)
     e["symbolstil"] = "linie"                                   # 1.34: nicht mehr wählbar
     for k in ("band_gross", "band_zu", "kontrast", "dg_glatt", "dg_punkte", "dg_werte", "dg_gitter", "dg_anim", "leitung",
               "werkzeuge_oben"):

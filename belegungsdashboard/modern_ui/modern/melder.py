@@ -166,7 +166,9 @@ def ps_kodiert(skript: str) -> str:
 
 def windows_zeigen(titel: str, text: str) -> bool:
     """Meldung unten rechts (Windows 10/11). False, wenn das hier nicht geht (anderes System, PowerShell fehlt)."""
-    if sys.platform != "win32":
+    from .rechte_kern import nur_leitung
+
+    if sys.platform != "win32" or nur_leitung():       # 5.0: keine Tagesmeldungen für die Unternehmensleitung
         return False
     xml = toast_xml(titel, text).replace("'", "''")
     skript = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"

@@ -413,6 +413,10 @@ def _postfach(a, t: Tag) -> None:
                 with ui.element("div").classes("m-pf-ueberblick"):
                     _woche_tabelle(a, t)          # 1.40: nur zwei Karten – Abreisen und Reinigung stehen oben als Zahl
                     _frei_saeulen(a, t)
+                    from . import postfach_kern, postfach_ui
+
+                    if postfach_kern.eingerichtet():     # 5.0: Mails mit Bezug zu Person, Zimmer oder Ticket
+                        postfach_ui.block(a)
                 return
             if a.pf_auswahl == AENDERUNGEN:
                 _aenderungen(a, t, fuellen)
