@@ -375,6 +375,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
                 self._version_gemeldet = True
                 self.toast(f"Neue Version {v} ist eingespielt – bitte INNternat schließen und neu starten.",
                            rueck=False, dauer=120)
+        if _nur_leitung():                      # 5.0: keine Meldungen über Änderungen, Nachrichten oder KI (Namen)
+            return
         await self._ki_pruefen()
         try:
             neu = await run.io_bound(_stempel)
@@ -650,7 +652,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         from . import seitenmenue_ui
 
         ui.add_css(seitenmenue_ui.CSS)
-        chat_ui.einrichten(self)
+        if not _nur_leitung():
+            chat_ui.einrichten(self)
         ui.keyboard(self._taste, ignore=["input", "select", "textarea"])   # Esc auch, wenn ein Knopf den Fokus hat
         ui.timer(PRUEF_S, self.pruefen)
         if self.design["vollbild"]:
@@ -1475,6 +1478,14 @@ async def startseite() -> None:
                 a.ansicht[seite_] = ansicht_
     except Exception:                          # noqa: BLE001 – Startansicht ist Zusatz
         log.exception("Startansicht")
+    from . import rechte_kern, seitenmenue, seitenmenue_ui
+
+    if seitenmenue_ui.an(a) and not rechte_kern.nur_leitung() and seitenmenue.ort(a.seite, a.ansicht.get(a.seite))[1] is None \
+            and (m := seitenmenue.menue()):    # 5.0: Dashboard nicht erlaubt (z. B. nur Gebäudereinigung) → erster eigener Punkt
+        z = m[0].tabs[0].ansichten[0].ziel
+        a.seite = z[1]
+        if z[2]:
+            a.ansicht[z[1]] = z[2]
     a.zeichnen()                               # sofort Rahmen zeigen („Lädt …“), dann Daten
     await ui.context.client.connected()
     try:

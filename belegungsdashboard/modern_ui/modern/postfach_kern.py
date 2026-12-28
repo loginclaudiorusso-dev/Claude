@@ -156,7 +156,8 @@ def bezuege(betreff: str, text: str, k: Kontext, r: dict) -> list[Bezug]:
             if re.search(r"(?<!\w)" + re.escape(w.lower()), alles.lower()):
                 erg.append(Bezug("stichwort", w))
                 break
-    return list(dict.fromkeys(erg))[:5]
+    ganz = {b.text.split(",")[0] for b in erg if b.art == "person" and "," in b.text}     # „Muster, Mia“ schlägt „Muster“
+    return [b for b in dict.fromkeys(erg) if not (b.art == "person" and b.text in ganz)][:5]
 
 
 _MUSTER: dict[tuple, re.Pattern] = {}
@@ -181,7 +182,7 @@ def filtern(roh: Iterator[Roh], k: Kontext, r: dict, absender: dict, anzahl: int
             continue
         try:
             bz = bezuege(m.betreff, "", k, r)
-            if not bz or bz[0].art == "stichwort":                # der Betreff verrät nicht genug → Text ansehen
+            if not bz or bz[0].art == "stichwort" or (bz[0].art == "person" and "," not in bz[0].text):   # der Betreff verrät nicht genug → Text ansehen
                 bz = bezuege(m.betreff, m.text(), k, r)
         except Exception:                                         # noqa: BLE001
             log.debug("Mail übersprungen", exc_info=True)

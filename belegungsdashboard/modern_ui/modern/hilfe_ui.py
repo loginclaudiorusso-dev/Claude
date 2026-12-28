@@ -137,7 +137,7 @@ def drucken(a) -> None:
 
     with koerper, ui.element("section").classes("m-opt-inhalt"):
         ui.label("Aktuelle Ansicht").classes("m-opt-abschnitt")
-        ui.label("Druckt, was gerade im Arbeitsbereich zu sehen ist – ohne Menüband und Leisten (Strg+P).").classes(
+        ui.label("Druckt, was gerade im Arbeitsbereich zu sehen ist – ohne Menü und Leisten (Strg+P).").classes(
             "m-opt-unter")
         with ui.element("div").classes("m-opt-zeile"):
             knopf("Aktuelle Ansicht drucken", ansicht_drucken, "primaer", "print")

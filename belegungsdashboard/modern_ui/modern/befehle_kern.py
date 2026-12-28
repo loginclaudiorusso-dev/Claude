@@ -164,6 +164,12 @@ def katalog(ansichten: dict, leitung: bool = True) -> list[Befehl]:
                 titel = {"zoom:100": "Zoom 100 %", "zoom:+": "Vergrößern (Zoom)", "zoom:-": "Verkleinern (Zoom)"}.get(
                     p.ziel[1], p.text)
                 dazu(titel, p.icon or "crop_free", p.ziel, bereich, worte)
+    from . import seitenmenue as sm                          # 5.0: was es nur in der Seitenleiste gibt
+
+    for p in sm.HAUPT:
+        for t in p.tabs:
+            for x in t.ansichten:
+                dazu(t.text if len(t.ansichten) == 1 else x.text, "p:einstellungen", x.ziel, p.text, (t.text,))
     for titel, icon, ziel, worte, bereich in EXTRA:
         dazu(titel, icon, ziel, bereich, worte)
     return erg

@@ -286,7 +286,9 @@ def export(b: Bericht, art: str, filter_text: str = "", pdf_fn=None):
         schreiben = lambda p: Path(p).write_bytes(inhalt)                               # noqa: E731
     elif art == "pdf":
         if pdf_fn is None:
-            from .pdf_kern import html_zu_pdf as pdf_fn
+            from .pdf_kern import html_zu_pdf
+
+            pdf_fn = html_zu_pdf
         text = html(b, filter_text)
         inhalt = pdf_fn(text)
         if not inhalt:

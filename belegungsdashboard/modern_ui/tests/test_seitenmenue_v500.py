@@ -64,3 +64,9 @@ def test_ort():
 def test_alte_ansicht_bleibt_waehlbar():
     assert "nav-neu" in themes.klassen({}) and "nav-neu" not in themes.klassen({"navigation": "band"})
     assert themes.bereinigen({"navigation": "quatsch"})["navigation"] == "neu"
+
+
+def test_nur_gebaeudereinigung():
+    """Konto ohne den Bereich Internat: kein leeres Dashboard, keine Personenlisten – nur, was es öffnen darf."""
+    k = _konto("mitarbeiter", ["gr_nutzer", "strategisch"])
+    assert {t.key for p in sm.menue(k) for t in p.tabs} == {"zimmer", "tickets"} and sm.ort("heute", None, k)[1] is None

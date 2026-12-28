@@ -128,6 +128,9 @@ Anlegen „Hygiene-Notfall“ vor.
   Standorten des Kontos (`Konto.erlaubt()`); keine Benutzerverwaltung, keine heiklen Aufgaben. Gebäudereinigung:
   Rolle Vorgesetzte/r.
 - **Anwender/in** (`mitarbeiter`): Rechte per Häkchen/Vorlage wie bisher.
+- **Unternehmensleitung** (`leitung`, ab 5.0): keine Rechte, genau eine Seite (`leitung`). `rechte_kern.nur_leitung()` sperrt alles
+  andere – auch Suche, Chat, Meldungen, Tastenkürzel, Einlesen. `leitung_kern.bericht` prüft das Recht selbst. Wer etwas Neues
+  mit Namen oder Tagesgeschäft anzeigt (Toast, Timer, Glocke), prüft vorher `nur_leitung()`.
 
 ## Chat (ab 4.12, `modern/chat_kern.py`, `chat_ui.py`)
 
@@ -447,3 +450,35 @@ Ab 4.17 (`modern/ki_postfach.py`, Aktionen `POSTFACH`, `HILFSMITTEL` in `ki_akti
 - `internat_reinigung.betrag_text`: bis 4 Nachkommastellen, mindestens 2; `reinigungskosten_kern.r2` ROUND_HALF_UP.
 - Echte Mappe nie ins Repo; Tests bauen eine erfundene Mappe.
 
+## Oberfläche und Menü (ab 5.0, `seitenmenue.py`, `seitenmenue_ui.py`, `gestaltung.py`)
+
+- Seitenleiste: höchstens sechs Punkte, höchstens eine Tab-Ebene. Jede Ansicht hat genau einen Ort in `seitenmenue.HAUPT` bzw.
+  `PROGRAMME`; Unteransichten einer Seite stehen in `GEHOERT_ZU`. Nicht erlaubt = ausgeblendet (`menue()`), nie ausgegraut.
+- Je Ansicht EINE gefüllte Hauptaktion (rechts), Seltenes unter „Mehr“. Neue Seiten aus den Bausteinen in `gestaltung.py`
+  (`seite, werkzeuge, karte, abschnitt, tafel, chips, menueknopf, hinweis`), Abstände `--a1…--a6`, Rand 24 px, Farben aus dem Theme.
+- `design["navigation"]`: `neu` (Standard) oder `band`. Das Menüband (`menueband*.py`) bleibt eine Version; seine
+  `ausfuehren()`-Aktionen nutzt auch das neue Menü.
+
+## Preisliste und Erlöse (ab 5.0, `tarife_kern.py`, `tarife_ui.py`)
+
+- `RevenueRate` (category, label, amount, unit, validFrom), `Ausnahme` (customRate, isBillable, Tarif, Beistellbett). Datei
+  `importe/modern_tarife.json` je Standort. Der Preis gilt je Nacht nach „gültig ab“; ein neuer Preis ändert alte Nächte nicht.
+- Echte Preise nie ins Repository: nur im Paket über `vorgaben/tarife.json` (git-ignoriert), einmalig übernommen je `id`.
+- Kein Preis → Nacht zählt nicht und wird gemeldet. Kein USt-Satz → brutto und gemeldet.
+
+## Kennzahlen (ab 5.0, `leitung_kern.py`, `seite_leitung.py`)
+
+- Quote = belegte ÷ nutzbare Zimmernächte (gesperrte nicht, Abreisetag nicht). Fehlende Aufzeichnung = `None` → „keine Daten“, nie 0.
+- Trend der Erlöse nur für abgeschlossene Zeiträume mit vollständigen Preisen.
+
+## Reinigungskosten-Export (ab 5.0, `reinigung_auftraege.py`, `reinigungskosten_bericht.py`)
+
+- Auftragsbuch `austausch_reinigung/auftraege_<ST>.json`: feste Nummern, Entfallenes wird storniert statt gelöscht.
+- `export(b, "xlsx"|"csv"|"pdf")`, Name `Reinigungskosten_YYYY-MM.xlsx`. CSV schützt vor Formeln in Zellen.
+
+## Wichtige E-Mails (ab 5.0, `postfach_kern.py`, `postfach_ui.py`, `msg_lesen.py`)
+
+- Quellen in dieser Reihenfolge: klassisches Outlook (COM, nur lesen) → Reserve-Ordner (`.msg`/`.eml`) → letzter Stand (nur auf
+  diesem PC, ohne Mailtext). `laden()` wirft nie.
+- Einrichtung: Einstellungen → Allgemein, Outlook-Ordner (`modern_outlook_vorschau`) und Regeln (`postfach_regeln`: Tickets,
+  Zimmer, Personen, Stichwörter, Ordner; Absender immer/nie in `postfach_absender`). „nie“ hat Vorrang.

@@ -153,7 +153,7 @@ def verlauf_option(ms: list[lk.Monat], f: dict) -> dict:
     return {
         "animation": False, "textStyle": {"fontFamily": "inherit"},
         "title": [{"text": "Belegungsquote in %", "left": 0, "top": 0, "textStyle": {**text, "fontWeight": 600}},
-                  {"text": "Reinigungskosten netto in €", "left": 0, "top": "52%", "textStyle": {**text, "fontWeight": 600}}],
+                  {"text": "Reinigungskosten netto in €", "left": 0, "top": "50%", "textStyle": {**text, "fontWeight": 600}}],
         "grid": [{"left": 8, "right": 8, "top": 52, "height": "27%"}, {"left": 8, "right": 8, "top": "66%", "bottom": 28}],
         "xAxis": [{**achse, "gridIndex": 0, "axisLabel": {"show": False}}, {**achse, "gridIndex": 1, "axisLabel": text}],
         "yAxis": [{"gridIndex": 0, "show": False, "min": max(0, min(da) - 12) if da else 0, "max": min(104, max(da) + 6) if da else 100},
@@ -162,7 +162,7 @@ def verlauf_option(ms: list[lk.Monat], f: dict) -> dict:
             {"type": "line", "data": q, "symbol": "circle", "symbolSize": 8, "lineStyle": {"width": 3, "color": f["akzent"]},
              "itemStyle": {"color": f["akzent"]}, "label": {"show": True, "position": "top", "distance": 8, "color": f["text"],
                                                            "fontSize": 12.5, "fontWeight": 600, ":formatter":
-                                                           "p => p.value == null ? '' : p.value.toLocaleString('de-DE') + ' %'"}},
+                                                           "p => p.value == null ? '' : p.value.toLocaleString('de-DE', {minimumFractionDigits: 1}) + ' %'"}},
             {"type": "bar", "xAxisIndex": 1, "yAxisIndex": 1, "data": kk, "barWidth": "46%",
              "itemStyle": {"color": f["text3"], "borderRadius": [4, 4, 0, 0]},
              "label": {"show": True, "position": "top", "color": f["text"], "fontSize": 12.5, "fontWeight": 600,
@@ -176,5 +176,5 @@ def _verlauf(a, ms: list[lk.Monat]) -> None:
         ui.label("Für diese Monate gibt es noch keine Daten.").classes("n-leer")
         return
     with ui.element("div").classes("n-karte"):
-        ui.echart(verlauf_option(ms, themes.farben(themes.AKTIV)), renderer="svg").style("height:380px;width:100%").props(
+        ui.echart(verlauf_option(ms, themes.farben(themes.AKTIV)), renderer="svg").style("height:320px;width:100%").props(
             'role="img" aria-label="Belegungsquote und Reinigungskosten der letzten sechs Monate"')

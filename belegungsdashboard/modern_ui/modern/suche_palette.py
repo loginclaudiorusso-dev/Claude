@@ -68,7 +68,10 @@ def befehle(a, text: str) -> list[tuple[str, str, str, tuple]]:
 
     kat = getattr(a, "_befehle", None)
     if kat is None:
-        kat = a._befehle = bk.katalog(_ansichten(), a.design.get("leitung", True))
+        from .seitenmenue import _ziel_erlaubt
+
+        kat = a._befehle = [b for b in bk.katalog(_ansichten(), a.design.get("leitung", True))
+                            if b.ziel[0] != "seite" or _ziel_erlaubt(b.ziel, None)]     # 5.0: nur, was man öffnen darf
     q = text.strip()
     if not q:
         return [(b.titel, b.bereich, b.icon, b.ziel) for b in bk.vorschlaege(kat)]

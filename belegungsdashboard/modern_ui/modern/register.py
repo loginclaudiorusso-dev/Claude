@@ -21,7 +21,7 @@ NAV = [
     ("einstellungen", "Verwaltung", "settings", "Verwaltung"),
     ("hilfsmittel", "Hilfsmittel", "medical_services", "Hilfsmittel"),                  # 1.92: eigenes Programm
     ("gebaeudereinigung", "Gebäudereinigung", "apartment", "Gebäudereinigung"),  # 1.95: eigenes Programm
-    ("leitung", "Kennzahlen", "monitoring", ""),                                             # 5.0
+    ("leitung", "Kennzahlen", "query_stats", ""),                                             # 5.0
     ("steuerung", "Renovierung & Budget", "query_stats", "Planung"),     # selten genutzt – ganz unten, abgesetzt
 ]
 TITEL = {k: t for k, t, _i, _g in NAV}

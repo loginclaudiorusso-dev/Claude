@@ -67,6 +67,7 @@ HAUPT: tuple[Punkt, ...] = (
            ("Abgleich mit RIOS", S("anreisen", "eintragen")), mehr=(
                ("Wiederkehrende Anreise", "event_repeat", A("serie"), "Personen, die in festen Abständen kommen"),
                ("Gruppe blockieren", "block", A("kontingent"), "Zimmer reservieren, auch ohne Namen"),
+               ("Abgleich", "sync_alt", A("abgleich"), "RIOS, Schlüsselliste und Zimmerkontrollliste vergleichen"),
                ("Zimmer: RIOS und INNternat", "compare_arrows", A("rios_abgleich"), "Wer laut RIOS woanders wohnt"),
                ("Gleiche Person?", "people", A("gleiche_person"), "Ähnliche Namen bestätigen"))),
         _t("zimmer", "Zimmer & Etagen", ("Übersicht", S("zimmer", "uebersicht")), ("Liste", S("zimmer", "liste")),
@@ -101,7 +102,7 @@ HAUPT: tuple[Punkt, ...] = (
         _t("benutzer", "Benutzer", ("Benutzer & Rechte", S("einstellungen", "benutzer")), recht="admin")), unten=True),
 )
 
-LEITUNG = (Punkt("kennzahlen", "Kennzahlen", "monitoring", (_t("kennzahlen", "Kennzahlen", ("Kennzahlen", S("leitung"))),)),)
+LEITUNG = (Punkt("kennzahlen", "Kennzahlen", "query_stats", (_t("kennzahlen", "Kennzahlen", ("Kennzahlen", S("leitung"))),)),)
 
 PROGRAMME: tuple[Programm, ...] = (
     Programm("hilfsmittel", "Hilfsmittel", "medical_services", "Ausgabe, Rückgabe, Bedarf und Bestand", (
@@ -125,7 +126,7 @@ PROGRAMME: tuple[Programm, ...] = (
             _t("pl_annahmen", "Annahmen", ("Annahmen", S("steuerung", "grundlagen"))))),
         Punkt("pl_kosten", "Kosten je Zimmer", "request_quote", (_t("pl_kosten", "Kosten je Zimmer",
               ("Kosten je Zimmer", A("zimmerkosten"))),)))),
-    Programm("kennzahlen", "Kennzahlen", "monitoring", "Ansicht der Unternehmensleitung", LEITUNG),
+    Programm("kennzahlen", "Kennzahlen", "query_stats", "Ansicht der Unternehmensleitung", LEITUNG),
 )
 
 # Unteransichten derselben Seite, die kein eigener Eintrag sind → zu welchem Eintrag sie gehören

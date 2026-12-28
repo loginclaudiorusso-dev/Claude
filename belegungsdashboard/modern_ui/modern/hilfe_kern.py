@@ -5,12 +5,18 @@ from __future__ import annotations
 
 # Seite → (Titel, Kurzbeschreibung, [Punkte]); optional je Ansicht eigene Punkte in ANSICHT
 SEITEN = {
+    "leitung": ("Kennzahlen", "Sechs Zahlen und ein Verlauf für die Unternehmensleitung.", [      # 5.0
+        "Oben Monat, Quartal oder Jahr und den Standort wählen. Der Trend vergleicht mit dem Zeitraum davor.",
+        "Belegungsquote: belegte von nutzbaren Zimmern je Nacht. Gesperrte Zimmer zählen nicht mit, der Abreisetag auch nicht.",
+        "Erlöse: Preisliste und Mieten, netto. Ergebnis: Erlöse minus Reinigungskosten.",
+        "„keine Daten“ heißt: Für diesen Zeitraum wurde noch nicht aufgezeichnet – es ist keine Null.",
+    ]),
     "heute": ("Übersicht · Cockpit", "Die Startseite: was heute ansteht, Nachrichten und offene Aufgaben.", [
         "Die Zahlen oben (Anreisen, Abreisen, Reinigung, nicht nutzbare Zimmer) sind Knöpfe – ein Klick springt zur "
         "passenden Stelle.",
         "Links „Überblick heute“, die Nachrichten am Standort und die Aufgaben nach Dringlichkeit; rechts liest und "
         "erledigt man den gewählten Eintrag („Was ist zu tun?“).",
-        "„Später“ blendet eine Aufgabe bis morgen aus. Neue Nachricht und Mail an FM stehen in der Registerkarte Übersicht.",
+        "„Später“ blendet eine Aufgabe bis morgen aus. Neue Nachricht und Mail an FM stehen unter „Mehr“.",
     ]),
     "anreisen": ("Anreisen", "Personen der Anreiselisten ein Zimmer geben – nach denselben Regeln wie im Hauptprogramm.", [
         "Oben die Anreise wählen; je Person das Zimmer in der Zeile wählen. Grün ist der passende Vorschlag.",
@@ -52,7 +58,7 @@ SEITEN = {
         "Zurück zum Internat: „Programme“ → INNternat.",
     ]),
     "termine": ("Kalender", "Termine und Wiedervorlagen – mit Erinnerung als Windows-Meldung.", [
-        "Neue Termine über „Neuer Termin“; fällige erscheinen auch im Cockpit. Liste oder Monat: Registerkarte „Kalender“.",
+        "Neue Termine über „Neuer Termin“; fällige erscheinen auch im Cockpit. Liste oder Monat: Umschalter über der Liste.",
     ]),
     "assistenz": ("KI-Assistent", "Aufträge, Outlook-Mails und Fragen an die Daten.", [
         "„Schnellauskunft“ beantwortet Fragen wie „Wie viele Plätze sind im November frei?“.",
@@ -63,8 +69,8 @@ SEITEN = {
     ]),
     "auswertung": ("Auswertung", "Kennzahlen, Belegung und Prognosen – für alle Standorte.", [
         "Die Prognose zeigt den erwarteten Verlauf mit 80-%- und 95-%-Spanne; der „Backtest“ (Prognosegenauigkeit) zeigt, wie gut sie "
-        "früher getroffen hätte. Beides steht in der Registerkarte „Prognose“.",
-        "Diagrammtyp, Legende und Elemente stehen in der Registerkarte „Diagramm“.",
+        "früher getroffen hätte. Beides steht in der Zeile unter dem Titel.",
+        "Diagrammtyp, Legende und Elemente stehen in der Zeile unter dem Titel.",
     ]),
     "steuerung": ("Renovierung & Budget", "Renovierung, Zeitplan, Kapazität und Finanzen – für die Leitung.", [
         "Vorhaben anlegen, im Zeitplan einplanen und die Wirkung auf freie Zimmer prüfen.",
@@ -92,20 +98,20 @@ ANSICHT = {
     ("auswertung", "prognose"): ["Taste P startet die Präsentation (← → Schritt für Schritt, Esc beendet)."],
 }
 ERSTE_SCHRITTE = [
-    ("Registerkarten", "Oben wie in Word und Excel: Übersicht (Cockpit), Anreisen, Zimmer & Haus, Planung, "
-                       "Auswertung, KI-Assistent, Verwaltung. Ein Klick auf eine Schaltfläche öffnet die Ansicht; ein "
-                       "Punkt am Reiter zeigt, wo die offene Seite liegt. Blaue Registerkarten rechts (z. B. „Diagramm“, "
-                       "„Kalender“) erscheinen nur, solange sie gebraucht werden."),
+    ("Menü", "Links stehen die Hauptpunkte, darunter hat jede Seite höchstens eine Reihe Tabs. Rechts neben dem Titel wählt "
+             "„Ansicht“ zwischen Darstellungen, „Mehr“ enthält Seltenes. „Programme“ oben rechts öffnet Hilfsmittel und "
+             "Planung (Prognosen, Renovierung, Kosten je Zimmer)."),
     ("Suchen und Befehle", "Das Suchfeld oben (Strg+K) findet Personen, Zimmer, Seiten und Befehle – z. B. „drucken“, "
                            "„neuer Termin“, „abtippen“, „2-408 Mangel“ oder eine Frage wie „Wie viele Zimmer sind im "
                            "Dezember frei?“."),
-    ("Rückgängig", "Jede Änderung lässt sich mit Strg+Z oder dem Pfeil oben links zurücknehmen."),
+    ("Rückgängig", "Jede Änderung lässt sich mit Strg+Z oder dem Pfeil oben zurücknehmen."),
     ("Automatisch gespeichert", "Es gibt kein „Speichern“: jede Änderung ist sofort gespeichert – auch für die "
                                 "anderen PCs."),
     ("Benachrichtigungen", "Die Glocke oben rechts zeigt neue Meldungen; die Zahl verschwindet, wenn sie gelesen sind."),
-    ("Darstellung", "Zoom, Kompakt, Vollbild und Helligkeit (Hell → Gedämpft → Dunkel) unten rechts in der "
-                    "Statusleiste; Farbton, „Ganzes Design“, Schrift und Programm-Einstellungen unter Datei → Konto → Optionen."),
-    ("Standort", "Der Standort steht oben neben „INNternat“ – Klick wechselt ihn."),
+    ("Darstellung", "Hell, Gedämpft oder Dunkel, Schriftgröße und Zeilenabstand stehen oben rechts im Konto-Menü; Farbton und "
+                    "Weiteres unter Einstellungen → Allgemein → Optionen. Die bisherige Ansicht mit Menüband gibt es dort noch "
+                    "eine Version lang."),
+    ("Standort", "Der Standort steht in der Kopfzeile – Klick wechselt ihn."),
 ]
 TASTEN = [
     ("Strg+K", "Suchen"), ("Strg+Z", "Letzte Änderung zurücknehmen"), ("Strg+P", "Aktuelle Ansicht drucken"),

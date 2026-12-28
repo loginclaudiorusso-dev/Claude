@@ -338,6 +338,13 @@ body.nav-neu .m-inhalt > .m-raster { margin: 0 24px; padding-left: 14px; padding
 body.nav-neu .m-inhalt > .m-raster.m-tkopf { margin-top: 10px; border-top: 1px solid var(--rand); border-radius: 10px 10px 0 0; background: var(--fl2) !important; }
 body.nav-neu .m-inhalt > .m-raster:last-child { border-radius: 0 0 10px 10px; }
 body.nav-neu .m-inhalt > .m-ptext, body.nav-neu .m-inhalt > .m-zweite { margin-left: 24px; margin-right: 24px; }
+body.nav-neu .m-gr-seite > .m-mzeile { background: var(--fl); border: 1px solid var(--rand); border-radius: 10px; padding: 10px 14px !important; margin-bottom: 8px;
+  align-items: center; }
+body.nav-neu .m-gr-seite > .m-mzeile .m-pille + .m-pille { margin-left: 6px; }
+body.nav-neu .m-cockpit-kopf { padding: 0 24px; margin: 12px 0; } body.nav-neu .m-inhalt > .m-w-leiste { margin: 12px 24px 0; }
+body.nav-neu .m-inhalt > .m-zi-legende { margin-left: 24px; margin-right: 24px; }
+body.nav-neu .m-inhalt > .m-cl-balken, body.nav-neu .m-inhalt > .m-mzeile { margin: 12px 24px 0; border-radius: 10px; padding: 8px 14px; }
+body.nav-neu .m-inhalt > .m-paktionen, body.nav-neu .m-inhalt > .m-qr-pruef, body.nav-neu .m-inhalt > .m-qr-filter { padding-left: 24px; padding-right: 24px; }
 body.nav-neu .m-kz .m-knopf.primaer { margin-left: auto !important; }
 @media (max-width: 1100px) { body.nav-neu .s-leiste { width: 64px; padding: 14px 8px; } .s-leiste .s-punkt > div, .s-marke > div { display: none; }
   .s-leiste .s-punkt { justify-content: center; position: relative; } .s-leiste .s-punkt .s-zahl { display: grid; position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; font-size: 10.5px; padding: 0 4px; }

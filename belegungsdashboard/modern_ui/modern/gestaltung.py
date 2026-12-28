@@ -31,8 +31,8 @@ CSS = """
   color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .n-karte .n-kw.leer { color: var(--text3); font-size: 20px; line-height: 34px; font-weight: 500; }
 .n-karte .n-kz { font-size: 12.5px; color: var(--text2); line-height: 1.45; }
-.n-trend { font-size: 12.5px; font-weight: 600; color: var(--text2); }
-.n-trend.gut { color: var(--gruen); } .n-trend.schlecht { color: var(--rot); }
+.n-trend { font-size: 12.5px; color: var(--text2); }
+.n-trend.gut { color: var(--gruen); font-weight: 600; } .n-trend.schlecht { color: var(--rot); font-weight: 600; }
 .n-teile { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--a3); font-size: 12.5px; color: var(--text2);
   border-top: 1px solid var(--rand); margin-top: var(--a2); padding-top: var(--a2); font-variant-numeric: tabular-nums; }
 .n-teile > :nth-child(even) { text-align: right; color: var(--text); }
