@@ -435,13 +435,30 @@ def _antwort(frage: str, verlauf: list) -> tuple[str, str, list, list]:
     ds, fehler = ak.datenstand()
     if ds is None:
         return fehler or "Es sind noch keine Daten geladen.", "hinweis", [], []
+    from . import standort_schutz as ss
+
     ass = Assistent(ds)
     try:
-        antwort = ass.beantworte(frage)
+        if ss.alle():
+            antwort = ass.beantworte(frage)
+        else:                                 # 5.2: nur die freigegebenen Standorte, keine KI über alle Daten
+            anfrage = ass.verstehe(frage)
+            if anfrage.erkannt and anfrage.absicht == "hilfe":
+                return ("Ich beantworte Fragen zu **Belegung, freien Plätzen, Auslastung, Anreisen, Mietern und Häusern** Ihres "
+                        "Standorts – für einen Tag, einen Monat oder einen Zeitraum."), "hinweis", [], []
+            if anfrage.erkannt and (nein := ss.frage_eingrenzen(anfrage)):
+                return nein, "hinweis", [], []
+            antwort = ass.beantworte_anfrage(anfrage) if anfrage.erkannt else None
+            if antwort is None:
+                return ("Das habe ich nicht sicher verstanden. Ich beantworte Fragen zu **Belegung, freien Plätzen, "
+                        "Auslastung, Anreisen, Mietern und Häusern** Ihres Standorts."), "hinweis", [], []
+            antwort.vorschlaege = [v for v in antwort.vorschlaege if ss.frage_passt(v)]
     except Exception as exc:                  # noqa: BLE001
         return f"Bei der Berechnung ist ein Fehler aufgetreten: {exc}", "hinweis", [], []
     if antwort is not None:
         tab = [antwort.tabelle[0]] + antwort.tabelle[1] if antwort.tabelle else []
+        if not ss.antwort_pruefen(antwort.text, tab):          # 5.2: doppelt gesichert
+            return "Diese Antwort enthält Daten anderer Standorte und ist für Ihr Konto nicht freigegeben.", "hinweis", [], []
         return antwort.text, "aus den Daten berechnet", tab, antwort.vorschlaege
     e = Einstellungen.aus_dict(speicher.einstellungen().get("ki", {}))
     try:

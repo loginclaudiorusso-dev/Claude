@@ -302,3 +302,4 @@ PYTHONPATH=.. python3 -m pytest -q tests/test_netz_*.py         # ein Thema
 - `test_zuteilung_v121_dz_einzeln.py` – 1.21 – Doppelzimmer einzeln vergeben (je Anreise per Knopfdruck), wenn die DZ-Liste nicht stimmt. Erfundene Daten.
 - `test_zuteilung_v129_geschlecht.py` – 1.29 – Geschlecht einer Belegung an EINER Stelle lesen (Feld „grund“ des Hauptprogramms). Erfundene Namen.
 - `test_zuteilung_v136_allergie_wohnt.py` – 1.36 – Allergiker: Zimmer laut Gebäudeplan zählt, „Passt so“ für alle
+- `test_rollen_standorte_v520.py` – 5.2 – fremder Standort überall gesperrt, echte Antworten der Schnellauskunft je Standort, nichts vor der Anmeldung, Kontoänderung sofort, Rechte je Rolle, mehrere Konten anlegen

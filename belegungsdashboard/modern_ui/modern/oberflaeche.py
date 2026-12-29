@@ -108,7 +108,14 @@ def _seite_erlaubt(seite: str, ansicht: str | None = None) -> bool:
     try:
         return rechte_kern.seite_erlaubt(seite, ansicht)
     except Exception:                                  # noqa: BLE001 – Benutzerdatei nicht lesbar: nicht aussperren
-        return True
+        return not _gesperrt()
+
+
+def _gesperrt() -> bool:
+    """5.2: Anmeldung nötig und noch niemand angemeldet – keine Daten, keine Kürzel, keine Suche."""
+    from . import benutzer_kern
+
+    return benutzer_kern.gesperrt()
 
 
 class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
@@ -291,6 +298,8 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         import asyncio
         import time
 
+        if _gesperrt():                         # 5.2
+            return
         if getattr(self, "_lade_sperre", None) is None:
             self._lade_sperre = asyncio.Lock()
         angefragt = time.monotonic()
@@ -375,6 +384,13 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
                 self._version_gemeldet = True
                 self.toast(f"Neue Version {v} ist eingespielt – bitte INNternat schließen und neu starten.",
                            rueck=False, dauer=120)
+        if _gesperrt():
+            return
+        from . import benutzer_kern as bk
+
+        if await run.io_bound(bk.auffrischen):  # 5.2: Rolle, Standorte oder Sperre vom Administrator geändert → gilt sofort
+            ui.navigate.reload()
+            return
         if _nur_leitung():                      # 5.0: keine Meldungen über Änderungen, Nachrichten oder KI (Namen)
             return
         await self._ki_pruefen()
@@ -497,7 +513,7 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
 
     async def oeffnen(self, seite: str, ansicht: str | None = None, **zustand) -> None:
         """Zu einer Seite springen (Seitenleiste, Suche, Karten) – optional mit Unteransicht und Zustand."""
-        if _nur_leitung() and seite != "leitung":      # 5.0: für diese Rolle gibt es nur die Kennzahlen
+        if _gesperrt() or _nur_leitung() and seite != "leitung":      # 5.0: für diese Rolle gibt es nur die Kennzahlen
             return
         karte = zustand.pop("karte", None)
         von = zustand.pop("von", None)          # 1.12: (Titel, Seite, Ansicht) – woher man gesprungen ist → „Zurück“
@@ -1151,14 +1167,14 @@ class Ansicht(NavigationMixin, AnreisenMixin, PostfachMixin):
         self.zeichnen()
 
     def center_umschalten(self, an: bool | None = None) -> None:
-        if _nur_leitung():
+        if _nur_leitung() or _gesperrt():
             return
         self.panel_def = None
         self.center_offen = (not self.center_offen) if an is None else an
         self._center()
 
     async def _taste(self, e) -> None:
-        if not e.action.keydown:
+        if not e.action.keydown or _gesperrt():
             return
         if e.modifiers.ctrl and e.modifiers.shift and e.key.name.lower() == "f":   # 0.96: Bildschirmfoto
             from . import menueband_ui
@@ -1330,6 +1346,15 @@ def druckansicht(name: str):
     return FileResponse(pfad, media_type="text/html")
 
 
+def _anmeldung_fehlt() -> bool:
+    from . import benutzer_kern as bk
+
+    try:
+        return bk.aktuell() is None and bk.eingerichtet()
+    except (OSError, ValueError):
+        return True
+
+
 async def _melde_takt() -> None:
     """Wie im Hauptprogramm: 20 Sekunden nach dem Start und dann alle 15 Minuten Fälliges als Windows-Meldung zeigen
     (Termine, offene Reinigung vor Anreise, Facility-Checks) – jede Meldung nur einmal, auch neben dem Hauptprogramm.
@@ -1340,6 +1365,9 @@ async def _melde_takt() -> None:
 
     await asyncio.sleep(20)                    # erst wenn der Start fertig ist – nicht mit dem ersten Laden konkurrieren
     while True:
+        if await run.io_bound(_anmeldung_fehlt):   # 5.2: vor der Anmeldung keine Meldungen (Namen, falscher Standort)
+            await asyncio.sleep(20)
+            continue
         try:
             if await run.io_bound(melder.an):
                 for m in await run.io_bound(melder.sammeln):
@@ -1422,6 +1450,11 @@ _START = {"gefragt": False}                    # Standort einmal je Programmstar
 async def startseite() -> None:
     from . import benutzer_kern as bk
 
+    try:                                                 # 5.2: vor allem anderen – ohne Anmeldung ist nichts erlaubt
+        if bk.aktuell() is None and await run.io_bound(bk.eingerichtet):
+            bk.sperren()
+    except ValueError:
+        bk.sperren()
     erster = not _START["gefragt"]
     erlaubt = bk.erlaubte_standorte()                    # 1.33: nur die Standorte des angemeldeten Kontos
     if erster or standort_kern.aktiv().kurz not in erlaubt:
@@ -1449,9 +1482,18 @@ async def startseite() -> None:
         from . import benutzer_ui
 
         await ui.context.client.connected()
-        await benutzer_ui.anmelden(windows_erlaubt=not _START.pop("manuell", False))
+        manuell = _START.get("manuell", False)
+        if await benutzer_ui.anmelden(windows_erlaubt=not manuell) is None:
+            return                                       # 5.2: diese Seite gibt es nicht mehr; die neue fragt selbst
+        _START.pop("manuell", None)
         ui.navigate.reload()                             # mit Name, Standorten und Darstellung (1.37) des Kontos neu
         return
+    if (k := bk.aktuell()) is not None and k.muss_aendern:   # 5.2: Neuladen umgeht das eigene Passwort nicht
+        from . import benutzer_ui
+
+        await ui.context.client.connected()
+        if not await benutzer_ui.passwort_dialog(pflicht=True):
+            return
     if erster:
         await ui.context.client.connected()
         _START["gefragt"] = True

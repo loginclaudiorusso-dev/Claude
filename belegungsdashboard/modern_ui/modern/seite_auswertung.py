@@ -11,6 +11,7 @@ from nicegui import ui
 
 from . import auswertung_kern as ak
 from . import seite_prognose, seiten
+from . import standort_schutz as ss
 from . import diagramm_stil as _ds
 from . import themes
 from .ui_bausteine import knopf, leer, segmente
@@ -40,6 +41,7 @@ def _ansicht(a) -> str:
 
 def daten(a) -> None:
     ansicht = _ansicht(a)
+    ss.auswertung_richten(a)                   # 5.2: nur freigegebene Standorte
     if ansicht == "zimmer":
         seiten.aw_daten(a)
         return
@@ -81,7 +83,7 @@ def zeichnen(a) -> None:
         return
     if ansicht != "prognose":                  # Prognose: Standort, Netto/Brutto und Zeitraum stehen direkt über dem Graph
         with a.leiste:
-            segmente(ak.STANDORTE, a.aw_standort, lambda s: a.setzen(aw_standort=s, nur_seite=True), sofort=True)
+            segmente(ss.auswertung_standorte(), a.aw_standort, lambda s: a.setzen(aw_standort=s, nur_seite=True), sofort=True)
             segmente({False: "Netto", True: "Brutto"}, a.aw_brutto, lambda b: a.setzen(aw_brutto=b, nur_seite=True), sofort=True)
     if "fehler" in a.daten:
         with a.inhalt:

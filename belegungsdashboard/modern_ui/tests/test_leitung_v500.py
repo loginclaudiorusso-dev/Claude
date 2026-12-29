@@ -102,10 +102,10 @@ def test_leitung_sieht_nur_die_kennzahlen():
 
 
 def test_andere_rollen_kommen_nicht_an_die_kennzahlen(monkeypatch):
-    for k in (NUTZER, VORG, _konto("mitarbeiter", list(rk.KEYS))):
+    for k in (NUTZER, _konto("mitarbeiter", list(rk.KEYS))):
         assert not rk.seite_erlaubt("leitung", konto=k) and not rk.darf("leitung", k)
         assert "kennzahlen" not in {p.key for p in sm.programme(k)}
-    assert rk.seite_erlaubt("leitung", konto=ADMIN)
+    assert rk.seite_erlaubt("leitung", konto=ADMIN) and rk.seite_erlaubt("leitung", konto=VORG)      # 5.2: Strategisch auch
     monkeypatch.setattr(bk, "aktuell", lambda: NUTZER)
     with pytest.raises(ValueError):                                   # auch die Daten selbst sind geschützt, nicht nur das Menü
         lk.bericht("monat", "2027-01", ["GS"], HEUTE)

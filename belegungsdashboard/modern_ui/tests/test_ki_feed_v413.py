@@ -62,6 +62,9 @@ def d(tmp_path, monkeypatch):
     monkeypatch.setattr(netz_kern, "rechner", lambda: "PC-A")
     monkeypatch.setattr(ka, "briefing_daten", lambda stand, heute, karten: json.loads(json.dumps(DATEN_B)))
     speicher.einstellung_setzen(kk.EINSTELLUNG, {"an": True, "bereiche": {"briefing": True, "belegung": True}})
+    from modern import meldungen_archiv as ma
+
+    speicher.einstellung_setzen(ma.EINSTELLUNG, {"auto_tage": 0, "aufheben_tage": 90})      # festes Testdatum: kein Archiv nach Tagen
     kk.pause_aufheben()
     yield SimpleNamespace(pfad=tmp_path, pc=gemerkt)
     kk.pause_aufheben()

@@ -16,10 +16,10 @@ def ordner(tmp_path, monkeypatch):
     monkeypatch.setenv("BELEGUNG_DATEN", str(tmp_path / "daten"))
     (tmp_path / "daten").mkdir()
     standort_kern.waehlen("GS", merken_=False)
-    bk.abmelden()
+    bk.setzen(None)
     bk._FEHL.clear()
     yield tmp_path / "daten"
-    bk.abmelden()
+    bk.setzen(None)
 
 
 def _admin():

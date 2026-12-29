@@ -14,6 +14,7 @@ from belegung import zimmerplan as zp
 
 from .kern import _schritt, unter_sperre
 from .standort_kern import aktiv as standort, im_haupt
+from .standort_schutz import nur_gemeinsam
 
 
 # ---------------------------------------------------------------------------------------
@@ -425,6 +426,7 @@ def zimmerpivot_importieren(pfad: Path) -> str:
 # Belegungs-Pivot und Kapazitäten
 # ---------------------------------------------------------------------------------------
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def pivot_setzen(pfad: Path, name: str) -> str:
     """Neue Pivot-Datei: in den Datenordner legen und als Quelle merken (0.54: nicht mehr in den Programmordner –
@@ -494,6 +496,7 @@ def pivot_vorschau(pfad: Path, felder: dict) -> tuple[bool, str]:
     return True, f"✓ {r['anzahl_tage']} Tage vom {r['erster_tag']:%d.%m.%Y} bis {r['letzter_tag']:%d.%m.%Y} · {haeuser}"
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def pivot_struktur_speichern(pfad: Path, felder: dict) -> str:
     from belegung import pivot
@@ -513,6 +516,7 @@ def pivot_struktur_speichern(pfad: Path, felder: dict) -> str:
     return f"Pivot-Struktur „{p.name}“ für {pfad.name} gespeichert"
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def pivot_vom_server() -> str:
     q = laden.excel_suchen()
@@ -535,6 +539,7 @@ def kapazitaeten() -> dict[str, dict[str, int]]:
             for s in konfig.STANDORTE}
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def kapazitaeten_speichern(werte: dict[str, dict[str, int]]) -> str:
     _schritt("Kapazitäten", lambda: laden.kapazitaeten_speichern(werte), [speicher.KAPAZITAETEN])
@@ -555,6 +560,7 @@ def statistik_lesen(pfad: Path, name: str, art: str):
     return zu, eintraege, hinweise, importe.standorte_in(eintraege)
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def statistik_uebernehmen(art: str, pfad: Path, name: str, zu, eintraege: list[dict]) -> str:
     if not eintraege:
@@ -567,6 +573,7 @@ def statistik_uebernehmen(art: str, pfad: Path, name: str, zu, eintraege: list[d
     return f"{len(eintraege)} {importe.ARTEN[art]} importiert"
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def statistik_loeschen(art: str) -> str:
     _schritt(f"{importe.ARTEN[art]} entfernt", lambda: importe.datensatz_loeschen(art), [f"{speicher.IMPORT_ORDNER}/{art}.json"])
@@ -578,6 +585,7 @@ def manuelle() -> list[dict]:
     return laden.manuelle_laden()
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def manuell_hinzu(typ: str, standort: str, von: date, bis: date, anzahl: int, bezeichnung: str) -> str:
     if bis < von:
@@ -589,6 +597,7 @@ def manuell_hinzu(typ: str, standort: str, von: date, bis: date, anzahl: int, be
     return "Eintrag gespeichert"
 
 
+@nur_gemeinsam                                 # 5.2
 @im_haupt
 def manuell_loeschen(index: int) -> str:
     roh = laden.manuelle_laden()

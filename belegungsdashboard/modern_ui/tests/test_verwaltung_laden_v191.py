@@ -12,13 +12,13 @@ def _k(vorlage=None, admin=False, rechte=None):
 
 
 def test_verwaltung_nur_fuer_admin_und_datenpflege():
-    assert not rk.verwaltung_sichtbar(_k("mitarbeiter"))
-    assert not rk.verwaltung_sichtbar(_k(rechte=None))                 # ohne gespeicherte Rechte = Mitarbeiter
+    assert rk.verwaltung_sichtbar(_k("mitarbeiter"))                   # 5.2: nur „Daten einlesen“ (eigener Standort)
+    assert not rk.darf("einstellungen", _k(rechte=None)) and not rk.seite_erlaubt("einstellungen", "benutzer", _k(rechte=None))
     assert not rk.verwaltung_sichtbar(_k("leitung")) and not rk.verwaltung_sichtbar(_k("haustechnik"))
     assert rk.verwaltung_sichtbar(_k(admin=True, rechte=[]))
     assert rk.verwaltung_sichtbar(_k(rechte=["operativ", "daten"]))
     assert rk.verwaltung_sichtbar(_k(rechte=["operativ", "einstellungen"]))
-    assert {"daten", "einstellungen", "strategisch"}.isdisjoint(rk.vorlage("mitarbeiter"))
+    assert {"auswertung", "planung", "einstellungen", "strategisch"}.isdisjoint(rk.vorlage("mitarbeiter"))
 
 
 def test_laden_nacheinander():

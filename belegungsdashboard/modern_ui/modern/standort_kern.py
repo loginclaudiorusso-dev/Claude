@@ -165,6 +165,9 @@ def waehlen(kurz: str, merken_: bool = True) -> Standort:
 
     if kurz not in STANDORTE:
         raise ValueError(f"Unbekannter Standort „{kurz}“.")
+    from . import standort_schutz
+
+    standort_schutz.pruefen(kurz)                    # 5.2: nur freigegebene Standorte – egal, woher der Wechsel kommt
     installieren()
     _zustand["aktiv"] = kurz
     if kurz != "GS":

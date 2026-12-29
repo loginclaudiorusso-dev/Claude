@@ -25,8 +25,10 @@ import os
 import re
 import secrets
 import tempfile
+import threading
 import time
-from dataclasses import asdict, dataclass, field
+import unicodedata
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -34,9 +36,15 @@ DATEI = "importe/modern_benutzer.json"
 NOTFALL = "ADMIN_ZURUECKSETZEN.txt"
 # 4.12: Vorgesetzte/r – alle Rechte, aber nur an den eigenen Standorten, ohne Benutzerverwaltung und ohne die heiklen
 # Verwaltungsaufgaben (Sicherung zurückspielen, Stammdaten …), die beim Administrator bleiben
-ROLLEN = {"admin": "Administrator", "vorgesetzt": "Vorgesetzte/r (alles am eigenen Standort)",
-          "leitung": "Unternehmensleitung (nur Kennzahlen)",       # 5.0
-          "mitarbeiter": "Anwender/in"}
+# 5.2: vier Rollen – die Schlüssel bleiben (gespeicherte Konten)
+ROLLEN = {"mitarbeiter": "Anwender/in", "vorgesetzt": "Strategisch", "leitung": "Unternehmensleitung", "admin": "Administrator"}
+ROLLEN_TEXT = {
+    "mitarbeiter": "Tagesgeschäft am eigenen Standort: Anreisen, Zimmer, Mieter, Gäste, Reinigung, Tickets, Hilfsmittel, "
+                   "Listen einlesen. Keine Kosten, Prognosen, Kennzahlen.",
+    "vorgesetzt": "Tagesgeschäft und Steuerung: dazu Reinigungskosten, Malus-Freigabe, Prognosen, Renovierung, Kennzahlen, "
+                  "allgemeine Einstellungen. Preise nur ansehen.",
+    "leitung": "Nur die Kennzahlen – ohne Namen, ohne Tagesgeschäft, ändert nichts.",
+    "admin": "Alles an allen Standorten: dazu Benutzer, Preise, Zimmer-Stammdaten, Regeln, KI und Sicherung."}
 STANDORTE = ("GS", "BP", "WE")
 RUNDEN = 240_000
 MIN_LAENGE = 8
@@ -210,6 +218,8 @@ def _jetzt() -> str:
 # ---- Wer ist angemeldet (dieser Programmprozess) --------------------------------------------------------------------
 
 _AKTUELL: dict = {"konto": None}
+_GESPERRT = {"an": False}          # 5.2: Konten sind eingerichtet, aber niemand ist angemeldet → nichts ist erlaubt
+_WECHSEL = threading.RLock()       # An- und Abmelden nie halb (Hintergrund liest das Konto neu ein)
 _FEHL: dict[str, list[float]] = {}
 
 
@@ -218,15 +228,66 @@ def aktuell() -> Konto | None:
 
 
 def setzen(k: Konto | None) -> None:
-    _AKTUELL["konto"] = k
+    """Person eintragen. ``None`` = Betrieb ohne Konten, alles erlaubt – nur für Tests; im Programm: ``abmelden``."""
+    with _WECHSEL:
+        _AKTUELL["konto"], _GESPERRT["an"] = k, False
+    if k is not None:
+        _standort_richten(k)
+
+
+def _standort_richten(k: Konto) -> None:
+    """5.2: sofort weg von einem Standort, der dem Konto nicht freigegeben ist (nicht erst beim Neuladen)."""
+    from . import standort_kern
+
+    e = k.erlaubt()
+    if e and standort_kern.aktiv().kurz not in e:
+        standort_kern.waehlen(e[0], False)
 
 
 def abmelden() -> None:
-    _AKTUELL["konto"] = None
+    with _WECHSEL:
+        _GESPERRT["an"], _AKTUELL["konto"] = True, None
+
+
+def sperren() -> None:
+    """5.2: Anmeldung nötig – bis dahin ist nichts erlaubt."""
+    if _AKTUELL["konto"] is None:
+        _GESPERRT["an"] = True
+
+
+def gesperrt() -> bool:
+    return _GESPERRT["an"] and _AKTUELL["konto"] is None
+
+
+def auffrischen() -> bool:
+    """5.2: Hat der Administrator das eigene Konto geändert (Rolle, Standorte, gesperrt, gelöscht)? Dann gilt es sofort.
+    True = etwas hat sich geändert (Oberfläche neu laden). Lesefehler: das bisherige Konto gilt weiter."""
+    k = aktuell()
+    if k is None:
+        return False
+    try:
+        if not _pfad().exists():
+            return False
+        neu = finden(k.kennung)
+    except (OSError, ValueError):
+        return False
+    wichtig = ("name", "rolle", "standorte", "rechte")
+    with _WECHSEL:
+        if aktuell() is not k:                         # inzwischen ab- oder umgemeldet: nichts zurückdrehen
+            return False
+        if neu is None or not neu.aktiv:
+            abmelden()
+        elif all(getattr(neu, x) == getattr(k, x) for x in wichtig):
+            return False
+        else:
+            setzen(neu)
+    return True
 
 
 def ist_admin() -> bool:
     k = aktuell()
+    if gesperrt():
+        return False
     return k is None or k.admin    # ohne Konten (nicht eingerichtet) wie bisher: alles erlaubt
 
 
@@ -311,6 +372,8 @@ def anmelden(kennung: str, pw: str, jetzt: float | None = None) -> Konto:
 
 def angemeldet(k: Konto) -> Konto:
     """Nach erfolgreicher Anmeldung: merken und „zuletzt“ notieren (Fehler beim Notieren stören nicht)."""
+    if not isinstance(k, Konto) or not k.aktiv:        # 5.2: ohne Person keine Anmeldung – sonst wäre alles offen
+        raise ValueError("Nicht angemeldet.")
     setzen(k)
     try:
         def f(ks):
@@ -456,6 +519,90 @@ def passwort_zuruecksetzen(kennung: str, neu: str) -> str:
     _aendern(f)
     _FEHL.pop(k_, None)
     return "Neues Startpasswort gesetzt – beim nächsten Anmelden muss es geändert werden"
+
+
+@dataclass
+class Zeile:
+    """Eine Person aus der eingefügten Liste („Mehrere anlegen“)."""
+    name: str
+    kennung: str
+    rolle: str
+    standorte: list[str]
+    windows: str = ""
+    fehler: str = ""
+    passwort: str = ""
+
+
+_ROLLE_WORT = {"anwender": "mitarbeiter", "mitarbeiter": "mitarbeiter", "operativ": "mitarbeiter", "strategisch": "vorgesetzt",
+               "vorgesetzt": "vorgesetzt", "unternehmensleitung": "leitung", "leitung": "leitung", "geschäftsführung": "leitung"}
+_ORT_WORT = {"gs": "GS", "goslar": "GS", "bp": "BP", "bad pyrmont": "BP", "we": "WE", "weser-ems": "WE", "weser ems": "WE"}
+
+
+def kennung_aus_name(name: str) -> str:
+    """„Dr. Maja Müller-Beispiel“ → „maja.mueller-beispiel“. Rein."""
+    n = (name or "").strip().lower()
+    if "," in n:                                       # „Nachname, Vorname“
+        nach, _, vor = n.partition(",")
+        n = f"{vor.strip()} {nach.strip()}"
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        n = n.replace(a, b)
+    n = "".join(c for c in unicodedata.normalize("NFKD", n) if not unicodedata.combining(c))
+    teile = [t for t in (re.sub(r"[^a-z0-9-]", "", t).strip("-") for t in n.split() if not t.endswith(".")) if t]
+    return ".".join((teile[0], teile[-1])) if len(teile) > 1 else "".join(teile)
+
+
+def liste_lesen(text: str) -> list[Zeile]:
+    """Je Zeile „Name; Standort; Rolle; Windows-Name“ (auch aus Excel eingefügt). Rolle leer = Anwender/in. Mehrere Standorte
+    mit Komma oder „+“, „alle“ = alle. Administratoren werden hier nie angelegt."""
+    da = {k.kennung for k in konten()}
+    fenster = {k.windows.lower() for k in konten() if k.windows}
+    erg = []
+    for roh in (text or "").splitlines():
+        if not roh.strip():
+            continue
+        f = [x.strip() for x in re.split(r"[;\t]", roh)] + ["", "", ""]
+        if f[0].lower() in ("name", "person"):         # Kopfzeile
+            continue
+        rolle = _ROLLE_WORT.get(re.split(r"[/ (]", f[2].lower())[0] if f[2] else "mitarbeiter", "")
+        if f[1].lower() in ("alle", "alle standorte") or (not f[1] and rolle in ("vorgesetzt", "leitung")):
+            orte, unklar = list(STANDORTE), []
+        else:
+            ws = [w.strip().lower() for w in re.split(r"[,+/]", f[1]) if w.strip()]
+            unklar = [w for w in ws if w not in _ORT_WORT]
+            orte = [s for s in STANDORTE if s in {_ORT_WORT.get(w) for w in ws}]
+        win = f[3].rsplit("\\", 1)[-1]
+        z = Zeile(f[0], kennung_aus_name(f[0]), rolle, orte, win)
+        if not f[0]:
+            z.fehler = "Name fehlt"
+        elif not rolle:
+            z.fehler = f"Rolle „{f[2]}“ unbekannt (Anwender, Strategisch oder Unternehmensleitung)"
+        elif unklar or not orte:
+            z.fehler = f"Standort „{f[1]}“ unbekannt" if f[1] else "Standort fehlt"
+        elif not _KENNUNG.match(z.kennung):
+            z.fehler = "Aus dem Namen lässt sich kein Anmeldename bilden"
+        elif z.kennung in da:
+            z.fehler = f"Anmeldename „{z.kennung}“ gibt es schon"
+        elif win and win.lower() in fenster:
+            z.fehler = f"Windows-Konto „{win}“ ist schon vergeben"
+        else:
+            da.add(z.kennung)
+            if win:
+                fenster.add(win.lower())
+        erg.append(z)
+    return erg
+
+
+def liste_anlegen(zeilen: list[Zeile]) -> list[Zeile]:
+    """Alle fehlerfreien Zeilen anlegen; das Startpasswort steht danach nur in der Rückgabe (gespeichert ist nur der Hash)."""
+    _admin_noetig()
+    erg = []
+    for z in zeilen:
+        if z.fehler:
+            continue
+        pw = start_passwort()
+        anlegen(z.kennung, z.name, z.rolle, z.standorte, z.windows, pw)
+        erg.append(replace(z, passwort=pw))
+    return erg
 
 
 def loeschen(kennung: str) -> str:

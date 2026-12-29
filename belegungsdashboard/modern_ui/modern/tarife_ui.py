@@ -63,9 +63,14 @@ def _preisliste(a, d: dict, stand: list[str], ab: str) -> None:
                 w = {k: {s: f.value or "" for (key, s), f in felder.items() if key == k} for k in tk.TARIFE}
                 if await a.aendern_leicht(tk.liste_setzen, tag.value or "", w):
                     a.tk_ab = tag.value
-            if ab != "neu" and len(stand) > 1:
+            from . import benutzer_kern as bk
+
+            if not bk.ist_admin():                     # 5.2: Strategisch sieht die Preise, ändert sie nicht
+                ui.label("Nur ansehen – Preise ändert der Administrator.").classes("m-zweite")
+            if bk.ist_admin() and ab != "neu" and len(stand) > 1:
                 knopf("Liste löschen", lambda: a.aendern_leicht(tk.liste_loeschen, ab), "leise", "delete")
-            knopf("Preise speichern", speichern, "primaer", "save")
+            if bk.ist_admin():
+                knopf("Preise speichern", speichern, "primaer", "save")
         with ui.element("div").classes("n-tafel n-preise"):
             with ui.element("div").classes("n-pz n-pkopf"):
                 for t, k in (("", ""), ("Je Nacht", "zwei"), ("Je Monat", "zwei"), ("USt", "")):
@@ -114,8 +119,11 @@ def _plus(a, d: dict) -> None:
             z = ui.select({x.id: x.kurz for x in zimmer}, value=[x.id for x in zimmer if x.id in d["plus"] and x.id not in in_ganz],
                           multiple=True, label="Einzelne Zimmer", with_input=True).props(g.FELD + " use-chips").style(
                 "min-width:320px;flex:1")
-            knopf("Zimmer speichern", lambda: a.aendern_leicht(tk.plus_setzen, [x for s in (e.value or []) for x in etagen[s]]
-                                                               + list(z.value or [])), "", "save")
+            from . import benutzer_kern as bk
+
+            if bk.ist_admin():                         # 5.2
+                knopf("Zimmer speichern", lambda: a.aendern_leicht(
+                    tk.plus_setzen, [x for s in (e.value or []) for x in etagen[s]] + list(z.value or [])), "", "save")
 
 
 def _erloese(a, d: dict) -> None:

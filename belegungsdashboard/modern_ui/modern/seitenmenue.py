@@ -134,6 +134,7 @@ GEHOERT_ZU = {("zimmer", "karten"): ("zimmer", "uebersicht"), ("zimmer", "aender
               ("anreisen", "checkliste"): ("anreisen", "zuteilen"), ("termine", "monat"): ("termine", "liste"),
               ("inventar", "zimmer"): ("inventar", "gegenstaende"), ("inventar", "haeuser"): ("inventar", "gegenstaende"),
               ("auswertung", "lage"): ("auswertung", "belegung"), ("gebaeudereinigung", "abrechnung"): ("reinigung", "kosten")}
+AKTION_RECHT = {"zimmerkosten": "planung"}                      # 5.2: Aktionen, die mehr als das Tagesgeschäft zeigen
 STANDARD = {"heute": None, "daten": None, "leitung": None}
 
 
@@ -152,7 +153,7 @@ def _ziel_erlaubt(ziel: tuple, konto) -> bool:
     from . import rechte_kern as rk
 
     if ziel[0] != "seite":
-        return not rk.nur_leitung(konto)
+        return rk.darf(AKTION_RECHT.get(ziel[1]) or "operativ", konto) and not rk.nur_leitung(konto)
     seite, ansicht = ziel[1], ziel[2]
     if seite in ("heute", "anreisen", "zimmer", "mieter", "termine", "inventar", "assistenz", "hilfsmittel", "reinigung") \
             and "operativ" not in rk.bereiche(konto):

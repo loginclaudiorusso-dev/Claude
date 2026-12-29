@@ -94,6 +94,8 @@ class NavigationMixin:
         """Strg+K: Suchpalette."""
         from . import rechte_kern
 
-        if rechte_kern.nur_leitung():          # 5.0: die Suche fände Namen und Tagesgeschäft
+        from . import benutzer_kern
+
+        if benutzer_kern.gesperrt() or rechte_kern.nur_leitung():          # 5.0, 5.2: die Suche fände Namen und Tagesgeschäft
             return
         suche_palette.oeffnen(self)

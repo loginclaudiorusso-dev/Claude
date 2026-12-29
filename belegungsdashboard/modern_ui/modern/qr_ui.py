@@ -771,6 +771,11 @@ async def takt() -> None:
     log = logging.getLogger(__name__)
     await asyncio.sleep(40)
     while True:
+        from .oberflaeche import _anmeldung_fehlt
+
+        if await run.io_bound(_anmeldung_fehlt):       # 5.2: vor der Anmeldung nichts melden
+            await asyncio.sleep(20)
+            continue
         try:
             erg = await run.io_bound(qm.einlesen)
             if erg is None:                # 1.29.1: Programm wird gerade beendet

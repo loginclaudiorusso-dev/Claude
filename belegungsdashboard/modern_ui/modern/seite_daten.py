@@ -18,6 +18,7 @@ from . import daten_kern as dk
 from . import standort_kern
 from . import seiten
 from .ui_bausteine import knopf
+from . import rechte_kern, standort_schutz
 from .standort_kern import kurz as zkurz
 
 UPLOAD = Path(tempfile.gettempdir()) / "belegung_uploads"
@@ -76,7 +77,9 @@ def zeichnen(a) -> None:
                    "Erinnerungen bleiben bei einem neuen Upload erhalten.",
                    lambda: knopf("Ordner jetzt einlesen", lambda: _ordner(a), "leise", "folder_open",
                                  " · ".join(f"{k}: {v}" for k, v in dk.eingangsordner().items())))
-            _austausch_block(a)                    # 1.05: Austausch mit dem anderen Programm
+            gemeinsam = standort_schutz.gemeinsam_darf()        # 5.2: Quellen für alle Standorte nur strategisch
+            if rechte_kern.darf("strategisch"):
+                _austausch_block(a)                # 1.05: Austausch mit dem anderen Programm
             if not standort_kern.ist_goslar():     # UWT, Schlüssellisten, ZKL und Prognose-Quellen: nur Goslar
                 _gebaeudeplan_block(a, d, q)
                 _standort_hinweis()
@@ -102,6 +105,8 @@ def zeichnen(a) -> None:
                     _hochladen(a, "ZKL hochladen", ".xlsx,.xlsm", lambda f: _einfach(a, dk.zkl_importieren, f, zkl=True))
                     knopf("ZKL-Abgleich …", lambda: _zkl_panel(a), "leise", "compare_arrows")
                     _hochladen(a, "Zimmer-Pivot hochladen", ".xlsx,.xlsm", lambda f: _einfach(a, dk.zimmerpivot_importieren, f))
+            if not gemeinsam:
+                return
             with ui.element("section").classes("m-block"):
                 ui.label(q["pivot"].titel).classes("m-btitel")
                 ui.label(q["pivot"].stand).classes("m-name")

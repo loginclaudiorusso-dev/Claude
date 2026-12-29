@@ -71,8 +71,10 @@ EINSCHLIESSEN = {"gr_admin": ("gr_vorgesetzt", "gr_nutzer"), "gr_vorgesetzt": ("
 
 VORLAGEN: dict[str, tuple[str, list[str]]] = {
     # 1.91: ohne Verwaltung (Daten einlesen, Einstellungen) – die Registerkarte „Verwaltung“ ist dann ausgeblendet
-    "mitarbeiter": ("Mitarbeiter/in (Tagesgeschäft, ohne Steuerung und Verwaltung)",
-                    [k for k in KEYS if k not in ("strategisch", "daten", "einstellungen", "gr_vorgesetzt", "gr_admin")]),
+    # 5.2: „Daten einlesen“ gehört dazu (nur am eigenen Standort), Auswertung und Planung nicht mehr
+    "mitarbeiter": ("Anwender/in (Tagesgeschäft am eigenen Standort)",
+                    [k for k in KEYS if k not in ("strategisch", "auswertung", "planung", "einstellungen", "gr_vorgesetzt",
+                                                  "gr_admin")]),
     "leitung": ("Leitung / GF (Steuerung und Überblick über das Tagesgeschäft)",
                 ["operativ", "strategisch", "auswertung", "planung", "mieter_akte", "nachrichten", "blocken",
                  "teilnehmer_akte", "gr_vorgesetzt"]),
@@ -102,14 +104,15 @@ MODUL_RECHT = {
     "nachrichten_kern": "nachrichten",
     "massnahmen_kern": "planung", "renovierung_kern": "planung", "vorhaben_kern": "planung", "bestand_kern": "planung",
     "bestand_prognose": "planung", "steuerung_kern": "planung", "zimmerkosten_kern": "planung", "zimmer_zusatz_kern": "planung",
-    "daten_kern": "daten", "austausch_dienst": "daten", "seite_daten": "daten",
+    "daten_kern": "daten", "austausch_dienst": "strategisch", "seite_daten": "daten",
     "seite_einstellungen": "einstellungen", "feiertage_kern": "einstellungen", "regeln_kern": "einstellungen",
 }
 NAME_RECHT = (("reinigung", "reinigung"), ("renovierung", "planung"), ("mangel", "maengel"), ("fm_", "maengel"), ("facility", "maengel"),
               ("mieter_mail", "mieter"), ("einstellung_setzen", "einstellungen"))
 
 # Seiten, die man nur mit einem „sehen“-Recht öffnet: (Seite, Ansicht oder None für alle) → Recht
-SEITEN_RECHT = {("leitung", None): "leitung", ("einstellungen", "preise"): "einstellungen",       # 5.0
+SEITEN_RECHT = {("leitung", None): "leitung", ("einstellungen", None): "einstellungen",            # 5.0, 5.2
+                ("einstellungen", "benutzer"): "admin", ("einstellungen", "stammdaten"): "admin", ("daten", None): "daten",
                 ("reinigung", "kosten"): "gr_vorgesetzt",
                 ("auswertung", None): "auswertung", ("steuerung", None): "auswertung",
                 # 4.10: Gebäudereinigung je Ansicht (gr_zugriff.ANSICHT_ROLLE)
@@ -173,12 +176,21 @@ def _aktuell():
     return bk.aktuell()
 
 
+def _gesperrt(konto) -> bool:
+    """5.2: Konten sind eingerichtet, aber niemand ist angemeldet."""
+    from . import benutzer_kern as bk
+
+    return konto is None and bk.gesperrt()
+
+
 def darf(recht: str | None, konto=None) -> bool:
+    if _gesperrt(konto):
+        return False
     if nur_leitung(konto):
         return recht == LEITUNG
-    if recht == LEITUNG:                                # Kennzahlen: Unternehmensleitung und Administrator
+    if recht in (LEITUNG, "admin"):                     # Kennzahlen: Unternehmensleitung, Strategisch (5.2), Administrator
         k = konto if konto is not None else _aktuell()
-        return k is None or bool(getattr(k, "admin", False))
+        return k is None or bool(getattr(k, "admin", False)) or (recht == LEITUNG and getattr(k, "rolle", "") == "vorgesetzt")
     if not recht:
         return True
     recht = ALIAS.get(recht, recht)
@@ -213,12 +225,12 @@ def recht_fuer(aktion, *args) -> str | None:
 
 
 # 1.90: Belegung und Zimmer-Engpässe sind Tagesgeschäft (Registerkarte „Belegung“) – ohne „sehen“-Recht erlaubt
-SEITEN_FREI = {("auswertung", "belegung"), ("auswertung", "zimmer")}
+SEITEN_FREI = {("auswertung", "belegung"), ("auswertung", "lage"), ("auswertung", "zimmer")}
 
 
 def bereiche(konto=None) -> set[str]:
     """Welche Bereiche (operativ, strategisch) jemand sieht. Ohne Konten/Administrator: beide."""
-    if nur_leitung(konto):
+    if _gesperrt(konto) or nur_leitung(konto):
         return set()
     erg = {b for b in ("operativ", "strategisch") if darf(b, konto)}
     return erg or {"operativ"}
@@ -227,6 +239,8 @@ def bereiche(konto=None) -> set[str]:
 def verwaltung_sichtbar(konto=None) -> bool:
     """1.91: Registerkarte „Verwaltung“ nur für Administratoren und wer Daten einlesen oder Einstellungen ändern darf."""
     k = konto if konto is not None else _aktuell()
+    if _gesperrt(konto):
+        return False
     if k is None or getattr(k, "admin", False):
         return True
     if nur_leitung(k):
@@ -235,8 +249,14 @@ def verwaltung_sichtbar(konto=None) -> bool:
 
 
 def seite_erlaubt(seite: str, ansicht: str | None = None, konto=None) -> bool:
+    if _gesperrt(konto):
+        return False
     if nur_leitung(konto):
         return seite == LEITUNG
+    from . import standort_schutz
+
+    if not standort_schutz.seite_erlaubt(seite, ansicht, konto):      # 5.2: zeigt alle Standorte zusammen
+        return False
     if (seite, ansicht) in SEITEN_FREI:
         return True
     r = SEITEN_RECHT.get((seite, ansicht)) or SEITEN_RECHT.get((seite, None))

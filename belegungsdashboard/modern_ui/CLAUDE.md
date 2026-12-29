@@ -124,13 +124,27 @@ Anlegen „Hygiene-Notfall“ vor.
 ## Rollen der Konten (ab 4.12, `benutzer_kern.ROLLEN`)
 
 - **Administrator** (`admin`): alles, alle Standorte, Benutzerverwaltung, heikle Aufgaben (`admin_pruefen`).
-- **Vorgesetzte/r** (`vorgesetzt`): alle Rechte (`rechte_kern.von_konto`: alle außer `gr_admin`), aber nur an den
+- **Strategisch** (`vorgesetzt`, bis 5.1 „Vorgesetzte/r“): dazu Kennzahlen; Preise nur ansehen; alle Rechte (`rechte_kern.von_konto`: alle außer `gr_admin`), aber nur an den
   Standorten des Kontos (`Konto.erlaubt()`); keine Benutzerverwaltung, keine heiklen Aufgaben. Gebäudereinigung:
   Rolle Vorgesetzte/r.
-- **Anwender/in** (`mitarbeiter`): Rechte per Häkchen/Vorlage wie bisher.
+- **Anwender/in** (`mitarbeiter`): Tagesgeschäft samt `daten`, ohne `auswertung`/`planung`/`strategisch`. Abweichungen: `Konto.rechte` („Ausnahmen“).
 - **Unternehmensleitung** (`leitung`, ab 5.0): keine Rechte, genau eine Seite (`leitung`). `rechte_kern.nur_leitung()` sperrt alles
   andere – auch Suche, Chat, Meldungen, Tastenkürzel, Einlesen. `leitung_kern.bericht` prüft das Recht selbst. Wer etwas Neues
   mit Namen oder Tagesgeschäft anzeigt (Toast, Timer, Glocke), prüft vorher `nur_leitung()`.
+
+## Standorttrennung (ab 5.2, `modern/standort_schutz.py`) – oberste Regel
+
+- Wer nicht für einen Standort freigegeben ist, darf ihn weder sehen noch ändern. Jede neue Funktion mit Daten mehrerer Standorte
+  nimmt ihre Standorte aus `standort_schutz` (`nur`, `namen`, `auswertung_standorte`) und prüft Eingaben mit `pruefen(kurz)`.
+  Nie `ak.STANDORTE`, `STANDORTE` oder `_lokal.ordner` direkt für eine Auswahl oder einen Lesezugriff nehmen.
+- `standort_kern.haupt()` liest die gemeinsamen Quellen (Pivot, Kapazitäten, Statistik) mit Daten ALLER Standorte: Ergebnis vor dem
+  Anzeigen filtern. Schreiben nur mit `@nur_gemeinsam` (Strategisch/Admin mit allen Standorten). Seiten über alle Standorte: `NUR_ALLE`.
+- Schnellauskunft: `frage_eingrenzen` vor der Berechnung, `antwort_pruefen` danach; für Konten mit weniger Standorten keine KI.
+- Vor der Anmeldung (`benutzer_kern.gesperrt()`) ist jedes Recht falsch. Neue Timer, Tasten und Meldungen prüfen `_gesperrt()`.
+- `aktuell() is None` heißt nur ohne eingerichtete Konten „alles erlaubt“. Ein abgebrochener Dialog liefert `None`: nie an
+  `angemeldet`/`setzen` geben, nach jedem `await dlg` auf `None` prüfen und dann nichts erlauben.
+- `benutzer_kern.auffrischen()` übernimmt Änderungen am eigenen Konto im laufenden Programm.
+- Tests: `tests/test_rollen_standorte_v520.py` – neue Seiten und Fragen dort ergänzen.
 
 ## Chat (ab 4.12, `modern/chat_kern.py`, `chat_ui.py`)
 

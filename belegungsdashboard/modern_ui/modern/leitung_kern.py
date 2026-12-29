@@ -267,6 +267,10 @@ def bericht(spanne: str, monat: str, standorte: list[str], heute: date | None = 
     from . import rechte_kern
 
     rechte_kern.pruefen(RECHT)
+    from . import standort_schutz
+
+    for st in standorte:                               # 5.2
+        standort_schutz.pruefen(st)
     heute = heute or date.today()
     ms = monate_von(spanne, monat)
     vor = davor(ms, len(ms))

@@ -13,9 +13,9 @@ def ordner(tmp_path, monkeypatch):
 
     monkeypatch.setenv("BELEGUNG_DATEN", str(tmp_path))
     standort_kern.waehlen("GS", merken_=False)
-    benutzer_kern.abmelden()
+    benutzer_kern.setzen(None)
     yield tmp_path
-    benutzer_kern.abmelden()
+    benutzer_kern.setzen(None)
 
 
 def _als(name):

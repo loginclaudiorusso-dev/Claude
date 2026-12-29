@@ -122,6 +122,11 @@ async def ausfuehren(a, ziel: tuple | None) -> None:
         else:
             await hu.anfrage_panel(a)
     elif name == "zimmerkosten":                            # 1.87: Kosten je Zimmer und Übernachtung
+        from . import rechte_kern
+
+        if not rechte_kern.darf("planung"):                 # 5.2
+            a.toast("Kosten je Zimmer sieht nur, wer strategisch arbeitet.", fehler=True)
+            return
         from . import zimmerkosten_ui
 
         await zimmerkosten_ui.panel(a)
@@ -311,7 +316,7 @@ def _datei_punkte() -> list:
     from . import rechte_kern
 
     try:
-        technik = rechte_kern.verwaltung_sichtbar()
+        technik = rechte_kern.darf("einstellungen")
     except Exception:                                       # noqa: BLE001
         technik = True
     if technik:
@@ -381,9 +386,14 @@ def _app_rahmen(a, modul: str, name: str) -> None:
 
 def _punkt_erlaubt(p) -> bool:
     """4.10: Menüband-Knopf auf eine Seite/Ansicht nur, wenn das „sehen“-Recht da ist (z. B. Abrechnung)."""
+    from . import rechte_kern
+
+    if p.ziel and p.ziel[0] == "aktion":                # 5.2: z. B. Kosten je Zimmer
+        from .seitenmenue import AKTION_RECHT
+
+        return rechte_kern.darf(AKTION_RECHT.get(p.ziel[1]))
     if not p.ziel or p.ziel[0] != "seite":
         return True
-    from . import rechte_kern
 
     try:
         return rechte_kern.seite_erlaubt(p.ziel[1], p.ziel[2])
@@ -463,7 +473,7 @@ async def programm_pfade(a, nur: str = "") -> None:
     from . import rechte_kern
 
     jetzt = {k: await run.io_bound(pk.pfad, k) for k in pk.EXTERN}
-    alle_erlaubt = rechte_kern.verwaltung_sichtbar()
+    alle_erlaubt = rechte_kern.darf("einstellungen")
 
     def bauen():
         ui.label("Eigenständige Programme, die über „Programme“ gestartet werden. Pfad zur Programmdatei (.exe, .bat, "
@@ -902,9 +912,9 @@ AW_KEYS = ("aw_standort", "aw_brutto", "aw_horizont", "aw_chart", "aw_status", "
 
 def _standorte() -> dict:
     try:
-        from . import auswertung_kern as ak
+        from . import standort_schutz
 
-        return dict(ak.STANDORTE)
+        return standort_schutz.auswertung_standorte()       # 5.2: nur freigegebene
     except Exception:                                       # noqa: BLE001
         return {}
 

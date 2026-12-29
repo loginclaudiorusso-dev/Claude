@@ -25,6 +25,13 @@ STANDORTE = {"": "Alle", "Goslar": "Goslar", "Bad Pyrmont": "Bad Pyrmont", "Wese
 QUELLE_TEXT = {"aus den Daten berechnet": "aus den Daten berechnet", "KI": "lokale KI", "hinweis": "Hinweis"}
 
 
+def _standorte() -> dict[str, str]:
+    """5.2: nur freigegebene Standorte; „Alle“ nur, wer für alle freigegeben ist."""
+    from . import standort_schutz as ss
+
+    return STANDORTE if ss.alle() else {n: n for n in ss.namen().values()}
+
+
 def _in(st: str) -> str:
     return f" in {st}" if st else ""
 
@@ -86,6 +93,8 @@ def zeichnen(a) -> None:
     for k, v in (("ka_id", ""), ("ka_suche", ""), ("ka_standort", ""), ("ka_leiste", False), ("ka_denkt", "")):
         if not hasattr(a, k):
             setattr(a, k, v)
+    if a.ka_standort not in (orte := _standorte()):
+        a.ka_standort = next(iter(orte), "")
 
     @ui.refreshable
     def seite():
@@ -159,7 +168,12 @@ def _leiste(a, liste: list[dict], g, seite, senden) -> None:
             ui.label("Noch keine Gespräche. Stell eine Frage oder nimm unten einen Schnellzugriff.").classes(
                 "m-ka-leer")
         ui.label("Schnellzugriff").classes("m-ka-gruppe")
+        from .standort_schutz import frage_passt
+
         for thema, sym, punkte in schnellzugriff(a.ka_standort, date.today()):
+            punkte = [p for p in punkte if frage_passt(p[1])]              # 5.2
+            if not punkte:
+                continue
             with ui.element("div").classes("m-ka-thema"):
                 with ui.element("div").classes("m-ka-thema-kopf"):
                     ui.icon(sym)
@@ -236,7 +250,7 @@ def _kopf(a, g, seite) -> None:
             ui.label("Antworten aus den Daten" + (" · bei freien Fragen die lokale KI" if ki and ki != "aus" else
                                                   " · KI aus")).classes("m-ka-unter")
         with ui.element("div").classes("m-ka-standorte"):
-            for k, t in STANDORTE.items():
+            for k, t in _standorte().items():
                 b = ui.element("button").classes("m-ka-st" + (" an" if a.ka_standort == k else ""))
                 attr(b, title="Standort für den Schnellzugriff" if k else "Alle Standorte")
                 with b:
@@ -247,14 +261,18 @@ def _kopf(a, g, seite) -> None:
 def _nachrichten(a, g, senden) -> None:
     from belegung.assistent.antworten import BEISPIELE
 
+    from . import standort_schutz as ss
+
     if g is None or not g["nachrichten"]:
         with ui.element("div").classes("m-ka-start"):
             ui.icon("auto_awesome").classes("m-ka-start-sym")
             ui.label("Was möchtest du wissen?").classes("m-ka-start-titel")
-            ui.label("Belegung, freie Plätze, Prognose, Anreisen, Mieter und Häuser – die Zahlen kommen direkt aus "
-                     "den Daten.").classes("m-ka-start-text")
+            ui.label("Belegung, freie Plätze, " + ("Prognose, " if ss.alle() else "") + "Anreisen, Mieter und Häuser – die "
+                     "Zahlen kommen direkt aus den Daten.").classes("m-ka-start-text")
             with ui.element("div").classes("m-ka-karten"):
-                for frage in BEISPIELE[:6]:
+                from .standort_schutz import frage_passt
+
+                for frage in [f for f in BEISPIELE if frage_passt(f)][:6]:
                     k = ui.element("button").classes("m-ka-karte")
                     with k:
                         ui.label(frage)
@@ -299,9 +317,12 @@ def _nachrichten(a, g, senden) -> None:
 
 
 def _eingabe(a, senden) -> None:
+    from . import standort_schutz as ss
+
+    ort = "Goslar" if ss.alle() else next(iter(ss.namen().values()), "Goslar")
     with ui.element("div").classes("m-ka-eingabe"):
         with ui.element("div").classes("m-ka-eingabe-box"):
-            feld = ui.textarea(placeholder="Frage stellen … z. B. „Wie viele Plätze sind im März in Goslar frei?“") \
+            feld = ui.textarea(placeholder=f"Frage stellen … z. B. „Wie viele Plätze sind im März in {ort} frei?“") \
                 .props("borderless autogrow dense rows=1").classes("m-ka-feld")
 
             async def los():
@@ -314,8 +335,8 @@ def _eingabe(a, senden) -> None:
             with b:
                 ui.icon("arrow_upward")
             b.on("click", los)
-        ui.label("Enter senden · Shift+Enter neue Zeile · Antworten nur zu Belegung, Plätzen, Prognose, Anreisen, "
-                 "Mietern und Häusern").classes("m-ka-hinweis")
+        ui.label("Enter senden · Shift+Enter neue Zeile · Antworten nur zu Belegung, Plätzen, "
+                 + ("Prognose, " if ss.alle() else "") + "Anreisen, Mietern und Häusern").classes("m-ka-hinweis")
 
 
 CSS = r"""

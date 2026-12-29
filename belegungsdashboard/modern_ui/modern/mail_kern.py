@@ -487,6 +487,10 @@ def ki_einschaetzung(betreff: str, text: str, heute: date | None = None) -> str:
 
     from . import auswertung_kern as ak
 
+    from . import standort_schutz
+
+    if not standort_schutz.alle():                     # 5.2: die Werkzeuge der KI lesen die Daten aller Standorte
+        return "KI: nur mit Freigabe für alle Standorte."
     heute = heute or date.today()
     backend = backend_erstellen(Einstellungen.aus_dict(speicher.einstellungen().get("ki", {})))
     if backend is None:

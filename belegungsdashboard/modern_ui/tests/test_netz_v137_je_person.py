@@ -16,9 +16,9 @@ def ordner(tmp_path, monkeypatch):
     monkeypatch.setenv(netz_kern.LOKAL_ENV, str(tmp_path / "lokal"))
     (tmp_path / "daten").mkdir()
     standort_kern.waehlen("GS", merken_=False)
-    bk.abmelden()
+    bk.setzen(None)
     yield tmp_path
-    bk.abmelden()
+    bk.setzen(None)
 
 
 def test_ohne_anmeldung_je_pc(ordner):

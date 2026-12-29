@@ -32,9 +32,10 @@ def _d(s: str) -> str:
 def _standorte(a) -> list[str]:
     """4.24: Standort aus der Auswahl (Standard: der aktive Standort); „alle“ = alle drei."""
     from . import standort_kern
+    from . import standort_schutz as ss                # 5.2: nur freigegebene Standorte
 
     w = getattr(a, "rk_standort", "") or standort_kern.aktiv().kurz
-    return list(standort_kern.STANDORTE) if w == "alle" else [w]
+    return ss.erlaubt() if w == "alle" else (ss.nur([w]) or ss.nur([standort_kern.aktiv().kurz]))
 
 
 SPANNEN = {"monat": "Monat", "quartal": "Quartal", "jahr": "Jahr"}
@@ -102,7 +103,7 @@ def zeichnen(a) -> None:
     d = a.daten
     with a.inhalt, g.seite():
         if d is None:
-            leer("Die Reinigungskosten sehen nur Vorgesetzte und Administratoren.")
+            leer("Die Reinigungskosten sehen nur die Rollen Strategisch und Administrator.")
             return
         auf, b = d["auf"], d["bericht"]
         _kopf(a, d)
@@ -133,6 +134,7 @@ def _kopf(a, d: dict) -> None:
     from . import rechnungspruefung_ui as rpu
     from . import reinigungskosten_kern as rk
     from . import standort_kern
+    from . import standort_schutz as ss
 
     auf, monat, spanne = d["auf"], d["monat"], d["spanne"]
 
@@ -148,7 +150,7 @@ def _kopf(a, d: dict) -> None:
             knopf("", lambda: setzen(rk_monat=weiter(spanne, monat, -1)), "leise", "chevron_left", "Zurück")
             ui.label(spanne_text(spanne, monat)).classes("n-zr")
             knopf("", lambda: setzen(rk_monat=weiter(spanne, monat, 1)), "leise", "chevron_right", "Weiter")
-        ui.select({k: s.name for k, s in standort_kern.STANDORTE.items()} | {"alle": "Alle Standorte"},
+        ui.select(ss.namen(mit_alle=True),
                   value=getattr(a, "rk_standort", "") or standort_kern.aktiv().kurz, label="Standort",
                   on_change=lambda e: setzen(rk_standort=e.value or "")).props(PROP).style("width:180px")
         punkte = []
@@ -501,7 +503,11 @@ async def kalkulation_vorschau(a, pfad, s: dict, monat: str) -> None:
     from . import reinigungskosten_kern as rk
     from . import standort_kern
 
+    from . import standort_schutz
+
     st = getattr(a, "rk_kalk_standort", "GS")
+    if st not in standort_schutz.erlaubt():             # 5.2
+        st = standort_kern.aktiv().kurz
     try:
         kal = await run.io_bound(ki.lesen, pfad, st)
     except ValueError as exc:
@@ -520,7 +526,7 @@ async def kalkulation_vorschau(a, pfad, s: dict, monat: str) -> None:
         async def anderer(ev):
             a.rk_kalk_standort = ev.value
             await kalkulation_vorschau(a, pfad, s, monat)
-        ui.select({k: v.name for k, v in standort_kern.STANDORTE.items()}, value=st,
+        ui.select(standort_schutz.namen(), value=st,
                   label="Unterhaltsreinigung berechnen aus den Zimmern von", on_change=anderer).classes(
             "m-feld").props(PROP)
         for titel, wert in (("Grundreinigung (Auszug / vor Einzug)", e(kal.grund)),

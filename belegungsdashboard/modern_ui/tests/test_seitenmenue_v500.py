@@ -40,7 +40,9 @@ def test_nichts_geht_verloren():
 
 def test_je_rolle():
     nutzer = {p.key: [t.key for t in p.tabs] for p in sm.menue(_konto("mitarbeiter"))}
-    assert list(nutzer) == ["dashboard", "belegung", "reinigung", "assistent"]
+    assert list(nutzer) == ["dashboard", "belegung", "reinigung", "assistent", "einstellungen"]
+    ein = next(p for p in sm.menue(_konto("mitarbeiter")) if p.key == "einstellungen")
+    assert [x.text for t in ein.tabs for x in t.ansichten] == ["Daten einlesen"]                          # 5.2
     assert "malus" not in nutzer["reinigung"]
     vorg = {p.key: [t.key for t in p.tabs] for p in sm.menue(_konto("vorgesetzt"))}
     assert "kosten" in vorg and "malus" in vorg["reinigung"] and "benutzer" not in vorg.get("einstellungen", [])

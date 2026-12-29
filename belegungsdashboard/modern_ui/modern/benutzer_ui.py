@@ -18,9 +18,9 @@ def _fehler(lbl, text: str) -> None:
 
 # ---- Beim Start ----------------------------------------------------------------------------------------------------
 
-async def anmelden(windows_erlaubt: bool = True) -> bk.Konto:
+async def anmelden(windows_erlaubt: bool = True) -> bk.Konto | None:
     """Windows-Konto zugeordnet → sofort angemeldet; sonst Dialog (Anmeldename + Passwort), bis es klappt.
-    Danach – falls verlangt – neues Passwort festlegen."""
+    Danach – falls verlangt – neues Passwort festlegen. None = Dialog abgebrochen (Seite neu geladen), niemand angemeldet."""
     from . import netz_kern
 
     k = await run.io_bound(bk.windows_konto) if windows_erlaubt else None
@@ -51,6 +51,8 @@ async def anmelden(windows_erlaubt: bool = True) -> bk.Konto:
                 knopf("Anmelden", los, "primaer", "login")
         dlg.open()
         k = await dlg
+        if k is None:                          # 5.2: Fenster neu geladen oder geschlossen – das ist keine Anmeldung
+            return None
     k = await run.io_bound(bk.angemeldet, k)
     if k.muss_aendern:
         await passwort_dialog(pflicht=True)
@@ -193,9 +195,12 @@ def zeichnen(a) -> None:
             return
         sp = "minmax(140px,1.2fr) minmax(120px,1fr) 130px minmax(150px,1fr) minmax(130px,1fr) minmax(110px,.8fr) 120px"
         with ui.element("div").classes("m-zeile-flex").style("padding: 14px 20px 4px"):
-            ui.label("Jede Person meldet sich mit ihrem Konto an. Mitarbeitende sehen nur ihre Standorte. Klick auf eine "
-                     "Zeile zum Ändern, Sperren oder neuen Startpasswort.").classes("m-ptext")
-            knopf("Neuer Benutzer …", lambda: _panel(a, None), "primaer", "person_add").style("margin-left:auto")
+            ui.label("Jede Person meldet sich mit ihrem Konto an und arbeitet nur an ihren Standorten. Klick auf eine "
+                     "Zeile zum Ändern, Sperren oder für ein neues Startpasswort. Änderungen gelten sofort, auch wenn die "
+                     "Person gerade angemeldet ist.").classes("m-ptext")
+            knopf("Mehrere anlegen …", lambda: _mehrere(a), "", "group_add",
+                  "Namen einfügen, zum Beispiel aus Excel").style("margin-left:auto")
+            knopf("Neuer Benutzer …", lambda: _panel(a, None), "primaer", "person_add")
         with ui.element("div").classes("m-raster m-tkopf").style(f"grid-template-columns:{sp}"):
             for t in ("Name", "Anmeldename", "Rolle", "Standorte", "Rechte", "Windows-Konto", "Zuletzt"):
                 ui.label(t)
@@ -221,11 +226,13 @@ def _rechte_text(k: bk.Konto) -> str:
         return "alle"
     if k.rolle == "leitung":                            # 5.0
         return "nur Kennzahlen"
-    if k.rolle == "vorgesetzt":                         # 4.12
-        return "alle am Standort"
+    if k.rolle == "vorgesetzt":                         # 4.12, 5.2
+        from . import standort_schutz
+
+        return "Rolle" if standort_schutz.alle(k) else "Rolle, ohne Prognose"
     r = sorted(rk.von_konto(k))
     v = rk.passende_vorlage(r)
-    return rk.VORLAGEN[v][0].split(" (")[0] if v else f"angepasst ({len(r)})"
+    return "Rolle" if v == rk.STANDARD else rk.VORLAGEN[v][0].split(" (")[0] if v else "mit Ausnahmen"
 
 
 def _zeit(t: str) -> str:
@@ -275,9 +282,25 @@ def _panel(a, k: bk.Konto | None) -> None:
         if not neu:
             kennung.props("readonly")
         rolle = ui.select(bk.ROLLEN, value=k.rolle if k else "mitarbeiter", label="Rolle").classes("m-feld w-full")
-        ui.label("Standorte (Administratoren sehen immer alle; Vorgesetzte sehen an diesen Standorten alles)").classes(
-            "m-abschnitt")
+        rtext = ui.label(bk.ROLLEN_TEXT[rolle.value]).classes("m-zweite").style("white-space:normal")
+        orte_titel = ui.label("Standorte – nur dort kann die Person etwas sehen und ändern").classes("m-abschnitt")
         haken = {s: ui.checkbox(n, value=bool(k and s in k.standorte)) for s, n in STANDORT_NAMEN.items()}
+        orte_hinweis = ui.label("Prognose, Maßnahmen und Renovierung zeigen alle Standorte zusammen. Sie sind nur mit allen drei "
+                                "Standorten sichtbar.").classes("m-zweite").style("white-space:normal")
+
+        def rolle_gewechselt(_e=None):                 # 5.2: Strategisch und Unternehmensleitung: alle Standorte vorschlagen
+            r = rolle.value
+            rtext.set_text(bk.ROLLEN_TEXT[r])
+            if r in ("vorgesetzt", "leitung") and not any(h.value for h in haken.values()):
+                for h in haken.values():
+                    h.set_value(True)
+            for x in (orte_titel, *haken.values()):
+                x.set_visibility(r != "admin")
+            orte_hinweis.set_visibility(r == "vorgesetzt" and not all(h.value for h in haken.values()))
+        rolle.on_value_change(rolle_gewechselt)
+        for h in haken.values():
+            h.on_value_change(rolle_gewechselt)
+        rolle_gewechselt()
         ui.label("Automatisch anmelden über Windows (empfohlen)").classes("m-abschnitt")
         ui.label("Windows-Anmeldename der Person, so wie er beim Anmelden am PC steht (ohne Domäne). Dann braucht sie "
                  "in INNternat kein Passwort. Leer lassen, wenn sich mehrere Personen ein Windows-Konto teilen.") \
@@ -286,11 +309,12 @@ def _panel(a, k: bk.Konto | None) -> None:
         # 1.75: Rechte per Häkchen – eine Vorlage belegt sie vor, danach jedes einzeln änderbar
         from . import rechte_kern as rk
 
-        rechte_box = ui.element("div")
+        rechte_box = ui.expansion("Ausnahmen – einzelne Rechte anders als in der Rolle").classes("w-full").props("dense")
         with rechte_box:
-            ui.label("Rechte – was darf die Person tun?").classes("m-abschnitt")
             ist = sorted(rk.von_konto(k)) if k and not k.admin else rk.vorlage(rk.STANDARD)
-            vorlage = ui.select({n: t for n, (t, _r) in rk.VORLAGEN.items()} | {"": "angepasst"},
+            vorlage = ui.select({n: t for n, (t, _r) in rk.VORLAGEN.items()
+                                 if n not in ("leitung", "gr_vorgesetzt", "gr_admin") or n == rk.passende_vorlage(ist)}
+                                | {"": "angepasst"},
                                 value=rk.passende_vorlage(ist), label="Vorlage").classes("m-feld w-full").props(FELD)
             r_haken: dict = {}
             gruppe = None
@@ -311,6 +335,7 @@ def _panel(a, k: bk.Konto | None) -> None:
 
         def haken_geaendert(_e=None):
             v = rk.passende_vorlage([key for key, h in r_haken.items() if h.value])
+            v = v if v in vorlage.options else ""
             if vorlage.value != v:
                 vorlage.set_value(v)
         for h in r_haken.values():
@@ -345,6 +370,7 @@ def _panel(a, k: bk.Konto | None) -> None:
             knopf("Anlegen" if neu else "Speichern", speichern, "primaer", "save")
             knopf("Abbrechen", a.panel_zu, "leise")
         if not neu:
+            _sieht(k)
             ui.label("Passwort").classes("m-abschnitt")
             pw = ui.input("Neues Startpasswort", value=bk.start_passwort()).classes("m-feld w-full").props(FELD)
 
@@ -361,3 +387,84 @@ def _panel(a, k: bk.Konto | None) -> None:
                       "Konto entfernen (im Verlauf bleibt der Name stehen). Sperren geht oben mit „Konto aktiv“.")
 
     a.panel("Neuer Benutzer" if neu else f"Benutzer · {k.name}", bauen)
+
+
+def _sieht(k: bk.Konto) -> None:
+    """5.2: Zur Kontrolle – das Menü, das diese Person bekommt (gespeicherter Stand)."""
+    from . import seitenmenue as sm
+
+    ui.label("Das sieht diese Person").classes("m-abschnitt")
+    ui.label("Standorte: " + ", ".join(STANDORT_NAMEN[s] for s in k.erlaubt())).classes("m-zweite")
+    for p in sm.menue(k):
+        tabs = [t.text for t in p.tabs if t.text != p.text]
+        ui.label(p.text + (": " + ", ".join(tabs) if tabs else "")).classes("m-zweite").style("white-space:normal")
+    if ps := sm.programme(k):
+        ui.label("Programme: " + ", ".join(p.text for p in ps)).classes("m-zweite")
+
+
+BEISPIEL = "Muster, Kim; Goslar; Anwender; kmuster\nBeispiel, Alex; Bad Pyrmont\nProbe, Robin; alle; Strategisch"
+
+
+def _mehrere(a) -> None:
+    """5.2: Konten für viele Personen auf einmal – Liste einfügen, prüfen, anlegen, Startpasswörter ausgeben."""
+    def bauen():
+        ui.label("Eine Person je Zeile: Name; Standort; Rolle; Windows-Name. Du kannst die Spalten auch aus Excel kopieren. Ohne "
+                 "Rolle wird es Anwender/in. Mit Windows-Name meldet sich die Person ohne Passwort an.").classes("m-ptext")
+        feld = ui.textarea("Personen", placeholder=BEISPIEL).classes("m-feld w-full").props(FELD + " rows=8")
+        ergebnis = ui.element("div").classes("w-full")
+
+        async def pruefen():
+            zeilen = await run.io_bound(bk.liste_lesen, feld.value or "")
+            ergebnis.clear()
+            with ergebnis:
+                gut = [z for z in zeilen if not z.fehler]
+                for z in zeilen:
+                    with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr)"):
+                        ui.label(z.name or "–").classes("m-name")
+                        ui.label(z.fehler or f"{z.kennung} · {bk.ROLLEN[z.rolle]} · "
+                                 + ", ".join(STANDORT_NAMEN[s] for s in z.standorte)
+                                 + (f" · Windows: {z.windows}" if z.windows else "")).classes(
+                            "m-zweite" + (" m-warn" if z.fehler else "")).style("white-space:normal")
+                if not zeilen:
+                    ui.label("Noch keine Namen eingetragen.").classes("m-zweite")
+                if len(gut) < len(zeilen):
+                    ui.label(f"{len(zeilen) - len(gut)} Zeile(n) mit Fehler werden nicht angelegt.").classes("m-zweite m-warn")
+                if gut:
+                    with ui.element("div").classes("m-paktionen"):
+                        knopf(f"{len(gut)} Konten anlegen", lambda: anlegen(gut), "primaer", "group_add")
+
+        async def anlegen(gut):
+            try:
+                fertig = await run.io_bound(bk.liste_anlegen, gut)
+            except ValueError as exc:
+                a.toast(str(exc), fehler=True)
+                await a.laden()
+                return
+            await a.laden()
+            _passwoerter(a, fertig)
+
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Prüfen", pruefen, "", "fact_check")
+            knopf("Abbrechen", a.panel_zu, "leise")
+    a.panel("Mehrere Benutzer anlegen", bauen, breit=True)
+
+
+def _passwoerter(a, zeilen: list[bk.Zeile]) -> None:
+    text = "\n".join(["Name\tAnmeldename\tStartpasswort", *(f"{z.name}\t{z.kennung}\t{z.passwort}" for z in zeilen)])
+
+    def bauen():
+        ui.label("Die Startpasswörter stehen nur jetzt hier, gespeichert sind sie nicht. Bitte jeder Person ihr Passwort "
+                 "persönlich geben. Beim ersten Anmelden legt sie ein eigenes fest.").classes("m-ptext")
+        for z in zeilen:
+            with ui.element("div").classes("m-raster m-zeile").style("grid-template-columns:1fr 1.1fr 170px"):
+                ui.label(z.name).classes("m-name")
+                ui.label(z.kennung).classes("m-zweite")
+                ui.label(z.passwort).classes("m-mono")
+
+        def kopieren():
+            ui.clipboard.write(text)
+            a.toast("Kopiert – zum Beispiel in Excel einfügen", rueck=False)
+        with ui.element("div").classes("m-paktionen"):
+            knopf("Liste kopieren", kopieren, "primaer", "content_copy")
+            knopf("Fertig", a.panel_zu, "leise")
+    a.panel(f"{len(zeilen)} Konten angelegt", bauen, breit=True)

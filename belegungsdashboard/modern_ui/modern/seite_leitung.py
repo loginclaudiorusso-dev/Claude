@@ -82,7 +82,7 @@ def zeichnen(a) -> None:
             g.luecke()
             erlaubt = bk.erlaubte_standorte()
             if len(erlaubt) > 1:
-                ui.select({"alle": "Alle Standorte"} | {s: sk.STANDORTE[s].name for s in erlaubt},
+                ui.select({"alle": "Alle Standorte" if len(erlaubt) == 3 else "Meine Standorte"} | {s: sk.STANDORTE[s].name for s in erlaubt},
                           value=getattr(a, "le_standort", "alle") if getattr(a, "le_standort", "alle") in (*erlaubt, "alle")
                           else "alle", label="Standort", on_change=lambda e: setzen(le_standort=e.value)).props(
                     g.FELD).style("width:200px")

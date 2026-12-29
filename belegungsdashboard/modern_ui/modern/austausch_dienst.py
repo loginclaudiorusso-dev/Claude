@@ -16,6 +16,9 @@ PROGRAMM = "neu"
 
 def export(alles: bool = False) -> tuple[bytes, str, int, dict]:
     """(Dateiinhalt, Dateiname, Anzahl Änderungen, Stand). Die Basis wird erst mit ``export_gemerkt`` fortgeschrieben."""
+    from . import rechte_kern
+
+    rechte_kern.pruefen("strategisch")                 # 5.2
     st = ak.stand(speicher.lesen)
     liste = ak.aenderungen(st, None if alles else ak.basis_lesen(speicher.lesen))
     inhalt = ak.datei_bauen(liste, PROGRAMM)
@@ -38,6 +41,9 @@ def export_gemerkt(st: dict) -> None:
 
 def lesen(daten: bytes) -> tuple[list[ak.Punkt], dict]:
     """Prüft die Datei und gleicht sie mit dem Stand hier ab. AustauschFehler mit verständlichem Text."""
+    from . import rechte_kern
+
+    rechte_kern.pruefen("strategisch")                 # 5.2
     try:
         inhalt = json.loads(daten.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
